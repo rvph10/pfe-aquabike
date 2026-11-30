@@ -1,0 +1,19 @@
+# Documents internes (client / cours) — ne pas publier
+transcription.md
+transcription.zip
+*.pdf
+
+# Général
+.env
+.env.*
+!.env.example
+node_modules/
+bin/
+obj/
+dist/
+build/
+.vs/
+.vscode/
+.idea/
+*.log
+.DS_Store

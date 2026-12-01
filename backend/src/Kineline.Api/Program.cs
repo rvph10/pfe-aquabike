@@ -1,6 +1,7 @@
 using Kineline.Api.Data;
 using Kineline.Api.Features.Health;
 using Kineline.Api.Infrastructure;
+using Kineline.Api.Infrastructure.Email;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
@@ -17,6 +18,7 @@ builder.Services.AddDataProtection()
     .PersistKeysToDbContext<AppDbContext>();
 
 builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddEmail(builder.Configuration);
 
 builder.Services.AddProblemDetails();
 builder.Services.AddValidation();

@@ -10,6 +10,6 @@ public static class HealthEndpoints
         app.MapGet("/health", async (AppDbContext db, CancellationToken ct) =>
             await db.Database.CanConnectAsync(ct)
                 ? Results.Ok(new { status = "ok" })
-                : ApiProblem.Create(StatusCodes.Status503ServiceUnavailable, "database_unavailable", "Base de données injoignable."));
+                : ApiProblem.Create(StatusCodes.Status503ServiceUnavailable, ErrorCodes.DatabaseUnavailable, "Base de données injoignable."));
     }
 }

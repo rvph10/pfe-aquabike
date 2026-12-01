@@ -39,7 +39,7 @@ public static class RateLimiting
                 }
 
                 await ApiProblem
-                    .Create(StatusCodes.Status429TooManyRequests, "rate_limited", "Trop de tentatives. Réessayez plus tard.")
+                    .Create(StatusCodes.Status429TooManyRequests, ErrorCodes.RateLimited, "Trop de tentatives. Réessayez plus tard.")
                     .ExecuteAsync(context.HttpContext);
             };
 

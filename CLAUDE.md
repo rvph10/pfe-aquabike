@@ -71,7 +71,7 @@ Les valeurs vivent dans un seul fichier, `frontend/src/theme.ts`. Jamais de coul
 
 Backend (`backend/src/Kineline.Api`) :
 - Une fonctionnalité = un dossier `Features/<Nom>/` avec ses endpoints Minimal API (`Map<Nom>Endpoints`). Pas de controllers.
-- Erreurs : `ApiProblem.Create(status, "domaine.raison", "Message en français")`. Le `code` est stable et lu par le front.
+- Erreurs : `ApiProblem.Create(status, ErrorCodes.X, "Message en français")`. Codes en snake_case simple (`code_expired`), ajoutés dans `Common/ErrorCodes.cs` ET dans `ErrorCode` de `frontend/src/api/client.ts`. Les erreurs du framework (404, 400, 500) reçoivent un code automatiquement.
 - Limitation des requêtes : choisir une politique de `RateLimitPolicies` (`.RequireRateLimiting(...)`). Il y a déjà une limite globale.
 - Heure : injecter `TimeProvider`, jamais `DateTime.Now` ni `DateTime.UtcNow`. Stocker en UTC, convertir en Europe/Brussels pour l'affichage et les limites.
 - Emails : `EmailQueue.Enqueue(...)`, jamais d'envoi direct dans une requête.

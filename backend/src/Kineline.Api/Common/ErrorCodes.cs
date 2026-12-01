@@ -1,0 +1,25 @@
+namespace Kineline.Api.Common;
+
+// One flat snake_case list, mirrored by `ErrorCode` in frontend/src/api/client.ts.
+public static class ErrorCodes
+{
+    public const string ValidationFailed = "validation_failed";
+    public const string Unauthorized = "unauthorized";
+    public const string Forbidden = "forbidden";
+    public const string NotFound = "not_found";
+    public const string RateLimited = "rate_limited";
+    public const string ServerError = "server_error";
+    public const string DatabaseUnavailable = "database_unavailable";
+    public const string RequestFailed = "request_failed";
+
+    public static string ForStatus(int status) => status switch
+    {
+        StatusCodes.Status400BadRequest => ValidationFailed,
+        StatusCodes.Status401Unauthorized => Unauthorized,
+        StatusCodes.Status403Forbidden => Forbidden,
+        StatusCodes.Status404NotFound => NotFound,
+        StatusCodes.Status429TooManyRequests => RateLimited,
+        >= 500 => ServerError,
+        _ => RequestFailed,
+    };
+}

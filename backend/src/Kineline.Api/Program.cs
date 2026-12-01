@@ -1,3 +1,4 @@
+using Kineline.Api.Common;
 using Kineline.Api.Data;
 using Kineline.Api.Features.Health;
 using Kineline.Api.Infrastructure;
@@ -26,7 +27,7 @@ builder.Services.AddDataProtection()
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddEmail(builder.Configuration);
 
-builder.Services.AddProblemDetails();
+builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = ApiProblem.AddCodeIfMissing);
 builder.Services.AddValidation();
 builder.Services.AddOpenApi();
 builder.Services.AddAppRateLimiting(builder.Configuration);

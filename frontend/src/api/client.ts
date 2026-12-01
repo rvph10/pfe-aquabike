@@ -1,10 +1,23 @@
 const baseUrl = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:5000';
 
-// Mirrors the API's problem details: `code` is stable, `message` can be shown to the user.
+// Mirror of ErrorCodes in the backend, plus the two codes only the app can produce.
+export type ErrorCode =
+  | 'validation_failed'
+  | 'unauthorized'
+  | 'forbidden'
+  | 'not_found'
+  | 'rate_limited'
+  | 'server_error'
+  | 'database_unavailable'
+  | 'request_failed'
+  | 'network_error'
+  | 'unknown_error';
+
+// `code` decides what the app does; `message` is shown to the user.
 export class ApiError extends Error {
   constructor(
     readonly status: number,
-    readonly code: string,
+    readonly code: ErrorCode,
     message: string,
   ) {
     super(message);
@@ -17,7 +30,7 @@ type RequestOptions = {
   signal?: AbortSignal;
 };
 
-type Problem = { code?: string; title?: string };
+type Problem = { code?: ErrorCode; title?: string };
 
 export async function api<T>(path: string, { method = 'GET', body, signal }: RequestOptions = {}): Promise<T> {
   let response: Response;

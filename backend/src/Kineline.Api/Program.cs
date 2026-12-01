@@ -1,5 +1,6 @@
 using Kineline.Api.Common;
 using Kineline.Api.Data;
+using Kineline.Api.Features.Auth;
 using Kineline.Api.Features.Health;
 using Kineline.Api.Infrastructure;
 using Kineline.Api.Infrastructure.Email;
@@ -26,6 +27,7 @@ builder.Services.AddDataProtection()
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddEmail(builder.Configuration);
+builder.Services.AddAuth(builder.Configuration);
 
 builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = ApiProblem.AddCodeIfMissing);
 builder.Services.AddValidation();

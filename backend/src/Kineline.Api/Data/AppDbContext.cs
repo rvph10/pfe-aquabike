@@ -1,3 +1,4 @@
+using Kineline.Api.Features.Auth;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -11,6 +12,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<DataProtectionKey> DataProtectionKeys => Set<DataProtectionKey>();
     public DbSet<Client> Clients => Set<Client>();
     public DbSet<Employe> Employes => Set<Employe>();
+    public DbSet<CodeConnexion> CodesConnexion => Set<CodeConnexion>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -43,6 +45,13 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             employe.ToTable("employe");
             employe.HasKey(e => e.UtilisateurId);
             employe.Property(e => e.Actif).HasDefaultValue(true);
+        });
+
+        builder.Entity<CodeConnexion>(code =>
+        {
+            code.ToTable("code_connexion");
+            code.Property(c => c.Email).HasMaxLength(256);
+            code.HasIndex(c => new { c.Email, c.CreeLe });
         });
     }
 }

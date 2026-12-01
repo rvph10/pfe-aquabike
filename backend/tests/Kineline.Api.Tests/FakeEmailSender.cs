@@ -1,17 +1,40 @@
-using System.Threading.Channels;
+using System.Text.RegularExpressions;
 using Kineline.Api.Infrastructure.Email;
 
 namespace Kineline.Api.Tests;
 
-public class FakeEmailSender : IEmailSender
+public partial class FakeEmailSender : IEmailSender
 {
-    private readonly Channel<EmailMessage> _sent = Channel.CreateUnbounded<EmailMessage>();
+    private readonly List<EmailMessage> _sent = [];
 
-    public Task SendAsync(EmailMessage message, CancellationToken ct) => _sent.Writer.WriteAsync(message, ct).AsTask();
-
-    public async Task<EmailMessage> NextAsync()
+    public Task SendAsync(EmailMessage message, CancellationToken ct)
     {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
-        return await _sent.Reader.ReadAsync(timeout.Token);
+        lock (_sent) _sent.Add(message);
+        return Task.CompletedTask;
     }
+
+    // Tests share one sender, so they always look for their own recipient.
+    public async Task<EmailMessage> NextAsync(string to)
+    {
+        var deadline = DateTime.UtcNow.AddSeconds(5);
+        while (DateTime.UtcNow < deadline)
+        {
+            lock (_sent)
+            {
+                var message = _sent.FirstOrDefault(m => m.To == to);
+                if (message is not null)
+                {
+                    _sent.Remove(message);
+                    return message;
+                }
+            }
+            await Task.Delay(20);
+        }
+        throw new TimeoutException($"No email sent to {to}.");
+    }
+
+    public async Task<string> NextCodeAsync(string to) => CodePattern().Match((await NextAsync(to)).TextBody).Value;
+
+    [GeneratedRegex(@"\b\d{6}\b")]
+    private static partial Regex CodePattern();
 }

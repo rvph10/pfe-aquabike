@@ -24,4 +24,15 @@ npm test       # tests backend + typecheck frontend
 - App : http://localhost:8081
 - Emails (Mailpit) : http://localhost:8025
 
-`Ctrl+C` arrête l'API et l'app.
+`Ctrl+C` arrête l'API et l'app. Les migrations sont appliquées au démarrage de l'API en développement.
+
+Nouvelle migration :
+
+```bash
+cd backend && dotnet tool restore
+dotnet ef migrations add NomDeLaMigration --project src/Kineline.Api --output-dir Data/Migrations
+```
+
+Sur un téléphone (Expo Go), copiez `frontend/.env.example` en `frontend/.env` et remplacez `localhost` par l'adresse IP du PC.
+
+Les tests d'intégration lancent leur propre PostgreSQL avec Docker.

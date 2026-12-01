@@ -1,13 +1,40 @@
+using Kineline.Api.Common;
 using Kineline.Api.Data;
+using Kineline.Api.Features.Health;
+using Kineline.Api.Infrastructure;
+using Kineline.Api.Infrastructure.Email;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseNpgsql(builder.Configuration.GetConnectionString("Default")));
+if (!builder.Environment.IsDevelopment())
+{
+    builder.Logging.ClearProviders();
+    builder.Logging.AddJsonConsole(options => options.IncludeScopes = true);
+}
 
-builder.Services.AddControllers();
+builder.Services.AddDbContext<AppDbContext>(options => options
+    .UseNpgsql(builder.Configuration.GetConnectionString("Default"))
+    .UseSnakeCaseNamingConvention());
+
+// Keys sign tokens and cookies; stored in the database so a restart does not log everyone out.
+builder.Services.AddDataProtection()
+    .SetApplicationName("kineline")
+    .PersistKeysToDbContext<AppDbContext>();
+
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddEmail(builder.Configuration);
+
+builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = ApiProblem.AddCodeIfMissing);
+builder.Services.AddValidation();
 builder.Services.AddOpenApi();
+builder.Services.AddAppRateLimiting(builder.Configuration);
+
+// Only proxies listed here are trusted for the client IP (loopback by default).
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto);
 
 var origins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
 builder.Services.AddCors(options =>
@@ -15,17 +42,30 @@ builder.Services.AddCors(options =>
 
 var app = builder.Build();
 
+app.UseForwardedHeaders();
+app.UseExceptionHandler();
+app.UseStatusCodePages();
+app.UseSecurityHeaders();
+
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHsts();
+    app.UseHttpsRedirection();
+}
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
+
+    await using var scope = app.Services.CreateAsyncScope();
+    await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
 }
 
 app.UseCors();
-app.UseAuthorization();
+app.UseRateLimiter();
 
-app.MapGet("/health", () => Results.Ok(new { status = "ok" }));
-app.MapControllers();
+app.MapHealthEndpoints();
 
-app.Run();
+await app.RunAsync();
 
 public partial class Program;

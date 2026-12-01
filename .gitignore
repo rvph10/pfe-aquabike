@@ -5,7 +5,6 @@ transcription.zip
 *.pptx
 
 # Fichiers perso de l'assistant de code
-CLAUDE.md
 CLAUDE.local.md
 .claude/
 AGENTS.md

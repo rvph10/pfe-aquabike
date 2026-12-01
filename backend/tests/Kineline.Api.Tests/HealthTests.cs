@@ -1,12 +1,12 @@
 using System.Net;
-using Microsoft.AspNetCore.Mvc.Testing;
 
 namespace Kineline.Api.Tests;
 
-public class HealthTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
+[Collection(nameof(ApiCollection))]
+public class HealthTests(ApiFactory factory)
 {
     [Fact]
-    public async Task Health_returns_ok()
+    public async Task Health_returns_ok_when_database_is_up()
     {
         var response = await factory.CreateClient().GetAsync("/health");
 

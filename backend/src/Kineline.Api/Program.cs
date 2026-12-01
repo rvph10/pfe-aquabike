@@ -1,13 +1,22 @@
 using Kineline.Api.Data;
 using Kineline.Api.Features.Health;
 using Kineline.Api.Infrastructure;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddDbContext<AppDbContext>(options =>
-    options.UseNpgsql(builder.Configuration.GetConnectionString("Default")));
+builder.Services.AddDbContext<AppDbContext>(options => options
+    .UseNpgsql(builder.Configuration.GetConnectionString("Default"))
+    .UseSnakeCaseNamingConvention());
+
+// Keys sign tokens and cookies; stored in the database so a restart does not log everyone out.
+builder.Services.AddDataProtection()
+    .SetApplicationName("kineline")
+    .PersistKeysToDbContext<AppDbContext>();
+
+builder.Services.AddSingleton(TimeProvider.System);
 
 builder.Services.AddProblemDetails();
 builder.Services.AddValidation();
@@ -31,6 +40,9 @@ app.UseStatusCodePages();
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
+
+    await using var scope = app.Services.CreateAsyncScope();
+    await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
 }
 
 app.UseCors();
@@ -38,6 +50,6 @@ app.UseRateLimiter();
 
 app.MapHealthEndpoints();
 
-app.Run();
+await app.RunAsync();
 
 public partial class Program;

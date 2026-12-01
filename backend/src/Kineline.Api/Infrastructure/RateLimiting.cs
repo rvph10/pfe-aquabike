@@ -11,10 +11,23 @@ public static class RateLimitPolicies
     public const string AuthVerify = "auth-verify";
 }
 
+// IP limits stay high: the centre's Wi-Fi or a classroom shares one address.
+// Accounts are protected by the per-email and per-code limits of the auth feature.
+public class RateLimitOptions
+{
+    public int GlobalPerMinute { get; set; } = 300;
+    public int AuthCodePerIp { get; set; } = 60;
+    public int AuthVerifyPerIp { get; set; } = 150;
+    public int AuthWindowMinutes { get; set; } = 15;
+}
+
 public static class RateLimiting
 {
-    public static IServiceCollection AddAppRateLimiting(this IServiceCollection services)
+    public static IServiceCollection AddAppRateLimiting(this IServiceCollection services, IConfiguration configuration)
     {
+        var limits = configuration.GetSection("RateLimiting").Get<RateLimitOptions>() ?? new RateLimitOptions();
+        var authWindow = TimeSpan.FromMinutes(limits.AuthWindowMinutes);
+
         return services.AddRateLimiter(options =>
         {
             options.OnRejected = async (context, _) =>
@@ -31,13 +44,12 @@ public static class RateLimiting
             };
 
             options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
-                FixedWindow(CallerKey(context), permits: 300, window: TimeSpan.FromMinutes(1)));
+                FixedWindow(CallerKey(context), limits.GlobalPerMinute, TimeSpan.FromMinutes(1)));
 
-            // Per IP only: limits per email are enforced by the auth feature, which reads the body.
             options.AddPolicy(RateLimitPolicies.AuthCode, context =>
-                FixedWindow(IpKey(context), permits: 10, window: TimeSpan.FromMinutes(15)));
+                FixedWindow(IpKey(context), limits.AuthCodePerIp, authWindow));
             options.AddPolicy(RateLimitPolicies.AuthVerify, context =>
-                FixedWindow(IpKey(context), permits: 20, window: TimeSpan.FromMinutes(15)));
+                FixedWindow(IpKey(context), limits.AuthVerifyPerIp, authWindow));
         });
     }
 

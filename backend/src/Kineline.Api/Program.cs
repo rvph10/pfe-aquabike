@@ -29,7 +29,7 @@ builder.Services.AddEmail(builder.Configuration);
 builder.Services.AddProblemDetails();
 builder.Services.AddValidation();
 builder.Services.AddOpenApi();
-builder.Services.AddAppRateLimiting();
+builder.Services.AddAppRateLimiting(builder.Configuration);
 
 // Only proxies listed here are trusted for the client IP (loopback by default).
 builder.Services.Configure<ForwardedHeadersOptions>(options =>

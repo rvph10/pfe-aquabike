@@ -1,0 +1,49 @@
+name: Cas d'utilisation
+description: Un cas d'utilisation de l'application Kineline
+title: "UCxx "
+body:
+  - type: dropdown
+    id: acteur
+    attributes:
+      label: Acteur
+      options:
+        - visiteur
+        - client
+        - accueil
+        - admin
+        - système
+    validations:
+      required: true
+  - type: dropdown
+    id: priorite
+    attributes:
+      label: Priorité
+      options:
+        - MVP
+        - avancé
+        - bonus
+    validations:
+      required: true
+  - type: input
+    id: ecrans
+    attributes:
+      label: Écrans
+      placeholder: C2, C3
+  - type: textarea
+    id: regle
+    attributes:
+      label: Règle
+    validations:
+      required: true
+  - type: textarea
+    id: scenario
+    attributes:
+      label: Scénario
+      placeholder: "1. ..."
+  - type: textarea
+    id: criteres
+    attributes:
+      label: Critères d'acceptation
+      value: "- [ ] "
+    validations:
+      required: true

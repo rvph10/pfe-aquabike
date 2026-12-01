@@ -1,0 +1,51 @@
+# Deployed by Coolify. Domains are set in Coolify, URLs and passwords in its environment variables.
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: kineline
+      POSTGRES_USER: kineline
+      POSTGRES_PASSWORD: ${SERVICE_PASSWORD_POSTGRES}
+    volumes:
+      - db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kineline"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build: ./backend
+    environment:
+      ConnectionStrings__Default: Host=db;Database=kineline;Username=kineline;Password=${SERVICE_PASSWORD_POSTGRES}
+      Email__Host: mailpit
+      Email__Port: 1025
+      Email__From: no-reply@kineline.lab.upintown.dev
+      Email__FromName: Kineline
+      Cors__Origins__0: ${WEB_URL}
+      # Only Traefik can reach the API, so its X-Forwarded-* headers are trusted.
+      ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+    depends_on:
+      db:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+
+  web:
+    build:
+      context: ./frontend
+      args:
+        EXPO_PUBLIC_API_URL: ${API_URL}
+
+  mailpit:
+    image: axllent/mailpit
+    environment:
+      MP_UI_AUTH: admin:${SERVICE_PASSWORD_MAILPIT}
+      MP_DATABASE: /data/mailpit.db
+      MP_MAX_MESSAGES: 1000
+    volumes:
+      - mailpit-data:/data
+
+volumes:
+  db-data:
+  mailpit-data:

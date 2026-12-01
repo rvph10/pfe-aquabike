@@ -15,7 +15,13 @@ runSync('docker compose up -d --wait');
 if (!existsSync('frontend/node_modules')) runSync('npm install', 'frontend');
 
 const services = [
-  { name: 'api', color: 36, command: 'dotnet watch run --project backend/src/Kineline.Api --non-interactive' },
+  {
+    name: 'api',
+    color: 36,
+    command: 'dotnet watch run --project backend/src/Kineline.Api --non-interactive',
+    // .NET file watchers each take an inotify instance; Linux allows only 128 per user by default.
+    env: { DOTNET_USE_POLLING_FILE_WATCHER: '1' },
+  },
   { name: 'web', color: 32, command: 'npm run web', cwd: 'frontend' },
 ];
 
@@ -43,8 +49,13 @@ function stopAll() {
   }, 2000);
 }
 
-const children = services.map(({ name, color, command, cwd }) => {
-  const child = spawn(command, { cwd, env: { ...env, FORCE_COLOR: '1' }, shell: true, detached: !isWindows });
+const children = services.map(({ name, color, command, cwd, env: extraEnv }) => {
+  const child = spawn(command, {
+    cwd,
+    env: { ...env, ...extraEnv, FORCE_COLOR: '1' },
+    shell: true,
+    detached: !isWindows,
+  });
   const prefix = `\x1b[${color}m[${name}]\x1b[0m `;
   for (const stream of [child.stdout, child.stderr]) {
     let rest = '';

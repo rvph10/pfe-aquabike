@@ -1,5 +1,6 @@
 using Kineline.Api.Common;
 using Kineline.Api.Data;
+using Kineline.Api.Features.Account;
 using Kineline.Api.Features.Auth;
 using Kineline.Api.Features.Health;
 using Kineline.Api.Infrastructure;
@@ -40,7 +41,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 
 var origins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
 builder.Services.AddCors(options =>
-    options.AddDefaultPolicy(policy => policy.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod()));
+    options.AddDefaultPolicy(policy => policy.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 
 var app = builder.Build();
 
@@ -66,9 +67,13 @@ await using (var scope = app.Services.CreateAsyncScope())
 }
 
 app.UseCors();
+app.UseAuthentication();
+app.UseAuthorization();
 app.UseRateLimiter();
 
 app.MapHealthEndpoints();
+app.MapAuthEndpoints();
+app.MapAccountEndpoints();
 
 await app.RunAsync();
 

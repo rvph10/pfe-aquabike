@@ -1,0 +1,8 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Kineline.Api/Kineline.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Kineline.Api.Tests/Kineline.Api.Tests.csproj" />
+  </Folder>
+</Solution>

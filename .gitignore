@@ -1,17 +1,33 @@
-# Documents internes (client / cours) — ne pas publier
+# Documents client et cours (données personnelles)
 transcription.md
 transcription.zip
 *.pdf
+*.pptx
 
-# Général
+# Fichiers perso de l'assistant de code
+CLAUDE.md
+CLAUDE.local.md
+.claude/
+AGENTS.md
+
+# Environnement
 .env
 .env.*
 !.env.example
-node_modules/
+
+# .NET
 bin/
 obj/
+TestResults/
+*.user
+
+# Node / Expo
+node_modules/
+.expo/
 dist/
-build/
+web-build/
+
+# Éditeurs et système
 .vs/
 .vscode/
 .idea/

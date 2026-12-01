@@ -33,4 +33,6 @@ cd backend && dotnet tool restore
 dotnet ef migrations add NomDeLaMigration --project src/Kineline.Api --output-dir Data/Migrations
 ```
 
+Sur un téléphone (Expo Go), copiez `frontend/.env.example` en `frontend/.env` et remplacez `localhost` par l'adresse IP du PC.
+
 Les tests d'intégration lancent leur propre PostgreSQL avec Docker.

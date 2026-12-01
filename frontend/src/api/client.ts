@@ -1,4 +1,7 @@
+import { Platform } from 'react-native';
+
 const baseUrl = process.env.EXPO_PUBLIC_API_URL ?? 'http://localhost:5000';
+const isWeb = Platform.OS === 'web';
 
 // Mirror of ErrorCodes in the backend, plus the two codes only the app can produce.
 export type ErrorCode =
@@ -10,6 +13,9 @@ export type ErrorCode =
   | 'server_error'
   | 'database_unavailable'
   | 'request_failed'
+  | 'code_invalid'
+  | 'code_expired'
+  | 'account_disabled'
   | 'network_error'
   | 'unknown_error';
 
@@ -32,19 +38,49 @@ type RequestOptions = {
 
 type Problem = { code?: ErrorCode; title?: string };
 
-export async function api<T>(path: string, { method = 'GET', body, signal }: RequestOptions = {}): Promise<T> {
-  let response: Response;
+type AuthHooks = {
+  accessToken: () => string | null;
+  refresh: () => Promise<string | null>;
+};
+
+let auth: AuthHooks | null = null;
+
+export function setAuthHooks(hooks: AuthHooks | null) {
+  auth = hooks;
+}
+
+export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const response = await send(path, options, auth?.accessToken() ?? null);
+
+  // Access tokens last 15 minutes: refresh once and replay the request.
+  if (response.status === 401 && auth !== null && !path.startsWith('/auth/')) {
+    const token = await auth.refresh();
+    if (token !== null) return parse<T>(await send(path, options, token));
+  }
+  return parse<T>(response);
+}
+
+async function send(path: string, { method = 'GET', body, signal }: RequestOptions, token: string | null) {
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  if (token !== null) headers.Authorization = `Bearer ${token}`;
+  // On the web the API keeps the session in an HttpOnly cookie and only reads it with this header.
+  if (isWeb) headers['X-Client'] = 'web';
+
   try {
-    response = await fetch(baseUrl + path, {
+    return await fetch(baseUrl + path, {
       method,
       signal,
-      headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+      headers,
       body: body === undefined ? undefined : JSON.stringify(body),
+      credentials: isWeb && path.startsWith('/auth/') ? 'include' : 'omit',
     });
   } catch {
     throw new ApiError(0, 'network_error', 'Impossible de joindre le serveur. Vérifiez votre connexion.');
   }
+}
 
+async function parse<T>(response: Response): Promise<T> {
   if (!response.ok) {
     const problem: Problem | null = await response.json().catch(() => null);
     throw new ApiError(
@@ -54,6 +90,6 @@ export async function api<T>(path: string, { method = 'GET', body, signal }: Req
     );
   }
 
-  if (response.status === 204) return undefined as T;
+  if (response.status === 202 || response.status === 204) return undefined as T;
   return (await response.json()) as T;
 }

@@ -24,7 +24,7 @@ npm test       # tests backend + typecheck frontend
 - App : http://localhost:8081
 - Emails (Mailpit) : http://localhost:8025
 
-`Ctrl+C` arrête l'API et l'app. Les migrations sont appliquées au démarrage de l'API en développement.
+`Ctrl+C` arrête l'API et l'app. Les migrations sont appliquées au démarrage de l'API.
 
 Nouvelle migration :
 

@@ -1,9 +1,14 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
+
+import { Tag } from '../components/Tag';
+import { Title } from '../components/Title';
+import { colors, space } from '../theme';
 
 export default function Home() {
   return (
     <View style={styles.container}>
-      <Text style={styles.title}>Kineline</Text>
+      <Tag label="Aqualine · Réservations" />
+      <Title>Kineline</Title>
     </View>
   );
 }
@@ -11,13 +16,9 @@ export default function Home() {
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#fff',
-  },
-  title: {
-    fontSize: 24,
-    fontWeight: '700',
-    color: '#005057',
+    gap: space.xl,
+    padding: space.xxl,
+    backgroundColor: colors.surface,
   },
 });

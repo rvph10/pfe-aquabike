@@ -1,0 +1,9 @@
+{
+  "name": "kineline",
+  "private": true,
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "stop": "docker compose down",
+    "test": "dotnet test backend && npm --prefix frontend run typecheck"
+  }
+}

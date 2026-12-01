@@ -15,14 +15,13 @@ Projet de fin d'études, BIN3190, Haute École Léonard de Vinci.
 Prérequis : .NET 10 SDK, Node 22+, Docker.
 
 ```bash
-docker compose up -d                          # PostgreSQL + Mailpit (http://localhost:8025)
-dotnet run --project backend/src/Kineline.Api # API sur http://localhost:5000
-cd frontend && npm install && npm run web     # app sur http://localhost:8081
+npm run dev    # PostgreSQL, Mailpit, API et app web
+npm run stop   # arrête PostgreSQL et Mailpit
+npm test       # tests backend + typecheck frontend
 ```
 
-## Tests
+- API : http://localhost:5000
+- App : http://localhost:8081
+- Emails (Mailpit) : http://localhost:8025
 
-```bash
-dotnet test backend
-cd frontend && npm run typecheck
-```
+`Ctrl+C` arrête l'API et l'app.

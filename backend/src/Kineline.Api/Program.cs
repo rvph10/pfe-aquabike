@@ -16,7 +16,7 @@ if (!builder.Environment.IsDevelopment())
 }
 
 builder.Services.AddDbContext<AppDbContext>(options => options
-    .UseNpgsql(builder.Configuration.GetConnectionString("Default"))
+    .UseNpgsql(builder.Configuration.GetConnectionString("Default"), npgsql => npgsql.MapEnum<RoleEmploye>("role_employe"))
     .UseSnakeCaseNamingConvention());
 
 // Keys sign tokens and cookies; stored in the database so a restart does not log everyone out.

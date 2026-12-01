@@ -2,8 +2,11 @@ import { ReactNode } from 'react';
 import { Image, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { colors, fonts, space } from '../theme';
+import { CoverImage } from './CoverImage';
 
 const WIDE = 900;
+const PHOTO = require('../../assets/images/bassin.jpg');
+const PHOTO_RATIO = 1000 / 1250;
 
 // Form on the left and pool photo on the right; the photo moves on top on phones.
 export function AuthLayout({ children, footer }: { children: ReactNode; footer?: ReactNode }) {
@@ -14,7 +17,7 @@ export function AuthLayout({ children, footer }: { children: ReactNode; footer?:
     <View style={[styles.root, wide && styles.rootWide]}>
       {!wide && (
         <View style={styles.banner}>
-          <Image source={require('../../assets/images/bassin.jpg')} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors />
+          <CoverImage source={PHOTO} aspectRatio={PHOTO_RATIO} focusY={0.72} />
           <View style={styles.bannerLogo}>
             <Logo height={24} />
           </View>
@@ -29,7 +32,7 @@ export function AuthLayout({ children, footer }: { children: ReactNode; footer?:
 
       {wide && (
         <View style={styles.photo}>
-          <Image source={require('../../assets/images/bassin.jpg')} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors />
+          <CoverImage source={PHOTO} aspectRatio={PHOTO_RATIO} focusY={0.75} />
           <View style={styles.caption}>
             <Text style={styles.captionTitle}>Réservez, annulez, prenez la place libérée.</Text>
             <View style={styles.activities}>
@@ -67,6 +70,7 @@ const styles = StyleSheet.create({
   },
   banner: {
     height: 220,
+    overflow: 'hidden',
     justifyContent: 'flex-end',
     backgroundColor: colors.primarySoft,
   },
@@ -96,6 +100,7 @@ const styles = StyleSheet.create({
   },
   photo: {
     flex: 1,
+    overflow: 'hidden',
     justifyContent: 'flex-end',
     backgroundColor: colors.primarySoft,
   },

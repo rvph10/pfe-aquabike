@@ -64,6 +64,9 @@ export default function Home() {
           <Logo height={wide ? 32 : 24} />
           <View style={styles.headerActions}>
             {wide && <LinkButton label="Retour au site" onPress={() => Linking.openURL('https://www.kineline.be')} />}
+            {signedIn && (
+              <LinkButton label={wide ? 'Déclarer une maladie' : 'Malade ?'} onPress={() => router.push('/declarer-maladie')} />
+            )}
             {signedIn ? (
               <LinkButton label="Se déconnecter" onPress={signOut} />
             ) : (

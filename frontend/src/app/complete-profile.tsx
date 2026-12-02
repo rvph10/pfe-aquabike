@@ -9,16 +9,8 @@ import { LinkButton } from '../components/LinkButton';
 import { Paragraph } from '../components/Paragraph';
 import { TextField } from '../components/TextField';
 import { Title } from '../components/Title';
+import { toIsoDate } from '../dates';
 import { space } from '../theme';
-
-// "12/03/1994" -> "1994-03-12", or null when the date does not exist.
-function toIsoDate(value: string): string | null {
-  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value.trim());
-  if (match === null) return null;
-  const [, day, month, year] = match;
-  const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
-  return date.getUTCDate() === Number(day) && date.getUTCMonth() === Number(month) - 1 ? `${year}-${month}-${day}` : null;
-}
 
 export default function CompleteProfile() {
   const { completeProfile, signOut } = useAuth();

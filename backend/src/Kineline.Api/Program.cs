@@ -3,6 +3,7 @@ using Kineline.Api.Data;
 using Kineline.Api.Features.Account;
 using Kineline.Api.Features.Auth;
 using Kineline.Api.Features.Health;
+using Kineline.Api.Features.Suspensions;
 using Kineline.Api.Infrastructure;
 using Kineline.Api.Infrastructure.Email;
 using Microsoft.AspNetCore.DataProtection;
@@ -18,7 +19,10 @@ if (!builder.Environment.IsDevelopment())
 }
 
 builder.Services.AddDbContext<AppDbContext>(options => options
-    .UseNpgsql(builder.Configuration.GetConnectionString("Default"), npgsql => npgsql.MapEnum<RoleEmploye>("role_employe"))
+    .UseNpgsql(builder.Configuration.GetConnectionString("Default"), npgsql => npgsql
+        .MapEnum<RoleEmploye>("role_employe")
+        .MapEnum<StatutAbonnement>("statut_abonnement")
+        .MapEnum<StatutSuspension>("statut_suspension"))
     .UseSnakeCaseNamingConvention());
 
 // Keys sign tokens and cookies; stored in the database so a restart does not log everyone out.
@@ -74,6 +78,7 @@ app.UseRateLimiter();
 app.MapHealthEndpoints();
 app.MapAuthEndpoints();
 app.MapAccountEndpoints();
+app.MapSuspensionEndpoints();
 
 await app.RunAsync();
 

@@ -41,6 +41,7 @@ function Screens() {
       </Stack.Protected>
       <Stack.Protected guard={signedIn && !profileRequired} redirectTo={fallback}>
         <Stack.Screen name="paiement" />
+        <Stack.Screen name="declarer-maladie" />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && profileRequired} redirectTo={fallback}>
         <Stack.Screen name="complete-profile" />

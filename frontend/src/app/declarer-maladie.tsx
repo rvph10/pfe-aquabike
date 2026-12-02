@@ -6,12 +6,12 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDi
 import { api, ApiError } from '../api/client';
 import { AppHeader } from '../components/AppHeader';
 import { Button } from '../components/Button';
+import { DateField } from '../components/DateField';
 import { LinkButton } from '../components/LinkButton';
 import { Paragraph } from '../components/Paragraph';
 import { Tag } from '../components/Tag';
-import { TextField } from '../components/TextField';
 import { Title } from '../components/Title';
-import { toIsoDate } from '../utils/dates';
+import { Day, today } from '../utils/dates';
 import { colors, fonts, sizes, space } from '../theme';
 
 const WIDE = 900;
@@ -39,8 +39,8 @@ export default function DeclareIllness() {
   const [cards, setCards] = useState<Card[]>();
   const [loadError, setLoadError] = useState<string>();
   const [cardId, setCardId] = useState<number>();
-  const [debut, setDebut] = useState('');
-  const [fin, setFin] = useState('');
+  const [debut, setDebut] = useState<Day | null>(null);
+  const [fin, setFin] = useState<Day | null>(null);
   const [file, setFile] = useState<DocumentPicker.DocumentPickerAsset>();
   const [consent, setConsent] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -66,23 +66,21 @@ export default function DeclareIllness() {
   }
 
   async function submit() {
-    const isoDebut = toIsoDate(debut);
-    const isoFin = toIsoDate(fin);
     const next: Record<string, string> = {};
-    if (isoDebut === null) next.debut = 'Format attendu : JJ/MM/AAAA.';
-    if (isoFin === null) next.fin = 'Format attendu : JJ/MM/AAAA.';
-    else if (isoDebut !== null && isoFin < isoDebut) next.fin = 'La date de fin doit suivre la date de début.';
+    if (debut === null) next.debut = "Indiquez le premier jour d'absence.";
+    if (fin === null) next.fin = "Indiquez le dernier jour d'absence.";
+    else if (debut !== null && fin < debut) next.fin = 'La date de fin doit suivre la date de début.';
     if (file === undefined) next.file = 'Ajoutez votre certificat médical.';
     else if (file.size !== undefined && file.size > MAX_FILE_BYTES) next.file = 'Le fichier dépasse 10 Mo.';
     if (!consent) next.consent = 'Cochez la case pour envoyer la demande.';
     setErrors(next);
     setFormError(undefined);
-    if (Object.keys(next).length > 0 || cardId === undefined || file === undefined) return;
+    if (Object.keys(next).length > 0 || cardId === undefined || file === undefined || debut === null || fin === null) return;
 
     const form = new FormData();
     form.append('abonnementId', String(cardId));
-    form.append('dateDebut', isoDebut!);
-    form.append('dateFin', isoFin!);
+    form.append('dateDebut', debut);
+    form.append('dateFin', fin);
     form.append('consentement', 'true');
     // The web gives a File; React Native uploads the file behind `uri`.
     form.append('certificat', file.file ?? ({ uri: file.uri, name: file.name, type: file.mimeType } as unknown as Blob));
@@ -158,10 +156,10 @@ export default function DeclareIllness() {
 
               <View style={styles.dates}>
                 <View style={styles.date}>
-                  <TextField label="Du" value={debut} onChangeText={setDebut} placeholder="jj/mm/aaaa" keyboardType="numbers-and-punctuation" error={errors.debut} />
+                  <DateField label="Du" value={debut} onChange={setDebut} initialDate={today()} error={errors.debut} />
                 </View>
                 <View style={styles.date}>
-                  <TextField label="Au" value={fin} onChangeText={setFin} placeholder="jj/mm/aaaa" keyboardType="numbers-and-punctuation" error={errors.fin} />
+                  <DateField label="Au" value={fin} onChange={setFin} minimumDate={debut ?? undefined} initialDate={debut ?? today()} error={errors.fin} />
                 </View>
               </View>
 

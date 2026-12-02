@@ -1,0 +1,36 @@
+using Microsoft.AspNetCore.Identity;
+
+namespace Kineline.Api.Data;
+
+// Identity account. Email is empty for seniors registered at the front desk.
+public class Utilisateur : IdentityUser<Guid>
+{
+    public string? Nom { get; set; }
+    public string? Prenom { get; set; }
+    public DateTimeOffset CreeLe { get; set; }
+
+    public Client? Client { get; set; }
+    public Employe? Employe { get; set; }
+}
+
+public class Client
+{
+    public Guid UtilisateurId { get; set; }
+    public DateOnly DateNaissance { get; set; }
+    public string Adresse { get; set; } = "";
+    public DateOnly DateInscription { get; set; }
+}
+
+public enum RoleEmploye
+{
+    Admin,
+    Accueil,
+    Coach,
+}
+
+public class Employe
+{
+    public Guid UtilisateurId { get; set; }
+    public RoleEmploye Role { get; set; }
+    public bool Actif { get; set; } = true;
+}

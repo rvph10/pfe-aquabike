@@ -1,0 +1,47 @@
+using Kineline.Api.Data;
+using Microsoft.EntityFrameworkCore;
+
+namespace Kineline.Api.Features.Auth;
+
+public static class Roles
+{
+    public const string Client = "client";
+    public const string Admin = "admin";
+    public const string Accueil = "accueil";
+    public const string Coach = "coach";
+
+    // Read from the database at sign-in and at each refresh: a change applies within one access token lifetime.
+    public static async Task<string[]> ForUserAsync(AppDbContext db, Guid userId, CancellationToken ct = default)
+    {
+        var roles = new List<string>();
+        if (await db.Clients.AnyAsync(c => c.UtilisateurId == userId, ct))
+        {
+            roles.Add(Client);
+        }
+
+        var employe = await db.Employes
+            .Where(e => e.UtilisateurId == userId && e.Actif)
+            .Select(e => (RoleEmploye?)e.Role)
+            .FirstOrDefaultAsync(ct);
+        if (employe is { } role)
+        {
+            roles.Add(role switch
+            {
+                RoleEmploye.Admin => Admin,
+                RoleEmploye.Accueil => Accueil,
+                RoleEmploye.Coach => Coach,
+                _ => throw new InvalidOperationException($"Unknown role {role}"),
+            });
+        }
+        return [.. roles];
+    }
+
+    public static Task<bool> IsDisabledAsync(AppDbContext db, Guid userId, CancellationToken ct = default) =>
+        db.Employes.AnyAsync(e => e.UtilisateurId == userId && !e.Actif, ct);
+}
+
+public static class Policies
+{
+    public const string Staff = "staff";
+    public const string Admin = "admin";
+}

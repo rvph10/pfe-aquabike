@@ -1,4 +1,5 @@
 -- Schéma PFE : réservations aquatiques (PostgreSQL 13+)
+-- Référence lisible. Les tables réelles sont créées par les migrations EF Core (backend/src/Kineline.Api/Data/Migrations).
 
 CREATE TYPE role_employe AS ENUM ('admin', 'accueil', 'coach');
 CREATE TYPE statut_seance AS ENUM ('planifiee', 'annulee');
@@ -13,19 +14,34 @@ CREATE TYPE canal_notification AS ENUM ('email', 'sms', 'in_app');
 CREATE TYPE type_notification AS ENUM ('seance_annulee', 'place_libre', 'rappel_seance', 'relance_inactif', 'fin_abonnement', 'paiement_attendu', 'paiement_valide', 'suspension_decidee');
 CREATE TYPE statut_notification AS ENUM ('en_attente', 'envoyee', 'echec');
 
+-- Compte ASP.NET Core Identity. Connexion par code email : password_hash reste vide.
+-- nom et prenom sont vides entre la première connexion et la saisie du profil.
 CREATE TABLE utilisateur (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  nom varchar(80) NOT NULL,
-  prenom varchar(80) NOT NULL,
-  email varchar(254) UNIQUE,
+  nom varchar(80),
+  prenom varchar(80),
+  email varchar(256),
   telephone varchar(20),
-  cree_le timestamptz NOT NULL DEFAULT now()
+  cree_le timestamptz NOT NULL DEFAULT now(),
+  user_name varchar(256),
+  normalized_user_name varchar(256) UNIQUE,
+  normalized_email varchar(256) UNIQUE,
+  email_confirmed boolean NOT NULL DEFAULT false,
+  password_hash text,
+  security_stamp text,
+  concurrency_stamp text,
+  phone_number_confirmed boolean NOT NULL DEFAULT false,
+  two_factor_enabled boolean NOT NULL DEFAULT false,
+  lockout_end timestamptz,
+  lockout_enabled boolean NOT NULL DEFAULT false,
+  access_failed_count integer NOT NULL DEFAULT 0
 );
+-- Identity crée aussi utilisateur_claim, utilisateur_login et utilisateur_jeton (inutilisées pour l'instant).
 
 CREATE TABLE client (
   utilisateur_id uuid PRIMARY KEY REFERENCES utilisateur(id) ON DELETE CASCADE,
   date_naissance date NOT NULL,
-  adresse text NOT NULL,
+  adresse varchar(200) NOT NULL,
   date_inscription date NOT NULL DEFAULT current_date
 );
 
@@ -34,6 +50,18 @@ CREATE TABLE employe (
   role role_employe NOT NULL,
   actif boolean NOT NULL DEFAULT true
 );
+
+-- Codes de connexion : haché (HMAC), valable 10 minutes, 5 essais, usage unique.
+CREATE TABLE code_connexion (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  email varchar(256) NOT NULL,
+  code_hash bytea NOT NULL,
+  cree_le timestamptz NOT NULL,
+  expire_le timestamptz NOT NULL,
+  essais integer NOT NULL DEFAULT 0,
+  utilise_le timestamptz
+);
+CREATE INDEX ON code_connexion (email, cree_le);
 
 CREATE TABLE notification (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

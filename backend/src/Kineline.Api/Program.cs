@@ -1,5 +1,7 @@
 using Kineline.Api.Common;
 using Kineline.Api.Data;
+using Kineline.Api.Features.Account;
+using Kineline.Api.Features.Auth;
 using Kineline.Api.Features.Health;
 using Kineline.Api.Infrastructure;
 using Kineline.Api.Infrastructure.Email;
@@ -16,7 +18,7 @@ if (!builder.Environment.IsDevelopment())
 }
 
 builder.Services.AddDbContext<AppDbContext>(options => options
-    .UseNpgsql(builder.Configuration.GetConnectionString("Default"))
+    .UseNpgsql(builder.Configuration.GetConnectionString("Default"), npgsql => npgsql.MapEnum<RoleEmploye>("role_employe"))
     .UseSnakeCaseNamingConvention());
 
 // Keys sign tokens and cookies; stored in the database so a restart does not log everyone out.
@@ -26,6 +28,7 @@ builder.Services.AddDataProtection()
 
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddEmail(builder.Configuration);
+builder.Services.AddAuth(builder.Configuration);
 
 builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = ApiProblem.AddCodeIfMissing);
 builder.Services.AddValidation();
@@ -38,7 +41,7 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 
 var origins = builder.Configuration.GetSection("Cors:Origins").Get<string[]>() ?? [];
 builder.Services.AddCors(options =>
-    options.AddDefaultPolicy(policy => policy.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod()));
+    options.AddDefaultPolicy(policy => policy.WithOrigins(origins).AllowAnyHeader().AllowAnyMethod().AllowCredentials()));
 
 var app = builder.Build();
 
@@ -64,9 +67,13 @@ await using (var scope = app.Services.CreateAsyncScope())
 }
 
 app.UseCors();
+app.UseAuthentication();
+app.UseAuthorization();
 app.UseRateLimiter();
 
 app.MapHealthEndpoints();
+app.MapAuthEndpoints();
+app.MapAccountEndpoints();
 
 await app.RunAsync();
 

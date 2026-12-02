@@ -83,6 +83,13 @@ Frontend (`frontend/src`) :
 - Écrans dans `src/app` (Expo Router), composants dans `src/components`, appels API via `api()` de `src/api/client.ts`.
 - Réutiliser `Button`, `LinkButton`, `TextField`, `Tag`, `Title` avant de créer un composant.
 - Erreurs API : `ApiError` (`status`, `code`, `message`) ; afficher `message`, décider sur `code`.
+- Session : `useAuth()` (`status`, `roles`, `signOut`…). `api()` ajoute le jeton et rafraîchit la session sur une 401 : ne jamais gérer les jetons dans un écran.
+- Écrans protégés : `Stack.Protected` dans `src/app/_layout.tsx`.
+
+Auth (backend) :
+- Connexion par code email (`Features/Auth`). Jeton d'accès 15 min, session 30 jours : cookie HttpOnly sur le web (`X-Client: web`), corps de réponse sur mobile.
+- Rôles lus dans `client` / `employe` à chaque connexion et refresh. Protéger une route : `.RequireAuthorization()` ou `.RequireAuthorization(Policies.Staff)`.
+- Utilisateur connecté : `users.GetUserId(principal)`.
 
 ## Docs et textes
 

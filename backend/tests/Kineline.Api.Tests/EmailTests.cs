@@ -16,7 +16,7 @@ public class EmailTests(ApiFactory factory)
         factory.Services.GetRequiredService<EmailQueue>()
             .Enqueue(new EmailMessage("client@example.com", "Votre code", "123456"));
 
-        var sent = await factory.Emails.NextAsync();
+        var sent = await factory.Emails.NextAsync("client@example.com");
 
         Assert.Equal("client@example.com", sent.To);
     }

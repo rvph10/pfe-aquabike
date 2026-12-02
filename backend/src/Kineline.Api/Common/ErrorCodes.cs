@@ -11,6 +11,9 @@ public static class ErrorCodes
     public const string ServerError = "server_error";
     public const string DatabaseUnavailable = "database_unavailable";
     public const string RequestFailed = "request_failed";
+    public const string CodeInvalid = "code_invalid";
+    public const string CodeExpired = "code_expired";
+    public const string AccountDisabled = "account_disabled";
 
     public static string ForStatus(int status) => status switch
     {

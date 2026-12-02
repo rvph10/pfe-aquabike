@@ -5,6 +5,8 @@ import { Poppins_800ExtraBold } from '@expo-google-fonts/poppins/800ExtraBold';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 
+import { AuthProvider, useAuth } from '../auth/AuthProvider';
+
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
     Poppins_400Regular,
@@ -15,5 +17,29 @@ export default function RootLayout() {
 
   if (!fontsLoaded) return null;
 
-  return <Stack screenOptions={{ headerShown: false }} />;
+  return (
+    <AuthProvider>
+      <Screens />
+    </AuthProvider>
+  );
+}
+
+function Screens() {
+  const { status, profileRequired } = useAuth();
+  if (status === 'loading') return null;
+
+  const signedIn = status === 'signedIn';
+  return (
+    <Stack screenOptions={{ headerShown: false }}>
+      <Stack.Protected guard={signedIn && !profileRequired}>
+        <Stack.Screen name="index" />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && profileRequired}>
+        <Stack.Screen name="complete-profile" />
+      </Stack.Protected>
+      <Stack.Protected guard={!signedIn}>
+        <Stack.Screen name="login" />
+      </Stack.Protected>
+    </Stack>
+  );
 }

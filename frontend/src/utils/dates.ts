@@ -1,13 +1,5 @@
-// Dates are typed as JJ/MM/AAAA in forms and exchanged as AAAA-MM-JJ with the API.
-
-// "12/03/1994" -> "1994-03-12", or null when the date does not exist.
-export function toIsoDate(value: string): string | null {
-  const match = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(value.trim());
-  if (match === null) return null;
-  const [, day, month, year] = match;
-  const date = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
-  return date.getUTCDate() === Number(day) && date.getUTCMonth() === Number(month) - 1 ? `${year}-${month}-${day}` : null;
-}
+// Calendar days are exchanged as AAAA-MM-JJ with the API.
+// Instants come from the API in UTC and are shown in the centre's time, Belgian style: "lun. 7 déc., 18h30".
 
 // "1994-03-12" -> "12 mars 1994"
 export function toLongDate(iso: string): string {
@@ -17,4 +9,65 @@ export function toLongDate(iso: string): string {
     year: 'numeric',
     timeZone: 'UTC',
   });
+}
+
+const zone = 'Europe/Brussels';
+
+const isoDay = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' });
+const time = new Intl.DateTimeFormat('fr-BE', { timeZone: zone, hour: '2-digit', minute: '2-digit' });
+
+// A calendar day as "YYYY-MM-DD", the format of the API's DateOnly values.
+export type Day = string;
+
+export function dayOf(instant: string | Date): Day {
+  return isoDay.format(new Date(instant));
+}
+
+export function today(): Day {
+  return dayOf(new Date());
+}
+
+export function addDays(day: Day, days: number): Day {
+  const date = new Date(`${day}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() + days);
+  return date.toISOString().slice(0, 10);
+}
+
+// "18h30", "9h45".
+export function formatTime(instant: string): string {
+  return time.format(new Date(instant)).replace(':', 'h').replace(/^0/, '');
+}
+
+function formatDayWith(day: Day, options: Intl.DateTimeFormatOptions): string {
+  return new Intl.DateTimeFormat('fr-BE', { timeZone: 'UTC', ...options }).format(new Date(`${day}T00:00:00Z`));
+}
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+// "Lun".
+export function formatWeekday(day: Day): string {
+  return capitalize(formatDayWith(day, { weekday: 'short' }).replace('.', ''));
+}
+
+export function formatDayNumber(day: Day): string {
+  return formatDayWith(day, { day: 'numeric' });
+}
+
+// "Mercredi 9 décembre".
+export function formatLongDay(day: Day): string {
+  return capitalize(formatDayWith(day, { weekday: 'long', day: 'numeric', month: 'long' }));
+}
+
+// "mer. 9 déc. à 12h00".
+export function formatDeadline(instant: string): string {
+  return `${formatDayWith(dayOf(instant), { weekday: 'short', day: 'numeric', month: 'short' })} à ${formatTime(instant)}`;
+}
+
+// "Du 2 au 8 décembre", or "Du 28 décembre au 3 janvier" across two months.
+export function formatRange(from: Day, to: Day): string {
+  const sameMonth = from.slice(0, 7) === to.slice(0, 7);
+  const start = formatDayWith(from, sameMonth ? { day: 'numeric' } : { day: 'numeric', month: 'long' });
+  return `Du ${start} au ${formatDayWith(to, { day: 'numeric', month: 'long' })}`;
 }

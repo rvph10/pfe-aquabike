@@ -15,8 +15,12 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<Employe> Employes => Set<Employe>();
     public DbSet<CodeConnexion> CodesConnexion => Set<CodeConnexion>();
     public DbSet<Activite> Activites => Set<Activite>();
+    public DbSet<Creneau> Creneaux => Set<Creneau>();
+    public DbSet<Seance> Seances => Set<Seance>();
+    public DbSet<Fermeture> Fermetures => Set<Fermeture>();
     public DbSet<Formule> Formules => Set<Formule>();
     public DbSet<Abonnement> Abonnements => Set<Abonnement>();
+    public DbSet<Reservation> Reservations => Set<Reservation>();
     public DbSet<Suspension> Suspensions => Set<Suspension>();
     public DbSet<JustificatifMedical> JustificatifsMedicaux => Set<JustificatifMedical>();
 
@@ -69,6 +73,31 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             activite.Property(a => a.Actif).HasDefaultValue(true);
         });
 
+        builder.Entity<Creneau>(creneau =>
+        {
+            creneau.ToTable("creneau", t => t.HasCheckConstraint("ck_creneau_jour_semaine", "jour_semaine BETWEEN 1 AND 7"));
+            creneau.HasOne(c => c.Activite).WithMany().OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<Seance>(seance =>
+        {
+            seance.ToTable("seance", t =>
+            {
+                t.HasCheckConstraint("ck_seance_capacite", "capacite > 0");
+                t.HasCheckConstraint("ck_seance_fin", "fin > debut");
+            });
+            seance.HasOne(s => s.Activite).WithMany().OnDelete(DeleteBehavior.Restrict);
+            seance.HasOne<Creneau>().WithMany().HasForeignKey(s => s.CreneauId).OnDelete(DeleteBehavior.Restrict);
+            // Lets the generator run again without creating duplicates.
+            seance.HasIndex(s => new { s.ActiviteId, s.Debut }).IsUnique();
+        });
+
+        builder.Entity<Fermeture>(fermeture =>
+        {
+            fermeture.ToTable("fermeture", t => t.HasCheckConstraint("ck_fermeture_dates", "date_fin >= date_debut"));
+            fermeture.Property(f => f.Motif).HasMaxLength(120);
+        });
+
         builder.Entity<Formule>(formule =>
         {
             formule.ToTable("formule", t =>
@@ -110,6 +139,16 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         {
             justificatif.ToTable("justificatif_medical");
             justificatif.Property(j => j.TypeMime).HasMaxLength(100);
+        });
+
+        builder.Entity<Reservation>(reservation =>
+        {
+            reservation.ToTable("reservation");
+            reservation.HasOne<Client>().WithMany().HasForeignKey(r => r.ClientId).OnDelete(DeleteBehavior.Restrict);
+            reservation.HasOne(r => r.Seance).WithMany().OnDelete(DeleteBehavior.Restrict);
+            reservation.HasOne<Abonnement>().WithMany().HasForeignKey(r => r.AbonnementId).OnDelete(DeleteBehavior.Restrict);
+            reservation.HasIndex(r => new { r.ClientId, r.SeanceId }).IsUnique().HasFilter("statut = 'confirmee'");
+            reservation.HasIndex(r => new { r.SeanceId, r.Statut });
         });
     }
 }

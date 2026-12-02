@@ -1,8 +1,11 @@
 using Kineline.Api.Common;
 using Kineline.Api.Data;
+using Kineline.Api.Features.Abonnements;
 using Kineline.Api.Features.Account;
 using Kineline.Api.Features.Auth;
 using Kineline.Api.Features.Health;
+using Kineline.Api.Features.Planning;
+using Kineline.Api.Features.Reservations;
 using Kineline.Api.Features.Suspensions;
 using Kineline.Api.Infrastructure;
 using Kineline.Api.Infrastructure.Email;
@@ -21,7 +24,9 @@ if (!builder.Environment.IsDevelopment())
 builder.Services.AddDbContext<AppDbContext>(options => options
     .UseNpgsql(builder.Configuration.GetConnectionString("Default"), npgsql => npgsql
         .MapEnum<RoleEmploye>("role_employe")
+        .MapEnum<StatutSeance>("statut_seance")
         .MapEnum<StatutAbonnement>("statut_abonnement")
+        .MapEnum<StatutReservation>("statut_reservation")
         .MapEnum<StatutSuspension>("statut_suspension"))
     .UseSnakeCaseNamingConvention());
 
@@ -33,6 +38,8 @@ builder.Services.AddDataProtection()
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddEmail(builder.Configuration);
 builder.Services.AddAuth(builder.Configuration);
+builder.Services.AddSingleton<SeanceGenerator>();
+builder.Services.AddHostedService(services => services.GetRequiredService<SeanceGenerator>());
 
 builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = ApiProblem.AddCodeIfMissing);
 builder.Services.AddValidation();
@@ -68,6 +75,10 @@ if (app.Environment.IsDevelopment())
 await using (var scope = app.Services.CreateAsyncScope())
 {
     await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
+    if (app.Environment.IsDevelopment())
+    {
+        await DevSeed.RunAsync(scope.ServiceProvider);
+    }
 }
 
 app.UseCors();
@@ -79,6 +90,9 @@ app.MapHealthEndpoints();
 app.MapAuthEndpoints();
 app.MapAccountEndpoints();
 app.MapSuspensionEndpoints();
+app.MapPlanningEndpoints();
+app.MapReservationEndpoints();
+app.MapAbonnementEndpoints();
 
 await app.RunAsync();
 

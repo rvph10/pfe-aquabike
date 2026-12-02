@@ -35,6 +35,7 @@ function Screens() {
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Protected guard={!signedIn || !profileRequired} redirectTo={fallback}>
         <Stack.Screen name="index" />
+        <Stack.Screen name="planning" />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn} redirectTo={fallback}>
         <Stack.Screen name="login" />
@@ -43,6 +44,9 @@ function Screens() {
         <Stack.Screen name="paiement" />
         <Stack.Screen name="declarer-maladie" />
         <Stack.Screen name="profil" />
+        <Stack.Screen name="seance/[id]" />
+        <Stack.Screen name="mes-reservations" />
+        <Stack.Screen name="mes-cartes" />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && profileRequired} redirectTo={fallback}>
         <Stack.Screen name="complete-profile" />

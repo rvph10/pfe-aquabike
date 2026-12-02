@@ -6,12 +6,12 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDi
 import { api, ApiError } from '../api/client';
 import { AppHeader } from '../components/AppHeader';
 import { Button } from '../components/Button';
+import { DateField } from '../components/DateField';
 import { LinkButton } from '../components/LinkButton';
 import { Paragraph } from '../components/Paragraph';
 import { Tag } from '../components/Tag';
-import { TextField } from '../components/TextField';
 import { Title } from '../components/Title';
-import { toIsoDate } from '../utils/dates';
+import { Day, toLongDate, today } from '../utils/dates';
 import { colors, fonts, sizes, space } from '../theme';
 
 const WIDE = 900;
@@ -19,9 +19,11 @@ const MAX_WIDTH = 1200;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const FILE_TYPES = ['image/jpeg', 'image/png', 'application/pdf'];
 
-const steps = ['Vous envoyez le certificat.', 'Le centre vérifie la demande.', 'Vous recevez la réponse par email, avec la nouvelle date de fin.'];
+const steps = ['Vous envoyez le certificat.', 'La date de fin de vos cartes est reculée tout de suite.', 'Le certificat est gardé 3 mois, puis supprimé.'];
 
 type Card = { id: number; activite: string; formule: string; seancesRestantes: number | null; dateFin: string | null };
+
+type ExtendedCard = { abonnementId: number; activite: string; semaines: number; dateFin: string | null };
 
 function cardLabel(card: Card) {
   const parts = [card.activite, card.formule];
@@ -38,21 +40,22 @@ export default function DeclareIllness() {
   const wide = width >= WIDE;
   const [cards, setCards] = useState<Card[]>();
   const [loadError, setLoadError] = useState<string>();
-  const [cardId, setCardId] = useState<number>();
-  const [debut, setDebut] = useState('');
-  const [fin, setFin] = useState('');
+  const [cardIds, setCardIds] = useState<number[]>([]);
+  const [debut, setDebut] = useState<Day | null>(null);
+  const [fin, setFin] = useState<Day | null>(null);
   const [file, setFile] = useState<DocumentPicker.DocumentPickerAsset>();
   const [consent, setConsent] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const [sent, setSent] = useState(false);
+  const [extended, setExtended] = useState<ExtendedCard[]>();
 
   useEffect(() => {
     api<Card[]>('/suspensions/cards').then(
       (list) => {
         setCards(list);
-        setCardId(list[0]?.id);
+        // One illness usually stops every activity: all cards are selected, the client unticks the others.
+        setCardIds(list.map((card) => card.id));
       },
       (e) => setLoadError(e instanceof ApiError ? e.message : 'Une erreur est survenue. Réessayez.'),
     );
@@ -66,31 +69,30 @@ export default function DeclareIllness() {
   }
 
   async function submit() {
-    const isoDebut = toIsoDate(debut);
-    const isoFin = toIsoDate(fin);
     const next: Record<string, string> = {};
-    if (isoDebut === null) next.debut = 'Format attendu : JJ/MM/AAAA.';
-    if (isoFin === null) next.fin = 'Format attendu : JJ/MM/AAAA.';
-    else if (isoDebut !== null && isoFin < isoDebut) next.fin = 'La date de fin doit suivre la date de début.';
+    if (cardIds.length === 0) next.cards = 'Choisissez au moins une carte.';
+    if (debut === null) next.debut = "Indiquez le premier jour d'absence.";
+    if (fin === null) next.fin = "Indiquez le dernier jour d'absence.";
+    else if (debut !== null && fin < debut) next.fin = 'La date de fin doit suivre la date de début.';
     if (file === undefined) next.file = 'Ajoutez votre certificat médical.';
     else if (file.size !== undefined && file.size > MAX_FILE_BYTES) next.file = 'Le fichier dépasse 10 Mo.';
-    if (!consent) next.consent = 'Cochez la case pour envoyer la demande.';
+    if (!consent) next.consent = 'Cochez la case pour envoyer le certificat.';
     setErrors(next);
     setFormError(undefined);
-    if (Object.keys(next).length > 0 || cardId === undefined || file === undefined) return;
+    if (Object.keys(next).length > 0 || file === undefined || debut === null || fin === null) return;
 
     const form = new FormData();
-    form.append('abonnementId', String(cardId));
-    form.append('dateDebut', isoDebut!);
-    form.append('dateFin', isoFin!);
+    cardIds.forEach((id) => form.append('abonnementIds', String(id)));
+    form.append('dateDebut', debut);
+    form.append('dateFin', fin);
     form.append('consentement', 'true');
     // The web gives a File; React Native uploads the file behind `uri`.
     form.append('certificat', file.file ?? ({ uri: file.uri, name: file.name, type: file.mimeType } as unknown as Blob));
 
     setBusy(true);
     try {
-      await api('/suspensions', { method: 'POST', body: form });
-      setSent(true);
+      const result = await api<{ cartes: ExtendedCard[] }>('/suspensions', { method: 'POST', body: form });
+      setExtended(result.cartes);
     } catch (e) {
       setFormError(e instanceof ApiError ? e.message : 'Une erreur est survenue. Réessayez.');
     } finally {
@@ -98,8 +100,8 @@ export default function DeclareIllness() {
     }
   }
 
-  const showForm = !sent && cards !== undefined && cards.length > 0;
-  const submitButton = <Button label="Envoyer la demande" onPress={submit} loading={busy} />;
+  const showForm = extended === undefined && cards !== undefined && cards.length > 0;
+  const submitButton = <Button label="Envoyer le certificat" onPress={submit} loading={busy} />;
 
   return (
     <View style={styles.root}>
@@ -108,13 +110,23 @@ export default function DeclareIllness() {
       <ScrollView style={styles.scroll} contentContainerStyle={[styles.page, styles.content]} keyboardShouldPersistTaps="handled">
         <LinkButton label="Retour" onPress={back} />
 
-        {sent ? (
+        {extended !== undefined ? (
           <View style={styles.form}>
             <Tag label="Suspension" />
-            <Title>Demande envoyée</Title>
-            <Paragraph>Le centre vérifie votre certificat. Vous recevrez la réponse par email.</Paragraph>
+            <Title>{extended.length > 1 ? 'Cartes prolongées' : 'Carte prolongée'}</Title>
+            <View>
+              {extended.map((card) => (
+                <View key={card.abonnementId} style={styles.extended}>
+                  <Text style={styles.extendedTitle}>{card.activite}</Text>
+                  <Text style={styles.extendedText}>
+                    {card.semaines} {card.semaines > 1 ? 'semaines' : 'semaine'} de plus
+                    {card.dateFin !== null && `, valable jusqu'au ${toLongDate(card.dateFin)}`}
+                  </Text>
+                </View>
+              ))}
+            </View>
             <View style={styles.inlineButton}>
-              <Button label="Retour à l'accueil" onPress={() => router.replace('/')} />
+              <Button label="Voir mes cartes" onPress={() => router.replace('/mes-cartes')} />
             </View>
           </View>
         ) : loadError !== undefined ? (
@@ -133,35 +145,40 @@ export default function DeclareIllness() {
               <Tag label="Suspension" />
               <Title>Déclarer une maladie</Title>
               <Paragraph style={wide && styles.lead}>
-                Envoyez votre certificat médical. Après validation par le centre, la date de fin de votre carte est reculée du nombre de semaines
+                Envoyez votre certificat médical. La date de fin de chaque carte cochée est reculée tout de suite du nombre de semaines
                 d'absence.
               </Paragraph>
 
-              <View role="radiogroup" accessibilityLabel="Carte concernée" style={styles.field}>
-                <Text style={styles.label}>Carte concernée</Text>
+              <View role="group" accessibilityLabel={cards.length > 1 ? 'Cartes concernées' : 'Carte concernée'} style={styles.field}>
+                <Text style={styles.label}>{cards.length > 1 ? 'Cartes concernées' : 'Carte concernée'}</Text>
                 {cards.map((card) => {
-                  const selected = card.id === cardId;
+                  const selected = cardIds.includes(card.id);
                   return (
                     <Pressable
                       key={card.id}
-                      accessibilityRole="radio"
+                      accessibilityRole="checkbox"
                       accessibilityState={{ checked: selected }}
-                      onPress={() => setCardId(card.id)}
+                      onPress={() => setCardIds(selected ? cardIds.filter((id) => id !== card.id) : [...cardIds, card.id])}
                       style={[styles.choice, selected && styles.choiceSelected]}
                     >
-                      <View style={styles.radio}>{selected && <View style={styles.radioDot} />}</View>
+                      <View style={[styles.box, selected && styles.boxChecked]}>{selected && <View style={styles.boxMark} />}</View>
                       <Text style={styles.choiceText}>{cardLabel(card)}</Text>
                     </Pressable>
                   );
                 })}
+                {errors.cards !== undefined && (
+                  <Text role="alert" style={styles.error}>
+                    {errors.cards}
+                  </Text>
+                )}
               </View>
 
               <View style={styles.dates}>
                 <View style={styles.date}>
-                  <TextField label="Du" value={debut} onChangeText={setDebut} placeholder="jj/mm/aaaa" keyboardType="numbers-and-punctuation" error={errors.debut} />
+                  <DateField label="Du" value={debut} onChange={setDebut} initialDate={today()} error={errors.debut} />
                 </View>
                 <View style={styles.date}>
-                  <TextField label="Au" value={fin} onChangeText={setFin} placeholder="jj/mm/aaaa" keyboardType="numbers-and-punctuation" error={errors.fin} />
+                  <DateField label="Au" value={fin} onChange={setFin} minimumDate={debut ?? undefined} initialDate={debut ?? today()} error={errors.fin} />
                 </View>
               </View>
 
@@ -202,7 +219,7 @@ export default function DeclareIllness() {
                   style={styles.consent}
                 >
                   <View style={[styles.box, consent && styles.boxChecked]}>{consent && <View style={styles.boxMark} />}</View>
-                  <Text style={styles.consentText}>J'accepte que Kineline conserve ce certificat le temps de traiter ma demande. Il est supprimé ensuite.</Text>
+                  <Text style={styles.consentText}>J'accepte que Kineline conserve ce certificat 3 mois. Il est supprimé ensuite.</Text>
                 </Pressable>
                 {errors.consent !== undefined && (
                   <Text role="alert" style={styles.error}>
@@ -216,7 +233,7 @@ export default function DeclareIllness() {
                   {formError}
                 </Text>
               )}
-              {wide ? <View style={styles.inlineButton}>{submitButton}</View> : <Text style={styles.small}>Vous recevrez la réponse par email.</Text>}
+              {wide ? <View style={styles.inlineButton}>{submitButton}</View> : <Text style={styles.small}>Vos cartes sont prolongées dès l'envoi.</Text>}
             </View>
 
             {wide && (
@@ -296,24 +313,27 @@ const styles = StyleSheet.create({
     borderWidth: 2,
     borderColor: colors.primary,
   },
-  radio: {
-    width: 22,
-    height: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: sizes.border,
-    borderColor: colors.primary,
-  },
-  radioDot: {
-    width: 12,
-    height: 12,
-    backgroundColor: colors.primary,
-  },
   choiceText: {
     flex: 1,
     fontFamily: fonts.regular,
     fontSize: 16,
     color: colors.text,
+  },
+  extended: {
+    gap: space.xs,
+    paddingVertical: space.m,
+    borderBottomWidth: sizes.border,
+    borderBottomColor: colors.border,
+  },
+  extendedTitle: {
+    fontFamily: fonts.bold,
+    fontSize: 17,
+    color: colors.text,
+  },
+  extendedText: {
+    fontFamily: fonts.regular,
+    fontSize: 16,
+    color: colors.muted,
   },
   dates: {
     flexDirection: 'row',

@@ -1,0 +1,56 @@
+using Kineline.Api.Common;
+using Kineline.Api.Data;
+using Kineline.Api.Features.Planning;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Kineline.Api.Tests;
+
+[Collection(nameof(ApiCollection))]
+public class SeanceGeneratorTests(ApiFactory factory)
+{
+    [Fact]
+    public async Task Generates_coming_sessions_once_and_skips_closures()
+    {
+        var day = Brussels.Today(factory.Clock).AddDays(1);
+        var closed = day.AddDays(7);
+        var activite = new Activite { Nom = $"Test {Guid.NewGuid():N}", Capacite = 12 };
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.Creneaux.Add(new Creneau
+            {
+                Activite = activite,
+                JourSemaine = (short)(day.DayOfWeek == DayOfWeek.Sunday ? 7 : (int)day.DayOfWeek),
+                HeureDebut = new TimeOnly(18, 30),
+                JoursAvantLimite = 0,
+                HeureLimite = new TimeOnly(12, 0),
+            });
+            db.Fermetures.Add(new Fermeture { DateDebut = closed, DateFin = closed, Motif = "Test" });
+            await db.SaveChangesAsync();
+        }
+
+        var generator = factory.Services.GetRequiredService<SeanceGenerator>();
+        await generator.GenerateAsync(CancellationToken.None);
+        Assert.Equal(0, await generator.GenerateAsync(CancellationToken.None));
+
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var seances = await db.Seances.Where(s => s.ActiviteId == activite.Id).OrderBy(s => s.Debut).ToListAsync();
+            // Other closures (the dev seed's Christmas holidays) may also fall in the period.
+            var fermetures = await db.Fermetures.ToListAsync();
+            var expected = Enumerable.Range(0, SeanceGenerator.WeeksAhead)
+                .Select(week => day.AddDays(7 * week))
+                .Where(d => !fermetures.Any(f => d >= f.DateDebut && d <= f.DateFin));
+
+            Assert.DoesNotContain(closed, expected);
+            Assert.Equal(expected, seances.Select(s => Brussels.DateOf(s.Debut)));
+            var first = seances[0];
+            Assert.Equal(new TimeOnly(18, 30), TimeOnly.FromDateTime(TimeZoneInfo.ConvertTime(first.Debut, Brussels.Zone).DateTime));
+            Assert.Equal(TimeSpan.FromMinutes(45), first.Fin - first.Debut);
+            Assert.Equal(new TimeOnly(12, 0), TimeOnly.FromDateTime(TimeZoneInfo.ConvertTime(first.LimiteAnnulation, Brussels.Zone).DateTime));
+            Assert.Equal(12, first.Capacite);
+        }
+    }
+}

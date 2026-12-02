@@ -5,41 +5,44 @@ import { ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthProvider';
 import { AuthLayout } from '../components/AuthLayout';
 import { Button } from '../components/Button';
+import { DateField } from '../components/DateField';
 import { LinkButton } from '../components/LinkButton';
 import { Paragraph } from '../components/Paragraph';
 import { TextField } from '../components/TextField';
 import { Title } from '../components/Title';
 import { space } from '../theme';
-import { toIsoDate } from '../utils/dates';
+import { addDays, Day, today } from '../utils/dates';
 
 export default function CompleteProfile() {
   const { completeProfile, signOut } = useAuth();
   const [prenom, setPrenom] = useState('');
   const [nom, setNom] = useState('');
-  const [dateNaissance, setDateNaissance] = useState('');
+  const [dateNaissance, setDateNaissance] = useState<Day | null>(null);
   const [adresse, setAdresse] = useState('');
   const [telephone, setTelephone] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string>();
   const [busy, setBusy] = useState(false);
 
+  const now = today();
+  const yesterday = addDays(now, -1);
+
   async function submit() {
-    const isoDate = toIsoDate(dateNaissance);
     const next: Record<string, string> = {};
     if (prenom.trim() === '') next.prenom = 'Indiquez votre prénom.';
     if (nom.trim() === '') next.nom = 'Indiquez votre nom.';
-    if (isoDate === null) next.dateNaissance = 'Format attendu : JJ/MM/AAAA.';
+    if (dateNaissance === null) next.dateNaissance = 'Indiquez votre date de naissance.';
     if (adresse.trim() === '') next.adresse = 'Indiquez votre adresse.';
     setErrors(next);
     setFormError(undefined);
-    if (Object.keys(next).length > 0 || isoDate === null) return;
+    if (Object.keys(next).length > 0 || dateNaissance === null) return;
 
     setBusy(true);
     try {
       await completeProfile({
         prenom: prenom.trim(),
         nom: nom.trim(),
-        dateNaissance: isoDate,
+        dateNaissance,
         adresse: adresse.trim(),
         telephone: telephone.trim() === '' ? null : telephone.trim(),
       });
@@ -59,13 +62,13 @@ export default function CompleteProfile() {
       <View style={styles.fields}>
         <TextField label="Prénom" value={prenom} onChangeText={setPrenom} autoComplete="given-name" textContentType="givenName" error={errors.prenom} />
         <TextField label="Nom" value={nom} onChangeText={setNom} autoComplete="family-name" textContentType="familyName" error={errors.nom} />
-        <TextField
+        <DateField
           label="Date de naissance"
           value={dateNaissance}
-          onChangeText={setDateNaissance}
-          placeholder="JJ/MM/AAAA"
-          keyboardType="numbers-and-punctuation"
-          autoComplete="birthdate-full"
+          onChange={setDateNaissance}
+          minimumDate={`${Number(now.slice(0, 4)) - 120}${now.slice(4)}`}
+          maximumDate={yesterday}
+          initialDate="1960-01-01"
           error={errors.dateNaissance}
         />
         <TextField label="Adresse" value={adresse} onChangeText={setAdresse} autoComplete="street-address" textContentType="fullStreetAddress" error={errors.adresse} />

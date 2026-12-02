@@ -23,6 +23,8 @@ namespace Kineline.Api.Data.Migrations
 
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "role_employe", new[] { "accueil", "admin", "coach" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "statut_abonnement", new[] { "actif", "en_attente_paiement", "en_file", "epuise", "expire", "rembourse", "suspendu" });
+            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "statut_reservation", new[] { "annulee", "confirmee" });
+            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "statut_seance", new[] { "annulee", "planifiee" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "statut_suspension", new[] { "acceptee", "demandee", "refusee" });
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
@@ -159,6 +161,51 @@ namespace Kineline.Api.Data.Migrations
                     b.ToTable("client", (string)null);
                 });
 
+            modelBuilder.Entity("Kineline.Api.Data.Creneau", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<bool>("Actif")
+                        .HasColumnType("boolean")
+                        .HasColumnName("actif");
+
+                    b.Property<long>("ActiviteId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("activite_id");
+
+                    b.Property<TimeOnly>("HeureDebut")
+                        .HasColumnType("time without time zone")
+                        .HasColumnName("heure_debut");
+
+                    b.Property<TimeOnly>("HeureLimite")
+                        .HasColumnType("time without time zone")
+                        .HasColumnName("heure_limite");
+
+                    b.Property<short>("JourSemaine")
+                        .HasColumnType("smallint")
+                        .HasColumnName("jour_semaine");
+
+                    b.Property<short>("JoursAvantLimite")
+                        .HasColumnType("smallint")
+                        .HasColumnName("jours_avant_limite");
+
+                    b.HasKey("Id")
+                        .HasName("pk_creneau");
+
+                    b.HasIndex("ActiviteId")
+                        .HasDatabaseName("ix_creneau_activite_id");
+
+                    b.ToTable("creneau", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_creneau_jour_semaine", "jour_semaine BETWEEN 1 AND 7");
+                        });
+                });
+
             modelBuilder.Entity("Kineline.Api.Data.Employe", b =>
                 {
                     b.Property<Guid>("UtilisateurId")
@@ -179,6 +226,37 @@ namespace Kineline.Api.Data.Migrations
                         .HasName("pk_employe");
 
                     b.ToTable("employe", (string)null);
+                });
+
+            modelBuilder.Entity("Kineline.Api.Data.Fermeture", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<DateOnly>("DateDebut")
+                        .HasColumnType("date")
+                        .HasColumnName("date_debut");
+
+                    b.Property<DateOnly>("DateFin")
+                        .HasColumnType("date")
+                        .HasColumnName("date_fin");
+
+                    b.Property<string>("Motif")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("motif");
+
+                    b.HasKey("Id")
+                        .HasName("pk_fermeture");
+
+                    b.ToTable("fermeture", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_fermeture_dates", "date_fin >= date_debut");
+                        });
                 });
 
             modelBuilder.Entity("Kineline.Api.Data.Formule", b =>
@@ -240,6 +318,111 @@ namespace Kineline.Api.Data.Migrations
                             t.HasCheckConstraint("ck_formule_prix", "prix >= 0");
 
                             t.HasCheckConstraint("ck_formule_validite_semaines", "validite_semaines > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Kineline.Api.Data.Reservation", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("AbonnementId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("abonnement_id");
+
+                    b.Property<Guid>("ClientId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_id");
+
+                    b.Property<DateTimeOffset>("ReserveeLe")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("reservee_le");
+
+                    b.Property<long>("SeanceId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("seance_id");
+
+                    b.Property<StatutReservation>("Statut")
+                        .HasColumnType("statut_reservation")
+                        .HasColumnName("statut");
+
+                    b.HasKey("Id")
+                        .HasName("pk_reservation");
+
+                    b.HasIndex("AbonnementId")
+                        .HasDatabaseName("ix_reservation_abonnement_id");
+
+                    b.HasIndex("ClientId", "SeanceId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_reservation_client_id_seance_id")
+                        .HasFilter("statut = 'confirmee'");
+
+                    b.HasIndex("SeanceId", "Statut")
+                        .HasDatabaseName("ix_reservation_seance_id_statut");
+
+                    b.ToTable("reservation", (string)null);
+                });
+
+            modelBuilder.Entity("Kineline.Api.Data.Seance", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("ActiviteId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("activite_id");
+
+                    b.Property<short>("Capacite")
+                        .HasColumnType("smallint")
+                        .HasColumnName("capacite");
+
+                    b.Property<long?>("CreneauId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("creneau_id");
+
+                    b.Property<DateTimeOffset>("Debut")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("debut");
+
+                    b.Property<DateTimeOffset>("Fin")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("fin");
+
+                    b.Property<DateTimeOffset>("LimiteAnnulation")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("limite_annulation");
+
+                    b.Property<string>("MotifAnnulation")
+                        .HasColumnType("text")
+                        .HasColumnName("motif_annulation");
+
+                    b.Property<StatutSeance>("Statut")
+                        .HasColumnType("statut_seance")
+                        .HasColumnName("statut");
+
+                    b.HasKey("Id")
+                        .HasName("pk_seance");
+
+                    b.HasIndex("CreneauId")
+                        .HasDatabaseName("ix_seance_creneau_id");
+
+                    b.HasIndex("ActiviteId", "Debut")
+                        .IsUnique()
+                        .HasDatabaseName("ix_seance_activite_id_debut");
+
+                    b.ToTable("seance", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_seance_capacite", "capacite > 0");
+
+                            t.HasCheckConstraint("ck_seance_fin", "fin > debut");
                         });
                 });
 
@@ -616,6 +799,18 @@ namespace Kineline.Api.Data.Migrations
                         .HasConstraintName("fk_client_utilisateur_utilisateur_id");
                 });
 
+            modelBuilder.Entity("Kineline.Api.Data.Creneau", b =>
+                {
+                    b.HasOne("Kineline.Api.Data.Activite", "Activite")
+                        .WithMany()
+                        .HasForeignKey("ActiviteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_creneau_activite_activite_id");
+
+                    b.Navigation("Activite");
+                });
+
             modelBuilder.Entity("Kineline.Api.Data.Employe", b =>
                 {
                     b.HasOne("Kineline.Api.Data.Utilisateur", null)
@@ -634,6 +829,50 @@ namespace Kineline.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_formule_activite_activite_id");
+
+                    b.Navigation("Activite");
+                });
+
+            modelBuilder.Entity("Kineline.Api.Data.Reservation", b =>
+                {
+                    b.HasOne("Kineline.Api.Data.Abonnement", null)
+                        .WithMany()
+                        .HasForeignKey("AbonnementId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_reservation_abonnement_abonnement_id");
+
+                    b.HasOne("Kineline.Api.Data.Client", null)
+                        .WithMany()
+                        .HasForeignKey("ClientId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_reservation_client_client_id");
+
+                    b.HasOne("Kineline.Api.Data.Seance", "Seance")
+                        .WithMany()
+                        .HasForeignKey("SeanceId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_reservation_seance_seance_id");
+
+                    b.Navigation("Seance");
+                });
+
+            modelBuilder.Entity("Kineline.Api.Data.Seance", b =>
+                {
+                    b.HasOne("Kineline.Api.Data.Activite", "Activite")
+                        .WithMany()
+                        .HasForeignKey("ActiviteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_seance_activite_activite_id");
+
+                    b.HasOne("Kineline.Api.Data.Creneau", null)
+                        .WithMany()
+                        .HasForeignKey("CreneauId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_seance_creneau_creneau_id");
 
                     b.Navigation("Activite");
                 });

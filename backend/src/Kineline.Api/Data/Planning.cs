@@ -1,0 +1,63 @@
+namespace Kineline.Api.Data;
+
+// A weekly slot. Sessions are generated from it, see SeanceGenerator.
+public class Creneau
+{
+    public long Id { get; set; }
+    public long ActiviteId { get; set; }
+    public Activite Activite { get; set; } = null!;
+
+    // ISO day: 1 = Monday, 7 = Sunday.
+    public short JourSemaine { get; set; }
+    public TimeOnly HeureDebut { get; set; }
+
+    // Cancellation deadline: `HeureLimite` on the day of the session, minus `JoursAvantLimite` days.
+    public short JoursAvantLimite { get; set; }
+    public TimeOnly HeureLimite { get; set; }
+    public bool Actif { get; set; } = true;
+}
+
+public enum StatutSeance
+{
+    Planifiee,
+    Annulee,
+}
+
+public class Seance
+{
+    public long Id { get; set; }
+    public long ActiviteId { get; set; }
+    public Activite Activite { get; set; } = null!;
+    public long? CreneauId { get; set; }
+    public DateTimeOffset Debut { get; set; }
+    public DateTimeOffset Fin { get; set; }
+    public short Capacite { get; set; }
+    public DateTimeOffset LimiteAnnulation { get; set; }
+    public StatutSeance Statut { get; set; }
+    public string? MotifAnnulation { get; set; }
+}
+
+public class Fermeture
+{
+    public long Id { get; set; }
+    public DateOnly DateDebut { get; set; }
+    public DateOnly DateFin { get; set; }
+    public string? Motif { get; set; }
+}
+
+public enum StatutReservation
+{
+    Confirmee,
+    Annulee,
+}
+
+public class Reservation
+{
+    public long Id { get; set; }
+    public Guid ClientId { get; set; }
+    public long SeanceId { get; set; }
+    public Seance Seance { get; set; } = null!;
+    public long AbonnementId { get; set; }
+    public StatutReservation Statut { get; set; }
+    public DateTimeOffset ReserveeLe { get; set; }
+}

@@ -9,8 +9,8 @@ import { LinkButton } from '../components/LinkButton';
 import { Paragraph } from '../components/Paragraph';
 import { TextField } from '../components/TextField';
 import { Title } from '../components/Title';
-import { toIsoDate } from '../dates';
 import { space } from '../theme';
+import { toIsoDate } from '../utils/dates';
 
 export default function CompleteProfile() {
   const { completeProfile, signOut } = useAuth();

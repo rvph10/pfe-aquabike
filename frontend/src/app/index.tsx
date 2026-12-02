@@ -5,10 +5,9 @@ import { Linking, ScrollView, ScrollViewInstance, StyleSheet, Text, useWindowDim
 import { api } from '../api/client';
 import { useAuth } from '../auth/AuthProvider';
 import { ActivityCard } from '../components/ActivityCard';
+import { AppHeader } from '../components/AppHeader';
 import { Button } from '../components/Button';
 import { CoverImage } from '../components/CoverImage';
-import { LinkButton } from '../components/LinkButton';
-import { Logo } from '../components/Logo';
 import { Paragraph } from '../components/Paragraph';
 import { Tag } from '../components/Tag';
 import { Title } from '../components/Title';
@@ -31,7 +30,7 @@ type Me = { prenom: string | null };
 // Same page for everyone: visitors browse the prices, signed-in clients pick a pass and go to payment.
 export default function Home() {
   const router = useRouter();
-  const { status, signOut } = useAuth();
+  const { status } = useAuth();
   const signedIn = status === 'signedIn';
   const [me, setMe] = useState<Me>();
   const { width } = useWindowDimensions();
@@ -59,24 +58,7 @@ export default function Home() {
 
   return (
     <ScrollView ref={scroll} style={styles.root}>
-      <View style={[styles.header, wide && styles.headerWide]}>
-        <View style={[styles.row, styles.page]}>
-          <Logo height={wide ? 32 : 24} />
-          <View style={styles.headerActions}>
-            {wide && <LinkButton label="Retour au site" onPress={() => Linking.openURL('https://www.kineline.be')} />}
-            {signedIn && (
-              <LinkButton label={wide ? 'Déclarer une maladie' : 'Malade ?'} onPress={() => router.push('/declarer-maladie')} />
-            )}
-            {signedIn ? (
-              <LinkButton label="Se déconnecter" onPress={signOut} />
-            ) : (
-              <View style={styles.headerButton}>
-                <Button label="Se connecter" onPress={signIn} />
-              </View>
-            )}
-          </View>
-        </View>
-      </View>
+      <AppHeader />
 
       {/* On the web onLayout only fires on size changes, so the prices position is read from the hero's bottom edge. */}
       <View
@@ -200,23 +182,6 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-  },
-  header: {
-    paddingVertical: space.m,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.border,
-  },
-  headerWide: {
-    paddingVertical: space.l,
-  },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.xxl,
-    marginLeft: 'auto',
-  },
-  headerButton: {
-    width: 170,
   },
   hero: {
     backgroundColor: colors.primary,

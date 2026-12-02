@@ -89,6 +89,52 @@ public class AuthFlowTests(ApiFactory factory)
         Assert.Equal("Lucas", body.GetProperty("prenom").GetString());
     }
 
+    private static readonly object Profile = new
+    {
+        nom = "Peeters",
+        prenom = "Lucas",
+        telephone = "0471 11 11 01",
+        dateNaissance = "1994-03-12",
+        adresse = "Rue de la Station 12, 1480 Tubize",
+    };
+
+    [Fact]
+    public async Task Profile_cannot_be_changed_once_completed()
+    {
+        var session = await SignIn();
+        await _client.SendAsync(Authorized(HttpMethod.Put, "/me/profile", session.AccessToken, Profile));
+
+        var second = await _client.SendAsync(Authorized(HttpMethod.Put, "/me/profile", session.AccessToken, new
+        {
+            nom = "Dubois",
+            prenom = "Marie",
+            dateNaissance = "1968-03-14",
+            adresse = "Rue du Boulet 9, 1480 Tubize",
+        }));
+        Assert.Equal(HttpStatusCode.Conflict, second.StatusCode);
+        Assert.Equal(ErrorCodes.ProfileLocked, await Code(second));
+
+        var me = await _client.SendAsync(Authorized(HttpMethod.Get, "/me", session.AccessToken));
+        var body = await me.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal("Peeters", body.GetProperty("nom").GetString());
+    }
+
+    [Fact]
+    public async Task Client_can_change_and_remove_their_phone()
+    {
+        var session = await SignIn();
+        await _client.SendAsync(Authorized(HttpMethod.Put, "/me/profile", session.AccessToken, Profile));
+
+        var changed = await _client.SendAsync(Authorized(HttpMethod.Put, "/me/phone", session.AccessToken, new { telephone = " 0470 12 34 56 " }));
+        Assert.Equal(HttpStatusCode.NoContent, changed.StatusCode);
+        var me = await _client.SendAsync(Authorized(HttpMethod.Get, "/me", session.AccessToken));
+        Assert.Equal("0470 12 34 56", (await me.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("telephone").GetString());
+
+        await _client.SendAsync(Authorized(HttpMethod.Put, "/me/phone", session.AccessToken, new { telephone = (string?)null }));
+        me = await _client.SendAsync(Authorized(HttpMethod.Get, "/me", session.AccessToken));
+        Assert.Equal(JsonValueKind.Null, (await me.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("telephone").ValueKind);
+    }
+
     [Fact]
     public async Task Web_keeps_refresh_token_in_a_strict_http_only_cookie()
     {

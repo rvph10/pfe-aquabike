@@ -4,14 +4,14 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { api, ApiError } from '../api/client';
+import { AppHeader } from '../components/AppHeader';
 import { Button } from '../components/Button';
 import { LinkButton } from '../components/LinkButton';
-import { Logo } from '../components/Logo';
 import { Paragraph } from '../components/Paragraph';
 import { Tag } from '../components/Tag';
 import { TextField } from '../components/TextField';
 import { Title } from '../components/Title';
-import { toIsoDate } from '../dates';
+import { toIsoDate } from '../utils/dates';
 import { colors, fonts, sizes, space } from '../theme';
 
 const WIDE = 900;
@@ -103,11 +103,7 @@ export default function DeclareIllness() {
 
   return (
     <View style={styles.root}>
-      <View style={styles.header}>
-        <View style={styles.page}>
-          <Logo height={wide ? 32 : 24} />
-        </View>
-      </View>
+      <AppHeader />
 
       <ScrollView style={styles.scroll} contentContainerStyle={[styles.page, styles.content]} keyboardShouldPersistTaps="handled">
         <LinkButton label="Retour" onPress={back} />
@@ -254,11 +250,6 @@ const styles = StyleSheet.create({
     maxWidth: MAX_WIDTH,
     alignSelf: 'center',
     paddingHorizontal: space.xl,
-  },
-  header: {
-    paddingVertical: space.m,
-    borderBottomWidth: sizes.border,
-    borderBottomColor: colors.border,
   },
   scroll: {
     flex: 1,

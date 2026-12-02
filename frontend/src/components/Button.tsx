@@ -7,22 +7,38 @@ type Props = {
   onPress: () => void;
   loading?: boolean;
   disabled?: boolean;
+  variant?: 'primary' | 'secondary';
 };
 
-export function Button({ label, onPress, loading = false, disabled = false }: Props) {
+export function Button({ label, onPress, loading = false, disabled = false, variant = 'primary' }: Props) {
+  const secondary = variant === 'secondary';
+
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityState={{ disabled: disabled || loading, busy: loading }}
       disabled={disabled || loading}
       onPress={onPress}
-      style={(state) => [styles.base, isActive(state) && styles.active, disabled && styles.disabled]}
+      style={(state) => [
+        styles.base,
+        secondary && styles.secondary,
+        isActive(state) && styles.active,
+        disabled && styles.disabled,
+      ]}
     >
       {(state) =>
         loading ? (
-          <ActivityIndicator color={isActive(state) ? colors.accent : colors.primary} />
+          <ActivityIndicator color={isActive(state) ? (secondary ? colors.surface : colors.accent) : colors.primary} />
         ) : (
-          <Text style={[styles.label, isActive(state) && styles.activeLabel]}>{label}</Text>
+          <Text
+            style={[
+              styles.label,
+              secondary && styles.secondaryLabel,
+              isActive(state) && (secondary ? styles.secondaryActiveLabel : styles.activeLabel),
+            ]}
+          >
+            {label}
+          </Text>
         )
       }
     </Pressable>
@@ -41,6 +57,12 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     backgroundColor: colors.accent,
   },
+  // Outlined, for actions next to a primary button or on their own in a card.
+  secondary: {
+    borderWidth: sizes.border,
+    borderColor: colors.primary,
+    backgroundColor: colors.surface,
+  },
   active: {
     backgroundColor: colors.primary,
   },
@@ -56,5 +78,13 @@ const styles = StyleSheet.create({
   },
   activeLabel: {
     color: colors.accent,
+  },
+  secondaryLabel: {
+    fontFamily: fonts.bold,
+    letterSpacing: 0,
+    textTransform: 'none',
+  },
+  secondaryActiveLabel: {
+    color: colors.surface,
   },
 });

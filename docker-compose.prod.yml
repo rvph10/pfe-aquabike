@@ -27,6 +27,8 @@ services:
       Cors__Origins__0: ${WEB_URL}
       # Only Traefik can reach the API, so its X-Forwarded-* headers are trusted.
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
+    volumes:
+      - uploads:/app/uploads
     depends_on:
       db:
         condition: service_healthy
@@ -51,3 +53,4 @@ services:
 volumes:
   db-data:
   mailpit-data:
+  uploads:

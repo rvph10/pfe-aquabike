@@ -16,6 +16,8 @@ export type ErrorCode =
   | 'code_invalid'
   | 'code_expired'
   | 'account_disabled'
+  | 'suspension_pending'
+  | 'profile_locked'
   | 'network_error'
   | 'unknown_error';
 
@@ -61,8 +63,10 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
 }
 
 async function send(path: string, { method = 'GET', body, signal }: RequestOptions, token: string | null) {
+  const isForm = body instanceof FormData;
   const headers: Record<string, string> = {};
-  if (body !== undefined) headers['Content-Type'] = 'application/json';
+  // fetch sets the multipart Content-Type itself, with the boundary.
+  if (body !== undefined && !isForm) headers['Content-Type'] = 'application/json';
   if (token !== null) headers.Authorization = `Bearer ${token}`;
   // On the web the API keeps the session in an HttpOnly cookie and only reads it with this header.
   if (isWeb) headers['X-Client'] = 'web';
@@ -72,7 +76,7 @@ async function send(path: string, { method = 'GET', body, signal }: RequestOptio
       method,
       signal,
       headers,
-      body: body === undefined ? undefined : JSON.stringify(body),
+      body: isForm ? body : body === undefined ? undefined : JSON.stringify(body),
       credentials: isWeb && path.startsWith('/auth/') ? 'include' : 'omit',
     });
   } catch {

@@ -1,4 +1,5 @@
 using Kineline.Api.Features.Auth;
+using Kineline.Api.Features.Suspensions;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
@@ -13,6 +14,11 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<Client> Clients => Set<Client>();
     public DbSet<Employe> Employes => Set<Employe>();
     public DbSet<CodeConnexion> CodesConnexion => Set<CodeConnexion>();
+    public DbSet<Activite> Activites => Set<Activite>();
+    public DbSet<Formule> Formules => Set<Formule>();
+    public DbSet<Abonnement> Abonnements => Set<Abonnement>();
+    public DbSet<Suspension> Suspensions => Set<Suspension>();
+    public DbSet<JustificatifMedical> JustificatifsMedicaux => Set<JustificatifMedical>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -52,6 +58,58 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             code.ToTable("code_connexion");
             code.Property(c => c.Email).HasMaxLength(256);
             code.HasIndex(c => new { c.Email, c.CreeLe });
+        });
+
+        builder.Entity<Activite>(activite =>
+        {
+            activite.ToTable("activite", t => t.HasCheckConstraint("ck_activite_capacite", "capacite > 0"));
+            activite.Property(a => a.Nom).HasMaxLength(60);
+            activite.HasIndex(a => a.Nom).IsUnique();
+            activite.Property(a => a.DureeMinutes).HasDefaultValue((short)45);
+            activite.Property(a => a.Actif).HasDefaultValue(true);
+        });
+
+        builder.Entity<Formule>(formule =>
+        {
+            formule.ToTable("formule", t =>
+            {
+                t.HasCheckConstraint("ck_formule_nb_seances", "nb_seances > 0");
+                t.HasCheckConstraint("ck_formule_validite_semaines", "validite_semaines > 0");
+                t.HasCheckConstraint("ck_formule_prix", "prix >= 0");
+            });
+            formule.Property(f => f.Nom).HasMaxLength(80);
+            formule.Property(f => f.Prix).HasPrecision(7, 2);
+            formule.Property(f => f.Actif).HasDefaultValue(true);
+            formule.HasOne(f => f.Activite).WithMany().OnDelete(DeleteBehavior.Restrict);
+        });
+
+        builder.Entity<Abonnement>(abonnement =>
+        {
+            abonnement.ToTable("abonnement", t =>
+            {
+                t.HasCheckConstraint("ck_abonnement_prix_paye", "prix_paye >= 0");
+                t.HasCheckConstraint("ck_abonnement_dates", "date_fin >= date_debut");
+            });
+            abonnement.Property(a => a.PrixPaye).HasPrecision(7, 2);
+            abonnement.HasOne(a => a.Formule).WithMany().OnDelete(DeleteBehavior.Restrict);
+            abonnement.HasOne<Client>().WithMany().HasForeignKey(a => a.ClientId).OnDelete(DeleteBehavior.Restrict);
+            abonnement.HasIndex(a => new { a.ClientId, a.Statut });
+        });
+
+        builder.Entity<Suspension>(suspension =>
+        {
+            suspension.ToTable("suspension", t => t.HasCheckConstraint("ck_suspension_dates", "date_fin >= date_debut"));
+            suspension.HasOne(s => s.Abonnement).WithMany().OnDelete(DeleteBehavior.Cascade);
+            suspension.HasOne<Employe>().WithMany().HasForeignKey(s => s.DecideePar).OnDelete(DeleteBehavior.Restrict);
+            suspension.HasOne(s => s.Justificatif).WithOne()
+                .HasForeignKey<JustificatifMedical>(j => j.SuspensionId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        builder.Entity<JustificatifMedical>(justificatif =>
+        {
+            justificatif.ToTable("justificatif_medical");
+            justificatif.Property(j => j.TypeMime).HasMaxLength(100);
         });
     }
 }

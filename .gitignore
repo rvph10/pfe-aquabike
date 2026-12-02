@@ -19,6 +19,8 @@ bin/
 obj/
 TestResults/
 *.user
+# Certificats médicaux déposés en local
+backend/src/Kineline.Api/uploads/
 
 # Node / Expo
 node_modules/

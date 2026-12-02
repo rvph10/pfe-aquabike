@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 
@@ -16,6 +17,7 @@ const RESEND_DELAY = 60;
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 export default function Login() {
+  const router = useRouter();
   const { sendCode, verifyCode } = useAuth();
   const [step, setStep] = useState<'email' | 'code'>('email');
   const [email, setEmail] = useState('');
@@ -69,6 +71,8 @@ export default function Login() {
         </Paragraph>
       }
     >
+      {/* Opened directly by URL there is no history: go to the home page instead. */}
+      <LinkButton label="Retour à l'accueil" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
       <Tag label="Aqualine · Réservations" />
 
       {step === 'email' ? (

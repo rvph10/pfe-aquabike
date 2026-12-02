@@ -1,8 +1,9 @@
 import { ReactNode } from 'react';
-import { Image, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { colors, fonts, space } from '../theme';
 import { CoverImage } from './CoverImage';
+import { Logo } from './Logo';
 
 const WIDE = 900;
 const PHOTO = require('../../assets/images/bassin.jpg');
@@ -46,17 +47,6 @@ export function AuthLayout({ children, footer }: { children: ReactNode; footer?:
         </View>
       )}
     </View>
-  );
-}
-
-function Logo({ height }: { height: number }) {
-  return (
-    <Image
-      source={require('../../assets/images/logo.png')}
-      accessibilityLabel="Kineline"
-      style={{ height, width: height * (600 / 121) }}
-      resizeMode="contain"
-    />
   );
 }
 

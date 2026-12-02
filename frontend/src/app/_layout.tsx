@@ -29,16 +29,21 @@ function Screens() {
   if (status === 'loading') return null;
 
   const signedIn = status === 'signedIn';
+  // Where a screen the user may not open sends them; always a screen they may open.
+  const fallback = signedIn && profileRequired ? '/complete-profile' : '/';
   return (
     <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Protected guard={signedIn && !profileRequired}>
+      <Stack.Protected guard={!signedIn || !profileRequired} redirectTo={fallback}>
         <Stack.Screen name="index" />
       </Stack.Protected>
-      <Stack.Protected guard={signedIn && profileRequired}>
-        <Stack.Screen name="complete-profile" />
-      </Stack.Protected>
-      <Stack.Protected guard={!signedIn}>
+      <Stack.Protected guard={!signedIn} redirectTo={fallback}>
         <Stack.Screen name="login" />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && !profileRequired} redirectTo={fallback}>
+        <Stack.Screen name="paiement" />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && profileRequired} redirectTo={fallback}>
+        <Stack.Screen name="complete-profile" />
       </Stack.Protected>
     </Stack>
   );

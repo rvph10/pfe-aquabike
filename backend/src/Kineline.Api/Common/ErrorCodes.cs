@@ -16,6 +16,11 @@ public static class ErrorCodes
     public const string AccountDisabled = "account_disabled";
     public const string SuspensionPending = "suspension_pending";
     public const string ProfileLocked = "profile_locked";
+    public const string SessionClosed = "session_closed";
+    public const string SessionFull = "session_full";
+    public const string AlreadyBooked = "already_booked";
+    public const string NoCredit = "no_credit";
+    public const string CancellationClosed = "cancellation_closed";
 
     public static string ForStatus(int status) => status switch
     {

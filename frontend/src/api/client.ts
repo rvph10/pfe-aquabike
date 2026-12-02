@@ -18,6 +18,11 @@ export type ErrorCode =
   | 'account_disabled'
   | 'suspension_pending'
   | 'profile_locked'
+  | 'session_closed'
+  | 'session_full'
+  | 'already_booked'
+  | 'no_credit'
+  | 'cancellation_closed'
   | 'network_error'
   | 'unknown_error';
 

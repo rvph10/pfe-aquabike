@@ -29,8 +29,6 @@ public record PhoneRequest([MaxLength(20)] string? Telephone);
 
 public static class AccountEndpoints
 {
-    private static readonly TimeZoneInfo Brussels = TimeZoneInfo.FindSystemTimeZoneById("Europe/Brussels");
-
     public static void MapAccountEndpoints(this IEndpointRouteBuilder app)
     {
         var me = app.MapGroup("/me").RequireAuthorization();
@@ -64,7 +62,7 @@ public static class AccountEndpoints
         TimeProvider time,
         CancellationToken ct)
     {
-        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(time.GetUtcNow(), Brussels).DateTime);
+        var today = Brussels.Today(time);
         if (request.DateNaissance >= today || request.DateNaissance < today.AddYears(-120))
         {
             return ApiProblem.Create(StatusCodes.Status400BadRequest, ErrorCodes.ValidationFailed, "Date de naissance invalide.");

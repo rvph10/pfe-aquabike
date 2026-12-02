@@ -5,18 +5,50 @@ import { HostInstance, Modal, Pressable, StyleSheet, Text, useWindowDimensions, 
 import { useAuth } from '../auth/AuthProvider';
 import { colors, fonts, sizes, space } from '../theme';
 import { Button } from './Button';
-import { LinkButton } from './LinkButton';
 import { Logo } from './Logo';
 
 const WIDE = 900;
 const MAX_WIDTH = 1200;
 
+const publicTabs = [
+  { label: 'Planning', href: '/planning' },
+  { label: 'Tarifs', href: '/' },
+] as const;
+
+const clientTabs = [
+  { label: 'Planning', href: '/planning' },
+  { label: 'Mes réservations', href: '/mes-reservations' },
+  { label: 'Mes cartes', href: '/mes-cartes' },
+  { label: 'Tarifs', href: '/' },
+] as const;
+
+// On phones the tabs go on a second line.
 export function AppHeader() {
   const router = useRouter();
   const pathname = usePathname();
-  const { status } = useAuth();
+  const { status, roles } = useAuth();
   const { width } = useWindowDimensions();
   const wide = width >= WIDE;
+  const tabs = status === 'signedIn' && roles.includes('client') ? clientTabs : publicTabs;
+
+  const nav = (
+    <View role="navigation" style={[styles.nav, !wide && styles.navNarrow]}>
+      {tabs.map((tab) => {
+        const active = pathname === tab.href;
+        return (
+          <Pressable
+            key={tab.href}
+            accessibilityRole="link"
+            accessibilityState={{ selected: active }}
+            onPress={() => router.navigate(tab.href)}
+            style={[styles.tab, active && styles.tabActive]}
+          >
+            <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>{tab.label}</Text>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
 
   return (
     <View style={[styles.header, wide && styles.headerWide]}>
@@ -24,8 +56,8 @@ export function AppHeader() {
         <Pressable accessibilityRole="link" accessibilityLabel="Accueil" onPress={() => router.navigate('/')}>
           <Logo height={wide ? 32 : 24} />
         </Pressable>
+        {wide && nav}
         <View style={styles.actions}>
-          {pathname !== '/' && <LinkButton label="Accueil" onPress={() => router.navigate('/')} />}
           {status === 'signedIn' ? (
             <AccountMenu />
           ) : (
@@ -35,6 +67,7 @@ export function AppHeader() {
           )}
         </View>
       </View>
+      {!wide && <View style={[styles.inner, styles.navRow]}>{nav}</View>}
     </View>
   );
 }
@@ -112,7 +145,40 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
+    gap: space.xxxl,
     paddingHorizontal: space.xl,
+  },
+  navRow: {
+    marginTop: space.s,
+  },
+  nav: {
+    flexDirection: 'row',
+    gap: space.xxl,
+  },
+  navNarrow: {
+    flex: 1,
+    flexWrap: 'wrap',
+    columnGap: space.xl,
+    rowGap: 0,
+  },
+  tab: {
+    minHeight: sizes.touch,
+    justifyContent: 'center',
+    paddingBottom: space.xs,
+    borderBottomWidth: 3,
+    borderBottomColor: 'transparent',
+  },
+  tabActive: {
+    borderBottomColor: colors.primary,
+  },
+  tabLabel: {
+    fontFamily: fonts.semibold,
+    fontSize: 16,
+    color: colors.muted,
+  },
+  tabLabelActive: {
+    fontFamily: fonts.extrabold,
+    color: colors.primary,
   },
   actions: {
     flexDirection: 'row',

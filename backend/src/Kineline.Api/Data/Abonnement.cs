@@ -35,7 +35,8 @@ public enum StatutAbonnement
     Rembourse,
 }
 
-// A card bought by a client. NbSeances counts the sessions left (null = unlimited).
+// A card bought by a client. NbSeances is the number of sessions sold (null = unlimited): the sessions left
+// are counted from its confirmed bookings, so cancelling one gives it back.
 public class Abonnement
 {
     public long Id { get; set; }

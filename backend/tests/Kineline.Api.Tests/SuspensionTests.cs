@@ -79,7 +79,7 @@ public class SuspensionTests(ApiFactory factory)
 
     private Task<HttpResponseMessage> Send(
         string token,
-        long cardId,
+        long[] cardIds,
         string dateDebut = "2026-12-02",
         string dateFin = "2026-12-15",
         bool consentement = true,
@@ -88,11 +88,14 @@ public class SuspensionTests(ApiFactory factory)
     {
         var form = new MultipartFormDataContent
         {
-            { new StringContent(cardId.ToString()), "abonnementId" },
             { new StringContent(dateDebut), "dateDebut" },
             { new StringContent(dateFin), "dateFin" },
             { new StringContent(consentement ? "true" : "false"), "consentement" },
         };
+        foreach (var cardId in cardIds)
+        {
+            form.Add(new StringContent(cardId.ToString()), "abonnementIds");
+        }
         var content = new ByteArrayContent(file ?? Pdf);
         content.Headers.ContentType = new MediaTypeHeaderValue(contentType);
         form.Add(content, "certificat", "certificat.pdf");
@@ -125,22 +128,38 @@ public class SuspensionTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task Client_sends_a_certificate_and_the_request_is_saved()
+    public async Task Certificate_is_accepted_and_the_card_extended_at_once()
     {
         var (userId, token) = await SignInAsClient();
         var cardId = await AddCard(userId);
 
-        var response = await Send(token, cardId);
+        // 14 days of absence: 2 weeks.
+        var response = await Send(token, [cardId], dateDebut: "2026-12-02", dateFin: "2026-12-15");
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        var id = (await response.Content.ReadFromJsonAsync<SuspensionCreated>())!.Id;
+        var extended = Assert.Single((await response.Content.ReadFromJsonAsync<SuspensionCreated>())!.Cartes);
+        Assert.Equal(2, extended.Semaines);
+        Assert.Equal(new DateOnly(2027, 1, 22), extended.DateFin);
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var suspension = await db.Suspensions.Include(s => s.Justificatif).SingleAsync(s => s.Id == id);
-        Assert.Equal(StatutSuspension.Demandee, suspension.Statut);
+        var suspension = await db.Suspensions.Include(s => s.Justificatif).Include(s => s.Abonnement)
+            .SingleAsync(s => s.Id == extended.SuspensionId);
+        Assert.Equal(StatutSuspension.Acceptee, suspension.Statut);
+        Assert.Equal(new DateOnly(2027, 1, 22), suspension.Abonnement.DateFin);
         Assert.Equal(new DateOnly(2026, 12, 2), suspension.DateDebut);
         Assert.Equal("application/pdf", suspension.Justificatif!.TypeMime);
         Assert.Equal(Pdf, await File.ReadAllBytesAsync(Path.Combine(factory.StoragePath, suspension.Justificatif.CheminFichier)));
+    }
+
+    [Fact]
+    public async Task Part_of_a_week_counts_as_a_whole_week()
+    {
+        var (userId, token) = await SignInAsClient();
+        var cardId = await AddCard(userId);
+
+        var response = await Send(token, [cardId], dateDebut: "2026-12-02", dateFin: "2026-12-10");
+
+        Assert.Equal(2, Assert.Single((await response.Content.ReadFromJsonAsync<SuspensionCreated>())!.Cartes).Semaines);
     }
 
     [Fact]
@@ -150,7 +169,7 @@ public class SuspensionTests(ApiFactory factory)
         var (otherId, _) = await SignInAsClient();
         var cardId = await AddCard(otherId);
 
-        var response = await Send(token, cardId);
+        var response = await Send(token, [cardId]);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.Equal(ErrorCodes.NotFound, await Code(response));
@@ -162,7 +181,7 @@ public class SuspensionTests(ApiFactory factory)
         var (userId, token) = await SignInAsClient();
         var cardId = await AddCard(userId);
 
-        var response = await Send(token, cardId, dateDebut: "2026-12-15", dateFin: "2026-12-02");
+        var response = await Send(token, [cardId], dateDebut: "2026-12-15", dateFin: "2026-12-02");
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal(ErrorCodes.ValidationFailed, await Code(response));
@@ -174,7 +193,7 @@ public class SuspensionTests(ApiFactory factory)
         var (userId, token) = await SignInAsClient();
         var cardId = await AddCard(userId);
 
-        var response = await Send(token, cardId, consentement: false);
+        var response = await Send(token, [cardId], consentement: false);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal(ErrorCodes.ValidationFailed, await Code(response));
@@ -188,22 +207,52 @@ public class SuspensionTests(ApiFactory factory)
         var (userId, token) = await SignInAsClient();
         var cardId = await AddCard(userId);
 
-        var response = await Send(token, cardId, file: "pas un certificat"u8.ToArray(), contentType: contentType);
+        var response = await Send(token, [cardId], file: "pas un certificat"u8.ToArray(), contentType: contentType);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal(ErrorCodes.ValidationFailed, await Code(response));
     }
 
     [Fact]
-    public async Task Second_request_on_the_same_card_waits_for_the_first()
+    public async Task Same_days_cannot_extend_a_card_twice()
     {
         var (userId, token) = await SignInAsClient();
         var cardId = await AddCard(userId);
-        Assert.Equal(HttpStatusCode.Created, (await Send(token, cardId)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await Send(token, [cardId], dateDebut: "2026-12-02", dateFin: "2026-12-15")).StatusCode);
 
-        var response = await Send(token, cardId);
+        var response = await Send(token, [cardId], dateDebut: "2026-12-15", dateFin: "2026-12-20");
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        Assert.Equal(ErrorCodes.SuspensionPending, await Code(response));
+        Assert.Equal(ErrorCodes.SuspensionOverlap, await Code(response));
+    }
+
+    [Fact]
+    public async Task Later_illness_extends_the_card_again()
+    {
+        var (userId, token) = await SignInAsClient();
+        var cardId = await AddCard(userId);
+        await Send(token, [cardId], dateDebut: "2026-12-02", dateFin: "2026-12-08");
+
+        var response = await Send(token, [cardId], dateDebut: "2026-12-09", dateFin: "2026-12-15");
+
+        Assert.Equal(new DateOnly(2027, 1, 22), Assert.Single((await response.Content.ReadFromJsonAsync<SuspensionCreated>())!.Cartes).DateFin);
+    }
+
+    [Fact]
+    public async Task One_request_covers_several_cards()
+    {
+        var (userId, token) = await SignInAsClient();
+        var first = await AddCard(userId);
+        var second = await AddCard(userId);
+
+        var response = await Send(token, [first, second]);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var ids = (await response.Content.ReadFromJsonAsync<SuspensionCreated>())!.Cartes.Select(c => c.SuspensionId).ToArray();
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var suspensions = await db.Suspensions.Include(s => s.Justificatif).Where(s => ids.Contains(s.Id)).ToListAsync();
+        Assert.Equal([first, second], suspensions.Select(s => s.AbonnementId).Order());
+        Assert.NotEqual(suspensions[0].Justificatif!.CheminFichier, suspensions[1].Justificatif!.CheminFichier);
     }
 }

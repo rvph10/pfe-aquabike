@@ -16,7 +16,7 @@ export type ErrorCode =
   | 'code_invalid'
   | 'code_expired'
   | 'account_disabled'
-  | 'suspension_pending'
+  | 'suspension_overlap'
   | 'profile_locked'
   | 'session_closed'
   | 'session_full'

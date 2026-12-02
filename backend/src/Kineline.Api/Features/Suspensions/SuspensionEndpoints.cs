@@ -8,16 +8,17 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kineline.Api.Features.Suspensions;
 
-public record CardResponse(long Id, string Activite, string Formule, short? SeancesRestantes, DateOnly? DateFin);
+public record CardResponse(long Id, string Activite, string Formule, int? SeancesRestantes, DateOnly? DateFin);
 
-public record SuspensionRequest(long AbonnementId, DateOnly DateDebut, DateOnly DateFin, bool Consentement, IFormFile? Certificat);
+public record SuspensionRequest(long[] AbonnementIds, DateOnly DateDebut, DateOnly DateFin, bool Consentement, IFormFile? Certificat);
 
-public record SuspensionCreated(long Id);
+public record ExtendedCard(long SuspensionId, long AbonnementId, string Activite, int Semaines, DateOnly? DateFin);
+
+public record SuspensionCreated(ExtendedCard[] Cartes);
 
 public static class SuspensionEndpoints
 {
     private const long MaxFileBytes = 10 * 1024 * 1024;
-    private static readonly TimeZoneInfo Brussels = TimeZoneInfo.FindSystemTimeZoneById("Europe/Brussels");
 
     // Content type, file signature and extension of the accepted certificates.
     private static readonly (string Mime, byte[] Signature, string Extension)[] Formats =
@@ -43,7 +44,13 @@ public static class SuspensionEndpoints
         var cards = await db.Abonnements
             .Where(a => a.ClientId == id && a.Statut == StatutAbonnement.Actif)
             .OrderBy(a => a.DateFin)
-            .Select(a => new CardResponse(a.Id, a.Formule.Activite.Nom, a.Formule.Nom, a.NbSeances, a.DateFin))
+            .Select(a => new CardResponse(
+                a.Id,
+                a.Formule.Activite.Nom,
+                a.Formule.Nom,
+                a.NbSeances - db.Reservations.Count(r => r.AbonnementId == a.Id && r.Statut == StatutReservation.Confirmee
+                    && r.Seance.Statut != StatutSeance.Annulee),
+                a.DateFin))
             .ToListAsync(ct);
         return TypedResults.Ok(cards);
     }
@@ -76,54 +83,85 @@ public static class SuspensionEndpoints
             return ApiProblem.Create(StatusCodes.Status400BadRequest, ErrorCodes.ValidationFailed, "Le certificat doit être un fichier JPG, PNG ou PDF.");
         }
 
+        var ids = request.AbonnementIds.Distinct().ToArray();
+        if (ids.Length == 0)
+        {
+            return ApiProblem.Create(StatusCodes.Status400BadRequest, ErrorCodes.ValidationFailed, "Choisissez au moins une carte.");
+        }
         var userId = Guid.Parse(users.GetUserId(principal)!);
-        var card = await db.Abonnements.FirstOrDefaultAsync(
-            a => a.Id == request.AbonnementId && a.ClientId == userId && a.Statut == StatutAbonnement.Actif, ct);
-        if (card is null)
+        // Locks the cards so that two declarations sent together cannot both extend them.
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        await db.Database.ExecuteSqlAsync($"SELECT 1 FROM abonnement WHERE id = ANY({ids}) FOR UPDATE", ct);
+        var cards = await db.Abonnements
+            .Include(a => a.Formule.Activite)
+            .Where(a => ids.Contains(a.Id) && a.ClientId == userId && a.Statut == StatutAbonnement.Actif)
+            .ToListAsync(ct);
+        if (cards.Count != ids.Length)
         {
             return ApiProblem.Create(StatusCodes.Status404NotFound, ErrorCodes.NotFound, "Carte introuvable.");
         }
-        if (await db.Suspensions.AnyAsync(s => s.AbonnementId == card.Id && s.Statut == StatutSuspension.Demandee, ct))
+        // The same sick days must not extend a card twice.
+        var overlap = await db.Suspensions
+            .Where(s => ids.Contains(s.AbonnementId) && s.Statut != StatutSuspension.Refusee
+                && s.DateDebut <= request.DateFin && request.DateDebut <= s.DateFin)
+            .Select(s => s.Abonnement.Formule.Activite.Nom)
+            .FirstOrDefaultAsync(ct);
+        if (overlap is not null)
         {
-            return ApiProblem.Create(StatusCodes.Status409Conflict, ErrorCodes.SuspensionPending, "Une demande est déjà en cours pour cette carte.");
+            return ApiProblem.Create(StatusCodes.Status409Conflict, ErrorCodes.SuspensionOverlap,
+                $"Votre carte {overlap} est déjà prolongée pour une partie de ces jours.");
         }
 
-        var relativePath = Path.Combine("justificatifs", Guid.NewGuid().ToString("N") + format.Value.Extension);
-        var fullPath = Path.Combine(environment.ContentRootPath, configuration["Storage:Path"]!, relativePath);
-        Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
-        await using (var stream = File.Create(fullPath))
-        {
-            await file.CopyToAsync(stream, ct);
-        }
-
+        // Accepted on receipt: the certificate is kept but nobody checks it. The card is extended by the weeks
+        // of absence, rounded up.
+        var weeks = (request.DateFin.DayNumber - request.DateDebut.DayNumber + 7) / 7;
+        // One file per card: each certificate row owns its file and can be deleted on its own.
         var now = time.GetUtcNow();
-        var today = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(now, Brussels).DateTime);
-        var suspension = new Suspension
-        {
-            AbonnementId = card.Id,
-            DateDebut = request.DateDebut,
-            DateFin = request.DateFin,
-            Justificatif = new JustificatifMedical
-            {
-                CheminFichier = relativePath.Replace('\\', '/'),
-                TypeMime = format.Value.Mime,
-                DeposeLe = now,
-                ConsentementRgpdLe = now,
-                // Staff delete the file when they decide; this date covers a request nobody handles.
-                SupprimerApres = today.AddMonths(3),
-            },
-        };
-        db.Suspensions.Add(suspension);
+        var today = Brussels.Today(time);
+        var fullPaths = new List<string>();
+        var suspensions = new List<Suspension>();
         try
         {
+            foreach (var card in cards)
+            {
+                var relativePath = Path.Combine("justificatifs", Guid.NewGuid().ToString("N") + format.Value.Extension);
+                var fullPath = Path.Combine(environment.ContentRootPath, configuration["Storage:Path"]!, relativePath);
+                Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
+                fullPaths.Add(fullPath);
+                await using (var stream = File.Create(fullPath))
+                {
+                    await file.CopyToAsync(stream, ct);
+                }
+                card.DateFin = card.DateFin?.AddDays(7 * weeks);
+                suspensions.Add(new Suspension
+                {
+                    Abonnement = card,
+                    DateDebut = request.DateDebut,
+                    DateFin = request.DateFin,
+                    Statut = StatutSuspension.Acceptee,
+                    DecideeLe = now,
+                    Justificatif = new JustificatifMedical
+                    {
+                        CheminFichier = relativePath.Replace('\\', '/'),
+                        TypeMime = format.Value.Mime,
+                        DeposeLe = now,
+                        ConsentementRgpdLe = now,
+                        SupprimerApres = today.AddMonths(3),
+                    },
+                });
+            }
+            db.Suspensions.AddRange(suspensions);
             await db.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
         }
         catch
         {
-            File.Delete(fullPath);
+            fullPaths.ForEach(File.Delete);
             throw;
         }
-        return TypedResults.Created((string?)null, new SuspensionCreated(suspension.Id));
+        return TypedResults.Created((string?)null, new SuspensionCreated(suspensions
+            .Select(s => new ExtendedCard(s.Id, s.AbonnementId, s.Abonnement.Formule.Activite.Nom, weeks, s.Abonnement.DateFin))
+            .ToArray()));
     }
 
     // The declared content type is not trusted: the first bytes must match it.

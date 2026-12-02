@@ -16,6 +16,7 @@ export type ErrorCode =
   | 'code_invalid'
   | 'code_expired'
   | 'account_disabled'
+  | 'profile_locked'
   | 'network_error'
   | 'unknown_error';
 

@@ -14,6 +14,7 @@ public static class ErrorCodes
     public const string CodeInvalid = "code_invalid";
     public const string CodeExpired = "code_expired";
     public const string AccountDisabled = "account_disabled";
+    public const string ProfileLocked = "profile_locked";
 
     public static string ForStatus(int status) => status switch
     {

@@ -99,6 +99,7 @@ export default function SaleScreen() {
     setSale(null);
     setClient(null);
     setFormule(null);
+    setMethod('especes');
     setReceived('');
     router.setParams({ client: undefined });
   }

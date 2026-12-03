@@ -26,7 +26,7 @@ npm test       # tests backend + typecheck frontend
 
 `Ctrl+C` arrête l'API et l'app. Les migrations sont appliquées au démarrage de l'API.
 
-En développement, une base vide reçoit des données de test : activités, créneaux, formules et un client de démo, `client@kineline.test`, avec une carte Aquabike et une carte Aquapower actives. Le code de connexion arrive dans Mailpit.
+En développement, une base vide reçoit des données de test : activités, créneaux, formules, un client de démo, `client@kineline.test`, avec une carte Aquabike et une carte Aquapower actives, et un compte d'accueil, `accueil@kineline.test`, qui ouvre les écrans Clients et Vente. Le code de connexion arrive dans Mailpit.
 
 Nouvelle migration :
 

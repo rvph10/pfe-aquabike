@@ -1,0 +1,146 @@
+import { useRouter } from 'expo-router';
+import { ReactNode } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+
+import { useAuth } from '../auth/AuthProvider';
+import { colors, fonts, sizes, space } from '../theme';
+import { LinkButton } from './LinkButton';
+import { Logo } from './Logo';
+
+const WIDE = 900;
+
+const links = [
+  { key: 'clients', label: 'Clients', href: '/accueil/clients' },
+  { key: 'vente', label: 'Vente', href: '/accueil/vente' },
+] as const;
+
+type Section = (typeof links)[number]['key'];
+
+// Front desk screens: menu on the left on a computer, on top on a phone.
+export function StaffLayout({ active, children }: { active: Section; children: ReactNode }) {
+  const router = useRouter();
+  const { signOut } = useAuth();
+  const { width } = useWindowDimensions();
+  const wide = width >= WIDE;
+
+  return (
+    <View style={[styles.root, wide && styles.rootWide]}>
+      <View role="navigation" style={[styles.menu, wide && styles.menuWide]}>
+        <Pressable accessibilityRole="link" accessibilityLabel="Site Kineline" onPress={() => router.navigate('/')} style={styles.logo}>
+          <Logo height={28} />
+        </Pressable>
+        {wide && <Text style={styles.section}>Accueil</Text>}
+        <View style={wide ? styles.linksWide : styles.links}>
+          {links.map((link) => {
+            const current = link.key === active;
+            return (
+              <Pressable
+                key={link.key}
+                accessibilityRole="link"
+                accessibilityState={{ selected: current }}
+                onPress={() => router.navigate(link.href)}
+                style={[styles.link, current && styles.linkActive]}
+              >
+                <Text style={[styles.linkLabel, current && styles.linkLabelActive]}>{link.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+        <View style={wide ? styles.footer : styles.footerNarrow}>
+          <LinkButton label="Se déconnecter" onPress={signOut} />
+        </View>
+      </View>
+      <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
+        {children}
+      </ScrollView>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: {
+    flex: 1,
+    backgroundColor: colors.surface,
+  },
+  rootWide: {
+    flexDirection: 'row',
+  },
+  menu: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: space.xl,
+    paddingHorizontal: space.xl,
+    paddingVertical: space.s,
+    borderBottomWidth: sizes.border,
+    borderBottomColor: colors.border,
+  },
+  menuWide: {
+    width: 260,
+    flexDirection: 'column',
+    flexWrap: 'nowrap',
+    alignItems: 'stretch',
+    paddingHorizontal: space.m,
+    paddingVertical: space.xl,
+    borderBottomWidth: 0,
+    borderRightWidth: sizes.border,
+    borderRightColor: colors.border,
+  },
+  logo: {
+    minHeight: sizes.touch,
+    justifyContent: 'center',
+    alignSelf: 'flex-start',
+    paddingHorizontal: space.l,
+  },
+  section: {
+    marginTop: space.xl,
+    paddingHorizontal: space.l,
+    paddingBottom: space.s,
+    fontFamily: fonts.bold,
+    fontSize: 11,
+    letterSpacing: 0.9,
+    textTransform: 'uppercase',
+    color: colors.muted,
+  },
+  links: {
+    flexDirection: 'row',
+  },
+  linksWide: {
+    gap: space.xs,
+  },
+  link: {
+    minHeight: 48,
+    justifyContent: 'center',
+    paddingHorizontal: space.l,
+  },
+  linkActive: {
+    backgroundColor: colors.primary,
+  },
+  linkLabel: {
+    fontFamily: fonts.semibold,
+    fontSize: 15,
+    color: colors.text,
+  },
+  linkLabelActive: {
+    fontFamily: fonts.bold,
+    color: colors.surface,
+  },
+  footer: {
+    marginTop: 'auto',
+    paddingTop: space.l,
+    paddingHorizontal: space.l,
+    borderTopWidth: sizes.border,
+    borderTopColor: colors.border,
+  },
+  footerNarrow: {
+    marginLeft: 'auto',
+  },
+  scroll: {
+    flex: 1,
+  },
+  content: {
+    gap: space.xl,
+    padding: space.xl,
+    paddingBottom: space.huge,
+  },
+});

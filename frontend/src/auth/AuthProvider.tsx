@@ -6,6 +6,11 @@ import { loadRefreshToken, saveRefreshToken } from './storage';
 
 export type Role = 'client' | 'admin' | 'accueil' | 'coach';
 
+// Same roles as the backend's Staff policy.
+export function isStaff(roles: Role[]): boolean {
+  return roles.includes('admin') || roles.includes('accueil');
+}
+
 type SessionResponse = {
   accessToken: string;
   expiresIn: number;

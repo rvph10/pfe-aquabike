@@ -47,10 +47,18 @@ public static class VenteEndpoints
 
         var today = Brussels.Today(time);
         var formule = await db.Formules
+            .Include(f => f.Activite)
             .FirstOrDefaultAsync(f => f.Id == request.FormuleId && f.Actif && f.Activite.Actif && f.ValableDes <= today, ct);
         if (formule is null)
         {
             return ApiProblem.Create(StatusCodes.Status404NotFound, ErrorCodes.NotFound, "Formule introuvable.");
+        }
+        // Same rule as online: a trial whose online payment was cancelled was never used.
+        if (formule.EstEssai && await db.Abonnements.AnyAsync(a => a.ClientId == request.ClientId && a.FormuleId == formule.Id
+                && !db.Paiements.Any(p => p.AbonnementId == a.Id && p.Statut == StatutPaiement.Annule), ct))
+        {
+            return ApiProblem.Create(StatusCodes.Status409Conflict, ErrorCodes.TrialAlreadyUsed,
+                $"Ce client a déjà eu la formule d'essai {formule.Activite.Nom.ToLowerInvariant()}.");
         }
 
         var now = time.GetUtcNow();

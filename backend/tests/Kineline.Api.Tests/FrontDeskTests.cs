@@ -299,4 +299,34 @@ public class FrontDeskTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         Assert.Equal(ErrorCodes.NoCredit, await Code(response));
     }
+
+    [Fact]
+    public async Task Trial_is_sold_once_per_client()
+    {
+        var http = await NewFrontDeskAsync();
+        var client = await CreateAsync(http, NewClient("Lambert"));
+        var essai = new Formule
+        {
+            Activite = new Activite { Nom = $"Test {Guid.NewGuid():N}", Capacite = 16 },
+            Nom = "Essai",
+            NbSeances = 1,
+            ValiditeSemaines = 2,
+            Prix = 10,
+            EstEssai = true,
+            ValableDes = Brussels.Today(factory.Clock),
+        };
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.Formules.Add(essai);
+            await db.SaveChangesAsync();
+        }
+        var sale = new { clientId = client.Id, formuleId = essai.Id, moyen = "especes" };
+        Assert.Equal(HttpStatusCode.OK, (await http.PostAsJsonAsync("/ventes", sale)).StatusCode);
+
+        var again = await http.PostAsJsonAsync("/ventes", sale);
+
+        Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
+        Assert.Equal(ErrorCodes.TrialAlreadyUsed, await Code(again));
+    }
 }

@@ -1,5 +1,5 @@
 ﻿using System;
-using Kineline.Api.Data;
+using Kineline.Api.Features.Achats;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 
@@ -8,7 +8,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Kineline.Api.Data.Migrations
 {
     /// <inheritdoc />
-    public partial class AddPaiement : Migration
+    public partial class AddPaiements : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
@@ -68,6 +68,11 @@ namespace Kineline.Api.Data.Migrations
                 name: "ix_paiement_encaisse_par",
                 table: "paiement",
                 column: "encaisse_par");
+
+            migrationBuilder.CreateIndex(
+                name: "ix_paiement_reference",
+                table: "paiement",
+                column: "reference");
         }
 
         /// <inheritdoc />

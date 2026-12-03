@@ -11,19 +11,13 @@ import { StaffLayout } from '../../components/StaffLayout';
 import { Tag } from '../../components/Tag';
 import { TextField } from '../../components/TextField';
 import { Title } from '../../components/Title';
+import type { ActiviteFormules, Formule as FormuleOnSale } from '../../data/formules';
 import { colors, fonts, sizes, space } from '../../theme';
 import { toLongDate } from '../../utils/dates';
 
 const WIDE = 1100;
 
-type Formule = {
-  id: number;
-  activite: string;
-  nom: string;
-  nbSeances: number | null;
-  validiteSemaines: number;
-  prix: number;
-};
+type Formule = FormuleOnSale & { activite: string };
 
 type Method = 'especes' | 'qr_code';
 
@@ -60,10 +54,10 @@ export default function SaleScreen() {
 
   useEffect(() => {
     const controller = new AbortController();
-    api<Formule[]>('/formules', { signal: controller.signal }).then(
+    api<ActiviteFormules[]>('/formules', { signal: controller.signal }).then(
       (data) => {
-        setFormules(data);
-        setActivity(data[0]?.activite);
+        setFormules(data.flatMap((a) => a.formules.map((f) => ({ ...f, activite: a.nom }))));
+        setActivity(data[0]?.nom);
       },
       (failure: ApiError) => {
         if (!controller.signal.aborted) setLoadError(failure.message);

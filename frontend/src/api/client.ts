@@ -24,6 +24,8 @@ export type ErrorCode =
   | 'no_credit'
   | 'cancellation_closed'
   | 'email_taken'
+  | 'formula_unavailable'
+  | 'trial_already_used'
   | 'network_error'
   | 'unknown_error';
 

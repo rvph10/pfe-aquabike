@@ -6,6 +6,8 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 
 import { AuthProvider, isStaff, useAuth } from '../auth/AuthProvider';
+import { CartProvider } from '../cart/CartProvider';
+import { CartDrawer } from '../components/CartDrawer';
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
@@ -19,7 +21,10 @@ export default function RootLayout() {
 
   return (
     <AuthProvider>
-      <Screens />
+      <CartProvider>
+        <Screens />
+        <CartDrawer />
+      </CartProvider>
     </AuthProvider>
   );
 }
@@ -42,6 +47,7 @@ function Screens() {
       </Stack.Protected>
       <Stack.Protected guard={signedIn && !profileRequired} redirectTo={fallback}>
         <Stack.Screen name="paiement" />
+        <Stack.Screen name="paiement-reussi" />
         <Stack.Screen name="declarer-maladie" />
         <Stack.Screen name="profil" />
         <Stack.Screen name="seance/[id]" />

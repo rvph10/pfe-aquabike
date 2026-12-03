@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using Kineline.Api.Common;
 using Kineline.Api.Data;
+using Kineline.Api.Features.Achats;
 using Kineline.Api.Features.Auth;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -103,7 +104,8 @@ public static class ClientEndpoints
             .Where(a => a.ClientId == id
                 && (a.Statut == StatutAbonnement.Actif
                     || a.Statut == StatutAbonnement.EnFile
-                    || a.Statut == StatutAbonnement.EnAttentePaiement))
+                    || a.Statut == StatutAbonnement.EnAttentePaiement)
+                && !db.Paiements.Any(p => p.AbonnementId == a.Id && p.Statut == StatutPaiement.Annule))
             .OrderBy(a => a.Statut != StatutAbonnement.Actif)
             .ThenBy(a => a.Formule.Activite.Nom)
             .ThenBy(a => a.AcheteLe)

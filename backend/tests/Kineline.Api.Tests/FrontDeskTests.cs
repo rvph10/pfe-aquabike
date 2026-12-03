@@ -4,8 +4,10 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using Kineline.Api.Common;
 using Kineline.Api.Data;
+using Kineline.Api.Features.Achats;
 using Kineline.Api.Features.Auth;
 using Kineline.Api.Features.Clients;
+using Kineline.Api.Features.Formules;
 using Kineline.Api.Features.Ventes;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -58,6 +60,9 @@ public class FrontDeskTests(ApiFactory factory)
 
     private static async Task<ClientSummary> CreateAsync(HttpClient http, object client) =>
         (await (await http.PostAsJsonAsync("/clients", client)).Content.ReadFromJsonAsync<ClientSummary>())!;
+
+    private static async Task<FormuleResponse[]> FormulesAsync(HttpClient http) =>
+        [.. (await http.GetFromJsonAsync<ActiviteFormules[]>("/formules"))!.SelectMany(a => a.Formules)];
 
     private static async Task<string?> Code(HttpResponseMessage response) =>
         (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString();
@@ -135,7 +140,7 @@ public class FrontDeskTests(ApiFactory factory)
         });
 
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/clients?q=lambert")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/formules")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/ventes", new { clientId = Guid.NewGuid(), formuleId = 1, moyen = "especes" })).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await factory.CreateClient().GetAsync("/clients?q=lambert")).StatusCode);
     }
 
@@ -144,8 +149,7 @@ public class FrontDeskTests(ApiFactory factory)
     {
         var http = await NewFrontDeskAsync();
         var client = await CreateAsync(http, NewClient("Lambert"));
-        var formules = (await http.GetFromJsonAsync<FormuleResponse[]>("/formules"))!;
-        var formule = formules.First(f => f.NbSeances == 10);
+        var formule = (await FormulesAsync(http)).First(f => f.NbSeances == 10);
 
         var response = await http.PostAsJsonAsync("/ventes", new { clientId = client.Id, formuleId = formule.Id, moyen = "especes" });
 
@@ -173,7 +177,7 @@ public class FrontDeskTests(ApiFactory factory)
     {
         var http = await NewFrontDeskAsync();
         var client = await CreateAsync(http, NewClient("Lambert"));
-        var formule = (await http.GetFromJsonAsync<FormuleResponse[]>("/formules"))!.First(f => f.NbSeances == 10);
+        var formule = (await FormulesAsync(http)).First(f => f.NbSeances == 10);
         var sale = (await (await http.PostAsJsonAsync("/ventes", new { clientId = client.Id, formuleId = formule.Id, moyen = "qr_code" }))
             .Content.ReadFromJsonAsync<VenteResponse>())!;
 
@@ -221,7 +225,7 @@ public class FrontDeskTests(ApiFactory factory)
     {
         var http = await NewFrontDeskAsync();
         var client = await CreateAsync(http, NewClient("Lambert"));
-        var formule = (await http.GetFromJsonAsync<FormuleResponse[]>("/formules"))!.First();
+        var formule = (await FormulesAsync(http)).First();
 
         var response = await http.PostAsJsonAsync("/ventes", new { clientId = client.Id, formuleId = formule.Id, moyen = "carte" });
 

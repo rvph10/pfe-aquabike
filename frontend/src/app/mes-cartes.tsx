@@ -85,14 +85,14 @@ export default function MyCards() {
             <View style={[styles.column, wide && styles.aside]}>
               {waiting.map((card) => (
                 <View key={card.id} style={styles.waiting}>
-                  <Tag label={card.statut === 'en_file' ? 'En attente' : 'À payer'} tone="neutral" />
+                  <Tag label={card.statut === 'en_file' ? 'En attente' : 'Paiement en cours'} tone="neutral" />
                   <Text style={styles.waitingTitle}>
                     {card.activite} · {card.formule}
                   </Text>
                   <Text style={styles.small}>
                     {card.statut === 'en_file'
                       ? 'Démarre quand votre carte actuelle est épuisée ou expirée.'
-                      : "Réglez-la à l'accueil pour l'activer."}
+                      : 'Active dès que votre paiement en ligne est confirmé.'}
                   </Text>
                 </View>
               ))}

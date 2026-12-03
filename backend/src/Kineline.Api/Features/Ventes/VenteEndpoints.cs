@@ -2,13 +2,12 @@ using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using Kineline.Api.Common;
 using Kineline.Api.Data;
+using Kineline.Api.Features.Achats;
 using Kineline.Api.Features.Auth;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kineline.Api.Features.Ventes;
-
-public record FormuleResponse(long Id, string Activite, string Nom, short? NbSeances, short ValiditeSemaines, decimal Prix);
 
 // `Moyen`: "especes" or "qr_code", the two ways to pay at the front desk.
 public record VenteRequest(Guid ClientId, long FormuleId, [Required] string Moyen);
@@ -19,19 +18,7 @@ public static class VenteEndpoints
 {
     public static void MapVenteEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapGet("/formules", GetFormules).RequireAuthorization(Policies.Staff);
         app.MapPost("/ventes", Sell).RequireAuthorization(Policies.Staff);
-    }
-
-    private static async Task<IResult> GetFormules(AppDbContext db, TimeProvider time, CancellationToken ct)
-    {
-        var today = Brussels.Today(time);
-        var formules = await db.Formules
-            .Where(f => f.Actif && f.Activite.Actif && f.ValableDes <= today)
-            .OrderBy(f => f.Activite.Nom).ThenBy(f => f.Prix)
-            .Select(f => new FormuleResponse(f.Id, f.Activite.Nom, f.Nom, f.NbSeances, f.ValiditeSemaines, f.Prix))
-            .ToListAsync(ct);
-        return TypedResults.Ok(formules);
     }
 
     // The employee records the sale once the money is received: the pass is active from today.

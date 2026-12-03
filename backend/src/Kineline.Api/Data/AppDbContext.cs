@@ -1,3 +1,4 @@
+using Kineline.Api.Features.Achats;
 using Kineline.Api.Features.Auth;
 using Kineline.Api.Features.Suspensions;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
@@ -133,6 +134,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             paiement.Property(p => p.Reference).HasMaxLength(100);
             paiement.HasOne(p => p.Abonnement).WithMany().OnDelete(DeleteBehavior.Restrict);
             paiement.HasOne<Employe>().WithMany().HasForeignKey(p => p.EncaissePar).OnDelete(DeleteBehavior.Restrict);
+            paiement.HasIndex(p => p.Reference);
         });
 
         builder.Entity<Suspension>(suspension =>

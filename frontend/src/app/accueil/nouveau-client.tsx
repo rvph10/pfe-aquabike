@@ -135,7 +135,7 @@ export default function NewClient() {
           <Pressable
             accessibilityRole="checkbox"
             accessibilityLabel="Le client accepte que Kineline conserve ces informations"
-            accessibilityState={{ checked: consent }}
+            aria-checked={consent}
             onPress={() => setConsent(!consent)}
             style={styles.consent}
           >

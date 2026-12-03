@@ -186,7 +186,7 @@ export default function SaleScreen() {
                     <Pressable
                       key={name}
                       accessibilityRole="radio"
-                      accessibilityState={{ checked }}
+                      aria-checked={checked}
                       onPress={() => {
                         setActivity(name);
                         setFormule(null);
@@ -205,7 +205,7 @@ export default function SaleScreen() {
                     <Pressable
                       key={choice.id}
                       accessibilityRole="radio"
-                      accessibilityState={{ checked }}
+                      aria-checked={checked}
                       onPress={() => setFormule(choice)}
                       style={[styles.option, checked && styles.optionChecked]}
                     >
@@ -230,7 +230,7 @@ export default function SaleScreen() {
                 <Pressable
                   key={item.key}
                   accessibilityRole="radio"
-                  accessibilityState={{ checked }}
+                  aria-checked={checked}
                   onPress={() => setMethod(item.key)}
                   style={[styles.method, checked && styles.chipChecked]}
                 >

@@ -37,7 +37,7 @@ export function StaffLayout({ active, children }: { active: Section; children: R
               <Pressable
                 key={link.key}
                 accessibilityRole="link"
-                accessibilityState={{ selected: current }}
+                aria-selected={current}
                 onPress={() => router.navigate(link.href)}
                 style={[styles.link, current && styles.linkActive]}
               >

@@ -73,7 +73,7 @@ export function ClientSearch({ selectedId, onSelect }: { selectedId?: string; on
                   <Pressable
                     key={client.id}
                     accessibilityRole="button"
-                    accessibilityState={{ selected }}
+                    aria-selected={selected}
                     onPress={() => onSelect(client)}
                     style={[styles.item, selected && styles.itemSelected]}
                   >

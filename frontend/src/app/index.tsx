@@ -1,17 +1,18 @@
-import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Linking, ScrollView, ScrollViewInstance, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import { api } from '../api/client';
+import { api, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthProvider';
+import { useCart } from '../cart/CartProvider';
 import { ActivityCard } from '../components/ActivityCard';
 import { AppHeader } from '../components/AppHeader';
 import { Button } from '../components/Button';
 import { CoverImage } from '../components/CoverImage';
+import { LinkButton } from '../components/LinkButton';
 import { Paragraph } from '../components/Paragraph';
 import { Tag } from '../components/Tag';
 import { Title } from '../components/Title';
-import { activities, Activity, Pass, passLabel } from '../data/tarifs';
+import { ActiviteFormules, Formule } from '../data/formules';
 import { colors, fonts, sizes, space } from '../theme';
 
 const WIDE = 900;
@@ -20,40 +21,62 @@ const PHOTO = require('../../assets/images/bassin.jpg');
 const PHOTO_RATIO = 1000 / 1250;
 
 const paymentInfo = [
-  { title: 'Payer en ligne', text: 'Par Bancontact ou carte. La formule est active dès le paiement.' },
-  { title: "Payer à l'accueil", text: "En espèces ou par QR code. La formule est active dès l'encaissement." },
-  { title: "Acheter à l'avance", text: 'La nouvelle formule démarre quand la précédente est épuisée ou expirée.' },
+  { title: 'Payer en ligne', text: 'Par Bancontact ou carte, en une fois pour tout votre panier.' },
+  { title: "Payer à l'accueil", text: "Tout se fait sur place : l'accueil met en place la formule de votre choix." },
+  { title: 'Votre carte démarre plus tard', text: 'La validité de votre carte commence à votre première réservation.' },
 ];
 
 type Me = { prenom: string | null };
 
-// Same page for everyone: visitors browse the prices, signed-in clients pick a pass and go to payment.
+// Same page for everyone: visitors and clients fill the cart, the cart asks to sign in before ordering.
 export default function Home() {
-  const router = useRouter();
   const { status } = useAuth();
+  const cart = useCart();
   const signedIn = status === 'signedIn';
   const [me, setMe] = useState<Me>();
   const { width } = useWindowDimensions();
   const wide = width >= WIDE;
   const scroll = useRef<ScrollViewInstance>(null);
   const pricesY = useRef(0);
-  const [choice, setChoice] = useState<{ activity: Activity; pass: Pass } | null>(null);
+  const [activities, setActivities] = useState<ActiviteFormules[]>();
+  const [loadError, setLoadError] = useState<string>();
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!signedIn) {
       setMe(undefined);
-      setChoice(null);
       return;
     }
     api<Me>('/me').then(setMe, () => undefined);
   }, [signedIn]);
 
-  const signIn = () => router.push('/login');
-  const goToPayment = (activity: Activity, pass: Pass) =>
-    router.push({
-      pathname: '/paiement',
-      params: { activity: activities.indexOf(activity), pass: activity.passes.indexOf(pass) },
+  useEffect(() => {
+    const controller = new AbortController();
+    setLoadError(undefined);
+    api<ActiviteFormules[]>('/formules', { signal: controller.signal }).then(setActivities, (failure: ApiError) => {
+      if (!controller.signal.aborted) setLoadError(failure.message);
     });
+    return () => controller.abort();
+  }, [attempt]);
+
+  // At most one pass per activity, keyed by activity id.
+  const [selection, setSelection] = useState<Record<number, Formule>>({});
+  const chosen = (activities ?? []).flatMap((activity) =>
+    selection[activity.id] ? [{ activity, formule: selection[activity.id] }] : [],
+  );
+  const select = (activity: ActiviteFormules, formule: Formule | null) =>
+    setSelection((current) => {
+      const next = { ...current };
+      if (formule === null) delete next[activity.id];
+      else next[activity.id] = formule;
+      return next;
+    });
+  const addSelection = () => {
+    chosen.forEach(({ activity, formule }) =>
+      cart.add({ formuleId: formule.id, activite: activity.nom, nom: formule.nom, prix: formule.prix }),
+    );
+    setSelection({});
+  };
   const callReception = () => Linking.openURL('tel:+3223553324');
 
   return (
@@ -95,45 +118,58 @@ export default function Home() {
             <Text style={styles.facts}>45 min par cours</Text>
           </View>
 
-          <View role={signedIn ? 'radiogroup' : undefined} accessibilityLabel="Formules" style={[wide && styles.row, styles.grid]}>
-            {activities.map((activity) => (
-              <ActivityCard
-                key={activity.name}
-                activity={activity}
-                selected={choice?.activity === activity ? choice.pass : null}
-                onSelect={signedIn ? (pass) => setChoice({ activity, pass }) : undefined}
-              />
-            ))}
-          </View>
-
-          <View style={[wide && styles.row, styles.summary]}>
-            <View style={styles.summaryText}>
-              <Text style={styles.summaryLabel}>Votre formule</Text>
-              {!signedIn ? (
-                <Paragraph>Connectez-vous pour choisir une formule et la payer en ligne.</Paragraph>
-              ) : choice === null ? (
-                <Paragraph>Choisissez une formule dans la liste.</Paragraph>
-              ) : (
-                <>
-                  <Text style={styles.summaryName}>
-                    {choice.activity.name} · {passLabel(choice.pass)}
-                  </Text>
-                  <Text style={styles.summaryPrice}>{choice.pass.price} €</Text>
-                </>
-              )}
-            </View>
-            <View style={styles.summaryButton}>
-              {signedIn ? (
-                <Button
-                  label="Continuer vers le paiement"
-                  onPress={() => choice && goToPayment(choice.activity, choice.pass)}
-                  disabled={choice === null}
+          {activities === undefined ? (
+            loadError === undefined ? (
+              <Paragraph>Chargement des tarifs…</Paragraph>
+            ) : (
+              <View style={styles.status}>
+                <Text role="alert" style={styles.error}>
+                  {loadError}
+                </Text>
+                <LinkButton label="Réessayer" onPress={() => setAttempt((count) => count + 1)} />
+              </View>
+            )
+          ) : activities.length === 0 ? (
+            <Paragraph>Aucune formule en vente pour le moment. Renseignez-vous à l'accueil.</Paragraph>
+          ) : (
+            <View style={[wide && styles.row, styles.grid]}>
+              {activities.map((activity) => (
+                <ActivityCard
+                  key={activity.id}
+                  activity={activity}
+                  selected={selection[activity.id] ?? null}
+                  onSelect={(formule) => select(activity, formule)}
                 />
-              ) : (
-                <Button label="Se connecter pour choisir" onPress={signIn} />
-              )}
+              ))}
             </View>
-          </View>
+          )}
+
+          {activities !== undefined && activities.length > 0 && (
+            <View style={[wide && styles.row, styles.summary]}>
+              <View style={styles.summaryText}>
+                <Text style={styles.summaryLabel}>Votre sélection</Text>
+                {chosen.length === 0 ? (
+                  <Paragraph>Cochez une formule par activité, puis ajoutez-les au panier en une fois.</Paragraph>
+                ) : (
+                  <>
+                    {chosen.map(({ activity, formule }) => (
+                      <Text key={activity.id} style={styles.summaryName}>
+                        {activity.nom} · {formule.nom}
+                      </Text>
+                    ))}
+                    <Text style={styles.summaryPrice}>{chosen.reduce((sum, c) => sum + c.formule.prix, 0)} €</Text>
+                  </>
+                )}
+              </View>
+              <View style={styles.summaryButton}>
+                <Button
+                  label={chosen.length === 0 ? 'Choisissez une formule' : 'Ajouter au panier'}
+                  onPress={addSelection}
+                  disabled={chosen.length === 0}
+                />
+              </View>
+            </View>
+          )}
 
           <View style={[wide && styles.row, styles.grid]}>
             {paymentInfo.map((info) => (
@@ -266,6 +302,14 @@ const styles = StyleSheet.create({
   summaryButton: {
     width: 320,
     maxWidth: '100%',
+  },
+  status: {
+    gap: space.s,
+  },
+  error: {
+    fontFamily: fonts.regular,
+    fontSize: 16,
+    color: colors.error,
   },
   grid: {
     alignItems: 'stretch',

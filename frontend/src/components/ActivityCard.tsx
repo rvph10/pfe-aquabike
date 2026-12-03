@@ -1,12 +1,15 @@
 import { useState } from 'react';
 import { Platform, Pressable, StyleSheet, Text, View, ViewStyle } from 'react-native';
 
-import { Activity, Pass, passLabel } from '../data/tarifs';
+import { ActiviteFormules, Formule } from '../data/formules';
 import { colors, fonts, sizes, space } from '../theme';
 import { Paragraph } from './Paragraph';
 
 const CHECK = 22;
 const ICON = 56;
+
+// Text symbols: the project has no icon library.
+const icons: Record<string, string> = { Aquabike: '↻', 'Aquagym senior': '≈', Aquapower: '↯' };
 
 // CSS transitions only exist on the web; React Native's style types do not know them.
 const transition = (Platform.OS === 'web'
@@ -14,12 +17,13 @@ const transition = (Platform.OS === 'web'
   : {}) as ViewStyle;
 
 type Props = {
-  activity: Activity;
-  selected: Pass | null;
-  // Absent for visitors: they can browse the passes but not pick one.
-  onSelect?: (pass: Pass) => void;
+  activity: ActiviteFormules;
+  selected: Formule | null;
+  // Pressing the selected pass again unselects it.
+  onSelect: (formule: Formule | null) => void;
 };
 
+// One pass per activity at most; the home page adds the whole selection to the cart at once.
 export function ActivityCard({ activity, selected, onSelect }: Props) {
   const [hovered, setHovered] = useState(false);
 
@@ -32,24 +36,25 @@ export function ActivityCard({ activity, selected, onSelect }: Props) {
       <View style={styles.header}>
         <View style={styles.title}>
           <View style={styles.icon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-            <Text style={styles.iconText}>{activity.icon}</Text>
+            <Text style={styles.iconText}>{icons[activity.nom] ?? activity.nom[0]}</Text>
           </View>
           <Text role="heading" style={styles.name}>
-            {activity.name}
+            {activity.nom}
           </Text>
         </View>
-        <Paragraph>{activity.tagline}</Paragraph>
+        {activity.description !== null && <Paragraph>{activity.description}</Paragraph>}
       </View>
 
-      <View style={styles.passes}>
-        {activity.passes.map((pass, index) => {
-          const checked = pass === selected;
+      <View role="radiogroup" accessibilityLabel={`Formules ${activity.nom}`} style={styles.passes}>
+        {activity.formules.map((formule) => {
+          const checked = formule.id === selected?.id;
           return (
             <Pressable
-              key={index}
-              accessibilityRole={onSelect ? 'radio' : undefined}
-              accessibilityState={onSelect ? { checked } : undefined}
-              onPress={onSelect ? () => onSelect(pass) : undefined}
+              key={formule.id}
+              accessibilityRole="radio"
+              accessibilityLabel={`${formule.nom}, ${formule.prix} euros`}
+              accessibilityState={{ checked }}
+              onPress={() => onSelect(checked ? null : formule)}
               style={(state) => [
                 styles.pass,
                 transition,
@@ -58,18 +63,14 @@ export function ActivityCard({ activity, selected, onSelect }: Props) {
                 checked && styles.passChecked,
               ]}
             >
-              {onSelect && <View style={styles.check}>{checked && <View style={styles.checkMark} />}</View>}
-              <View style={styles.passText}>
-                <Text style={styles.passLabel}>{passLabel(pass)}</Text>
-                <Text style={styles.validity}>
-                  {pass.validity === null ? 'Sans engagement' : `${pass.sessions === 1 ? 'Valable' : 'Valables'} ${pass.validity}`}
-                </Text>
-              </View>
-              <Text style={styles.price}>{pass.price} €</Text>
+              <View style={styles.check}>{checked && <View style={styles.checkMark} />}</View>
+              <Text style={[styles.passText, styles.passLabel]}>{formule.nom}</Text>
+              <Text style={styles.price}>{formule.prix} €</Text>
             </Pressable>
           );
         })}
       </View>
+
     </View>
   );
 }
@@ -156,11 +157,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: 15,
     color: colors.text,
-  },
-  validity: {
-    fontFamily: fonts.regular,
-    fontSize: 14,
-    color: colors.muted,
   },
   price: {
     fontFamily: fonts.extrabold,

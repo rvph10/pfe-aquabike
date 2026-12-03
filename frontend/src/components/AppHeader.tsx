@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { HostInstance, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { useAuth } from '../auth/AuthProvider';
+import { useCart } from '../cart/CartProvider';
 import { colors, fonts, sizes, space } from '../theme';
 import { Button } from './Button';
 import { Logo } from './Logo';
@@ -52,12 +53,13 @@ export function AppHeader() {
 
   return (
     <View style={[styles.header, wide && styles.headerWide]}>
-      <View style={styles.inner}>
+      <View style={[styles.inner, !wide && styles.innerNarrow]}>
         <Pressable accessibilityRole="link" accessibilityLabel="Accueil" onPress={() => router.navigate('/')}>
           <Logo height={wide ? 32 : 24} />
         </Pressable>
         {wide && nav}
-        <View style={styles.actions}>
+        <View style={[styles.actions, !wide && styles.actionsNarrow]}>
+          <CartButton />
           {status === 'signedIn' ? (
             <AccountMenu />
           ) : (
@@ -69,6 +71,22 @@ export function AppHeader() {
       </View>
       {!wide && <View style={[styles.inner, styles.navRow]}>{nav}</View>}
     </View>
+  );
+}
+
+function CartButton() {
+  const { count, open } = useCart();
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={count === 0 ? 'Panier, vide' : `Panier, ${count} ${count === 1 ? 'formule' : 'formules'}`}
+      onPress={open}
+      style={styles.cartButton}
+    >
+      <Text style={styles.accountLabel}>Panier</Text>
+      {count > 0 && <Text style={styles.badge}>{count}</Text>}
+    </Pressable>
   );
 }
 
@@ -148,6 +166,9 @@ const styles = StyleSheet.create({
     gap: space.xxxl,
     paddingHorizontal: space.xl,
   },
+  innerNarrow: {
+    gap: space.m,
+  },
   navRow: {
     marginTop: space.s,
   },
@@ -186,8 +207,27 @@ const styles = StyleSheet.create({
     gap: space.xxl,
     marginLeft: 'auto',
   },
+  actionsNarrow: {
+    gap: space.m,
+  },
   signIn: {
     width: 170,
+  },
+  cartButton: {
+    minHeight: sizes.touch,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.s,
+  },
+  badge: {
+    minWidth: 24,
+    paddingHorizontal: space.xs,
+    paddingVertical: 2,
+    textAlign: 'center',
+    fontFamily: fonts.bold,
+    fontSize: 12,
+    color: colors.primary,
+    backgroundColor: colors.accent,
   },
   accountButton: {
     minHeight: sizes.touch,

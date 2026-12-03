@@ -1,5 +1,6 @@
 using Kineline.Api.Common;
 using Kineline.Api.Data;
+using Kineline.Api.Infrastructure.Email;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Stripe;
@@ -20,6 +21,7 @@ public static class StripeWebhookEndpoints
         HttpRequest request,
         AppDbContext db,
         IOptions<StripeOptions> options,
+        EmailQueue emails,
         TimeProvider time,
         CancellationToken ct)
     {
@@ -50,7 +52,7 @@ public static class StripeWebhookEndpoints
         }
 
         var paiements = await db.Paiements
-            .Include(p => p.Abonnement)
+            .Include(p => p.Abonnement).ThenInclude(a => a.Formule).ThenInclude(f => f.Activite)
             .Where(p => p.Reference == session.Id && p.Statut == StatutPaiement.EnAttente)
             .ToListAsync(ct);
         foreach (var paiement in paiements)
@@ -68,6 +70,27 @@ public static class StripeWebhookEndpoints
             }
         }
         await db.SaveChangesAsync(ct);
+
+        // Only when this event changed the order: a repeated event finds nothing pending and sends nothing.
+        if (paid && paiements.Count > 0)
+        {
+            var clientId = paiements[0].Abonnement.ClientId;
+            var client = await db.Users.Where(u => u.Id == clientId)
+                .Select(u => new { u.Email, u.Prenom, u.Nom, Adresse = u.Client!.Adresse })
+                .FirstAsync(ct);
+            if (client.Email is not null)
+            {
+                emails.Enqueue(PaymentConfirmationEmail.Create(
+                    client.Email,
+                    $"{client.Prenom} {client.Nom}",
+                    client.Adresse,
+                    paiements.Min(p => p.Id),
+                    paiements[0].PayeLe!.Value,
+                    paiements.OrderBy(p => p.Id)
+                        .Select(p => new LigneRecu(p.Abonnement.Formule.Activite.Nom, p.Abonnement.Formule.Nom, p.Montant))
+                        .ToList()));
+            }
+        }
         return TypedResults.Ok();
     }
 }

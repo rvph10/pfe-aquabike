@@ -14,9 +14,9 @@ public partial class FakeEmailSender : IEmailSender
     }
 
     // Tests share one sender, so they always look for their own recipient.
-    public async Task<EmailMessage> NextAsync(string to)
+    public async Task<EmailMessage> NextAsync(string to, TimeSpan? wait = null)
     {
-        var deadline = DateTime.UtcNow.AddSeconds(5);
+        var deadline = DateTime.UtcNow.Add(wait ?? TimeSpan.FromSeconds(5));
         while (DateTime.UtcNow < deadline)
         {
             lock (_sent)

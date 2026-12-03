@@ -166,6 +166,30 @@ public class AchatTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Paid_order_sends_one_receipt_email()
+    {
+        var (http, id) = await NewClientAsync();
+        var (activite, formules) = await NewActiviteAsync(Pass(105), Pass(250));
+        var achat = await BoughtAsync(http, formules[0].Id, formules[1].Id);
+
+        await SendWebhook("checkout.session.completed", achat.Reference);
+        await SendWebhook("checkout.session.completed", achat.Reference);
+
+        string email;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            email = (await scope.ServiceProvider.GetRequiredService<UserManager<Utilisateur>>().FindByIdAsync(id.ToString()))!.Email!;
+        }
+        var recu = await factory.Emails.NextAsync(email);
+        Assert.Contains("paiement confirmé", recu.Subject);
+        Assert.Contains($"{activite.Nom} · {formules[0].Nom} : 105,00 €", recu.TextBody);
+        Assert.Contains("Total payé : 355,00 €", recu.TextBody);
+        Assert.Contains("Lucas Peeters, Rue de la Station 12, 1480 Tubize", recu.TextBody);
+        // The second delivery of the same event changes nothing, so no second email.
+        await Assert.ThrowsAsync<TimeoutException>(() => factory.Emails.NextAsync(email, TimeSpan.FromSeconds(1)));
+    }
+
+    [Fact]
     public async Task Expired_session_cancels_the_order_and_hides_its_cards()
     {
         var (http, _) = await NewClientAsync();

@@ -213,10 +213,16 @@ public static class ClientEndpoints
         if (created)
         {
             var result = await users.CreateAsync(user);
-            if (!result.Succeeded)
+            // Another request created an account with this email in the meantime.
+            if (result.Errors.Any(e => e.Code is "DuplicateEmail" or "DuplicateUserName"))
             {
                 return ApiProblem.Create(StatusCodes.Status409Conflict, ErrorCodes.EmailTaken,
                     "Cette adresse email est déjà utilisée. Retrouvez le client avec la recherche.");
+            }
+            if (!result.Succeeded)
+            {
+                // Codes only: Identity's descriptions contain the email.
+                throw new InvalidOperationException($"Client could not be created: {string.Join(", ", result.Errors.Select(e => e.Code))}.");
             }
         }
         else

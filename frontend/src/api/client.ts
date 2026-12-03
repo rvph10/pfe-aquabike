@@ -23,6 +23,8 @@ export type ErrorCode =
   | 'already_booked'
   | 'no_credit'
   | 'cancellation_closed'
+  | 'formula_unavailable'
+  | 'trial_already_used'
   | 'network_error'
   | 'unknown_error';
 

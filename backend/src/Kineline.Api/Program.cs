@@ -1,8 +1,10 @@
 using Kineline.Api.Common;
 using Kineline.Api.Data;
 using Kineline.Api.Features.Abonnements;
+using Kineline.Api.Features.Achats;
 using Kineline.Api.Features.Account;
 using Kineline.Api.Features.Auth;
+using Kineline.Api.Features.Formules;
 using Kineline.Api.Features.Health;
 using Kineline.Api.Features.Planning;
 using Kineline.Api.Features.Reservations;
@@ -27,7 +29,9 @@ builder.Services.AddDbContext<AppDbContext>(options => options
         .MapEnum<StatutSeance>("statut_seance")
         .MapEnum<StatutAbonnement>("statut_abonnement")
         .MapEnum<StatutReservation>("statut_reservation")
-        .MapEnum<StatutSuspension>("statut_suspension"))
+        .MapEnum<StatutSuspension>("statut_suspension")
+        .MapEnum<MoyenPaiement>("moyen_paiement")
+        .MapEnum<StatutPaiement>("statut_paiement"))
     .UseSnakeCaseNamingConvention());
 
 // Keys sign tokens and cookies; stored in the database so a restart does not log everyone out.
@@ -93,6 +97,8 @@ app.MapSuspensionEndpoints();
 app.MapPlanningEndpoints();
 app.MapReservationEndpoints();
 app.MapAbonnementEndpoints();
+app.MapFormuleEndpoints();
+app.MapAchatEndpoints();
 
 await app.RunAsync();
 

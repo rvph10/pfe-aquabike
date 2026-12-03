@@ -1,3 +1,4 @@
+using Kineline.Api.Features.Achats;
 using Kineline.Api.Features.Auth;
 using Kineline.Api.Features.Suspensions;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
@@ -20,6 +21,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<Fermeture> Fermetures => Set<Fermeture>();
     public DbSet<Formule> Formules => Set<Formule>();
     public DbSet<Abonnement> Abonnements => Set<Abonnement>();
+    public DbSet<Paiement> Paiements => Set<Paiement>();
     public DbSet<Reservation> Reservations => Set<Reservation>();
     public DbSet<Suspension> Suspensions => Set<Suspension>();
     public DbSet<JustificatifMedical> JustificatifsMedicaux => Set<JustificatifMedical>();
@@ -123,6 +125,16 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             abonnement.HasOne(a => a.Formule).WithMany().OnDelete(DeleteBehavior.Restrict);
             abonnement.HasOne<Client>().WithMany().HasForeignKey(a => a.ClientId).OnDelete(DeleteBehavior.Restrict);
             abonnement.HasIndex(a => new { a.ClientId, a.Statut });
+        });
+
+        builder.Entity<Paiement>(paiement =>
+        {
+            paiement.ToTable("paiement", t => t.HasCheckConstraint("ck_paiement_montant", "montant <> 0"));
+            paiement.Property(p => p.Montant).HasPrecision(7, 2);
+            paiement.Property(p => p.Reference).HasMaxLength(100);
+            paiement.HasOne(p => p.Abonnement).WithMany().OnDelete(DeleteBehavior.Restrict);
+            paiement.HasOne<Employe>().WithMany().HasForeignKey(p => p.EncaissePar).OnDelete(DeleteBehavior.Restrict);
+            paiement.HasIndex(p => p.Reference);
         });
 
         builder.Entity<Suspension>(suspension =>

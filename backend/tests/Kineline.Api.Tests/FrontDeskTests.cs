@@ -6,6 +6,7 @@ using Kineline.Api.Common;
 using Kineline.Api.Data;
 using Kineline.Api.Features.Auth;
 using Kineline.Api.Features.Clients;
+using Kineline.Api.Features.Ventes;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -134,6 +135,48 @@ public class FrontDeskTests(ApiFactory factory)
         });
 
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/clients?q=lambert")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/formules")).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await factory.CreateClient().GetAsync("/clients?q=lambert")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Sale_activates_the_pass_and_records_the_payment()
+    {
+        var http = await NewFrontDeskAsync();
+        var client = await CreateAsync(http, NewClient("Lambert"));
+        var formules = (await http.GetFromJsonAsync<FormuleResponse[]>("/formules"))!;
+        var formule = formules.First(f => f.NbSeances == 10);
+
+        var response = await http.PostAsJsonAsync("/ventes", new { clientId = client.Id, formuleId = formule.Id, moyen = "especes" });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var sale = (await response.Content.ReadFromJsonAsync<VenteResponse>())!;
+        var today = Brussels.Today(factory.Clock);
+        Assert.Equal(today, sale.DateDebut);
+        Assert.Equal(today.AddDays(7 * formule.ValiditeSemaines), sale.DateFin);
+
+        var card = Assert.Single((await http.GetFromJsonAsync<ClientDetail>($"/clients/{client.Id}"))!.Abonnements);
+        Assert.Equal("actif", card.Statut);
+        Assert.Equal(10, card.SeancesRestantes);
+        Assert.Equal(formule.Prix, card.Paiement!.Montant);
+        Assert.Equal("especes", card.Paiement.Moyen);
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var paiement = await db.Paiements.SingleAsync(p => p.AbonnementId == sale.AbonnementId);
+        Assert.Equal(StatutPaiement.Valide, paiement.Statut);
+        Assert.NotNull(paiement.EncaissePar);
+    }
+
+    [Fact]
+    public async Task Sale_with_an_unknown_payment_method_is_refused()
+    {
+        var http = await NewFrontDeskAsync();
+        var client = await CreateAsync(http, NewClient("Lambert"));
+        var formule = (await http.GetFromJsonAsync<FormuleResponse[]>("/formules"))!.First();
+
+        var response = await http.PostAsJsonAsync("/ventes", new { clientId = client.Id, formuleId = formule.Id, moyen = "carte" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 }

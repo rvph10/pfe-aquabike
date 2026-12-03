@@ -8,6 +8,7 @@ using Kineline.Api.Features.Health;
 using Kineline.Api.Features.Planning;
 using Kineline.Api.Features.Reservations;
 using Kineline.Api.Features.Suspensions;
+using Kineline.Api.Features.Ventes;
 using Kineline.Api.Infrastructure;
 using Kineline.Api.Infrastructure.Email;
 using Microsoft.AspNetCore.DataProtection;
@@ -97,6 +98,7 @@ app.MapPlanningEndpoints();
 app.MapReservationEndpoints();
 app.MapAbonnementEndpoints();
 app.MapClientEndpoints();
+app.MapVenteEndpoints();
 
 await app.RunAsync();
 

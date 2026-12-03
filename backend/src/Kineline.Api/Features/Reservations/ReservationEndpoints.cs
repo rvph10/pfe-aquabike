@@ -46,7 +46,7 @@ public static class ReservationEndpoints
     }
 
     // What the client sees before confirming: places left and the pass that would be used (UC06).
-    private static async Task<IResult> GetSeance(long id, ClaimsPrincipal principal, AppDbContext db, CancellationToken ct)
+    private static async Task<IResult> GetSeance(long id, ClaimsPrincipal principal, AppDbContext db, TimeProvider time, CancellationToken ct)
     {
         var seance = await db.Seances.Include(s => s.Activite).FirstOrDefaultAsync(s => s.Id == id, ct);
         if (seance is null)
@@ -56,7 +56,7 @@ public static class ReservationEndpoints
 
         var booked = await BookedClientsAsync(db, seance.Id, ct);
         var clientId = Roles.ClientIdOf(principal);
-        var credit = clientId is { } client ? await FindCreditAsync(db, client, seance, ct) : null;
+        var credit = clientId is { } client ? await FindCreditAsync(db, client, seance, Brussels.Today(time), ct) : null;
         return TypedResults.Ok(new SeanceResponse(
             seance.Id,
             seance.Activite.Nom,
@@ -110,7 +110,8 @@ public static class ReservationEndpoints
             return ApiProblem.Create(StatusCodes.Status409Conflict, ErrorCodes.SessionFull, "Cette séance est complète.");
         }
 
-        var credit = await FindCreditAsync(db, clientId, seance, ct);
+        var today = Brussels.Today(time);
+        var credit = await FindCreditAsync(db, clientId, seance, today, ct);
         if (credit is null)
         {
             var activite = await db.Activites.Where(a => a.Id == seance.ActiviteId).Select(a => a.Nom).FirstAsync(ct);
@@ -128,6 +129,11 @@ public static class ReservationEndpoints
         };
         db.Reservations.Add(reservation);
         await db.SaveChangesAsync(ct);
+        await db.Abonnements
+            .Where(a => a.Id == credit.AbonnementId && a.DateDebut == null)
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(a => a.DateDebut, today)
+                .SetProperty(a => a.DateFin, credit.DateFin), ct);
         await transaction.CommitAsync(ct);
 
         return TypedResults.Created(
@@ -184,29 +190,35 @@ public static class ReservationEndpoints
             .ToListAsync(ct);
 
     // An active pass for the session's activity, valid on its day, with a session left.
+    // A pass without dates was never used: its first booking starts it today.
     // A session the centre cancels does not use a credit.
     // When several fit, the one that ends first is used.
-    private static Task<CreditResponse?> FindCreditAsync(AppDbContext db, Guid clientId, Seance seance, CancellationToken ct)
+    private static async Task<CreditResponse?> FindCreditAsync(AppDbContext db, Guid clientId, Seance seance, DateOnly today, CancellationToken ct)
     {
         var day = Brussels.DateOf(seance.Debut);
-        return db.Abonnements
+        var daysAhead = day.DayNumber - today.DayNumber;
+        var credit = await db.Abonnements
             .Where(a => a.ClientId == clientId
                 && a.Statut == StatutAbonnement.Actif
                 && a.Formule.ActiviteId == seance.ActiviteId
-                && a.DateDebut <= day
-                && a.DateFin >= day)
+                && ((a.DateDebut <= day && a.DateFin >= day)
+                    || (a.DateDebut == null && 7 * a.Formule.ValiditeSemaines >= daysAhead)))
             .Select(a => new
             {
                 a.Id,
                 a.Formule.Nom,
                 a.NbSeances,
                 a.DateFin,
+                a.Formule.ValiditeSemaines,
                 Utilisees = db.Reservations.Count(r => r.AbonnementId == a.Id && r.Statut == StatutReservation.Confirmee
                     && r.Seance.Statut != StatutSeance.Annulee),
             })
             .Where(a => a.NbSeances == null || a.Utilisees < a.NbSeances)
             .OrderBy(a => a.DateFin)
-            .Select(a => new CreditResponse(a.Id, a.Nom, a.NbSeances - a.Utilisees, a.DateFin!.Value))
             .FirstOrDefaultAsync(ct);
+        return credit is null
+            ? null
+            : new CreditResponse(credit.Id, credit.Nom, credit.NbSeances - credit.Utilisees,
+                credit.DateFin ?? today.AddDays(7 * credit.ValiditeSemaines));
     }
 }

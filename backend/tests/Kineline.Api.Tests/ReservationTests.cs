@@ -65,23 +65,26 @@ public class ReservationTests(ApiFactory factory)
         return seance;
     }
 
-    private async Task AddPassAsync(Guid clientId, long activiteId, short? seances = 10, int endsInDays = 30)
+    // `started: false` is a pass bought but never used: it has no dates yet.
+    private async Task<long> AddPassAsync(Guid clientId, long activiteId, short? seances = 10, int endsInDays = 30, bool started = true)
     {
         var today = Brussels.Today(factory.Clock);
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        db.Abonnements.Add(new Abonnement
+        var abonnement = new Abonnement
         {
             ClientId = clientId,
             Formule = new Formule { ActiviteId = activiteId, Nom = "10 séances – 5 semaines", NbSeances = seances, ValiditeSemaines = 5, Prix = 105, ValableDes = today },
             AcheteLe = factory.Clock.GetUtcNow(),
-            DateDebut = today.AddDays(-7),
-            DateFin = today.AddDays(endsInDays),
+            DateDebut = started ? today.AddDays(-7) : null,
+            DateFin = started ? today.AddDays(endsInDays) : null,
             NbSeances = seances,
             PrixPaye = 105,
             Statut = StatutAbonnement.Actif,
-        });
+        };
+        db.Abonnements.Add(abonnement);
         await db.SaveChangesAsync();
+        return abonnement.Id;
     }
 
     private static Task<HttpResponseMessage> Book(HttpClient http, long seanceId) =>
@@ -166,6 +169,37 @@ public class ReservationTests(ApiFactory factory)
         var (http, id) = await NewClientAsync();
         var seance = await NewSeanceAsync(inDays: 10);
         await AddPassAsync(id, seance.ActiviteId, endsInDays: 5);
+
+        var response = await Book(http, seance.Id);
+
+        Assert.Equal(ErrorCodes.NoCredit, await Code(response));
+    }
+
+    [Fact]
+    public async Task First_booking_starts_an_unused_pass()
+    {
+        var (http, id) = await NewClientAsync();
+        var seance = await NewSeanceAsync(inDays: 3);
+        var abonnementId = await AddPassAsync(id, seance.ActiviteId, started: false);
+        var today = Brussels.Today(factory.Clock);
+
+        var response = await Book(http, seance.Id);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(today.AddDays(35), (await response.Content.ReadFromJsonAsync<ReservationResponse>())!.Credit.DateFin);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var pass = await db.Abonnements.SingleAsync(a => a.Id == abonnementId);
+        Assert.Equal(today, pass.DateDebut);
+        Assert.Equal(today.AddDays(35), pass.DateFin);
+    }
+
+    [Fact]
+    public async Task Unused_pass_gives_no_credit_beyond_its_validity()
+    {
+        var (http, id) = await NewClientAsync();
+        var seance = await NewSeanceAsync(inDays: 40);
+        await AddPassAsync(id, seance.ActiviteId, started: false);
 
         var response = await Book(http, seance.Id);
 

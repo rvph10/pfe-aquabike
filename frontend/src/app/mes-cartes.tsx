@@ -294,7 +294,7 @@ function ActivityTab({
   return (
     <Pressable
       role="tab"
-      accessibilityState={{ selected }}
+      aria-selected={selected}
       accessibilityLabel={left == null ? group.activite : `${group.activite}, ${left} ${left === 1 ? 'séance restante' : 'séances restantes'}`}
       onPress={onPress}
       onLayout={onLayout}

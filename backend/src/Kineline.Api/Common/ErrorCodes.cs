@@ -21,6 +21,7 @@ public static class ErrorCodes
     public const string AlreadyBooked = "already_booked";
     public const string NoCredit = "no_credit";
     public const string CancellationClosed = "cancellation_closed";
+    public const string EmailTaken = "email_taken";
 
     public static string ForStatus(int status) => status switch
     {

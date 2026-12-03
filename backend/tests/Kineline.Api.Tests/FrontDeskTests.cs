@@ -1,0 +1,139 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Kineline.Api.Common;
+using Kineline.Api.Data;
+using Kineline.Api.Features.Auth;
+using Kineline.Api.Features.Clients;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Kineline.Api.Tests;
+
+[Collection(nameof(ApiCollection))]
+public class FrontDeskTests(ApiFactory factory)
+{
+    private async Task<HttpClient> SignInAsync(string email)
+    {
+        var http = factory.CreateClient();
+        await http.PostAsJsonAsync("/auth/code", new { email });
+        var code = await factory.Emails.NextCodeAsync(email);
+        var session = (await (await http.PostAsJsonAsync("/auth/verify", new { email, code }))
+            .Content.ReadFromJsonAsync<SessionResponse>())!;
+        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);
+        return http;
+    }
+
+    private async Task<HttpClient> NewFrontDeskAsync()
+    {
+        var email = $"{Guid.NewGuid():N}@example.com";
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<Utilisateur>>();
+            await users.CreateAsync(new Utilisateur
+            {
+                UserName = email,
+                Email = email,
+                EmailConfirmed = true,
+                CreeLe = factory.Clock.GetUtcNow(),
+                Employe = new Employe { Role = RoleEmploye.Accueil },
+            });
+        }
+        return await SignInAsync(email);
+    }
+
+    private static object NewClient(string nom, string? email = null, bool consentement = true) => new
+    {
+        nom,
+        prenom = "Jeanine",
+        dateNaissance = "1951-05-02",
+        telephone = "02 355 00 00",
+        adresse = "Avenue de Mons 3, 1480 Tubize",
+        email,
+        consentement,
+    };
+
+    private static async Task<ClientSummary> CreateAsync(HttpClient http, object client) =>
+        (await (await http.PostAsJsonAsync("/clients", client)).Content.ReadFromJsonAsync<ClientSummary>())!;
+
+    private static async Task<string?> Code(HttpResponseMessage response) =>
+        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString();
+
+    [Fact]
+    public async Task Front_desk_creates_a_client_without_email_and_finds_them()
+    {
+        var http = await NewFrontDeskAsync();
+        var nom = $"Lambert{Guid.NewGuid():N}"[..20];
+
+        var response = await http.PostAsJsonAsync("/clients", NewClient(nom));
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var created = (await response.Content.ReadFromJsonAsync<ClientSummary>())!;
+        Assert.True(created.SansCompte);
+
+        var byName = (await http.GetFromJsonAsync<ClientSummary[]>($"/clients?q=jeanine {nom.ToLowerInvariant()}"))!;
+        Assert.Equal(created.Id, Assert.Single(byName).Id);
+        var byBirth = (await http.GetFromJsonAsync<ClientSummary[]>("/clients?q=02/05/1951"))!;
+        Assert.Contains(byBirth, c => c.Id == created.Id);
+
+        var detail = (await http.GetFromJsonAsync<ClientDetail>($"/clients/{created.Id}"))!;
+        Assert.Null(detail.Email);
+        Assert.Equal("02 355 00 00", detail.Telephone);
+        Assert.Equal("Avenue de Mons 3, 1480 Tubize", detail.Adresse);
+        Assert.Empty(detail.Abonnements);
+    }
+
+    [Fact]
+    public async Task Client_created_with_an_email_signs_in_with_the_client_role()
+    {
+        var http = await NewFrontDeskAsync();
+        var email = $"{Guid.NewGuid():N}@example.com";
+
+        await CreateAsync(http, NewClient("Peeters", email.ToUpperInvariant()));
+
+        var client = await SignInAsync(email);
+        var me = await client.GetFromJsonAsync<JsonElement>("/me");
+        Assert.Contains("client", me.GetProperty("roles").EnumerateArray().Select(r => r.GetString()));
+    }
+
+    [Fact]
+    public async Task Email_of_an_existing_client_is_refused()
+    {
+        var http = await NewFrontDeskAsync();
+        var email = $"{Guid.NewGuid():N}@example.com";
+        await CreateAsync(http, NewClient("Peeters", email));
+
+        var response = await http.PostAsJsonAsync("/clients", NewClient("Janssens", email));
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal(ErrorCodes.EmailTaken, await Code(response));
+    }
+
+    [Fact]
+    public async Task Client_without_consent_is_refused()
+    {
+        var http = await NewFrontDeskAsync();
+
+        var response = await http.PostAsJsonAsync("/clients", NewClient("Peeters", consentement: false));
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Clients_cannot_use_the_front_desk_routes()
+    {
+        var client = await SignInAsync($"{Guid.NewGuid():N}@example.com");
+        await client.PutAsJsonAsync("/me/profile", new
+        {
+            nom = "Peeters",
+            prenom = "Lucas",
+            dateNaissance = "1994-03-12",
+            adresse = "Rue de la Station 12, 1480 Tubize",
+        });
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/clients?q=lambert")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await factory.CreateClient().GetAsync("/clients?q=lambert")).StatusCode);
+    }
+}

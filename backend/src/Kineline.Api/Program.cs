@@ -3,6 +3,7 @@ using Kineline.Api.Data;
 using Kineline.Api.Features.Abonnements;
 using Kineline.Api.Features.Account;
 using Kineline.Api.Features.Auth;
+using Kineline.Api.Features.Clients;
 using Kineline.Api.Features.Health;
 using Kineline.Api.Features.Planning;
 using Kineline.Api.Features.Reservations;
@@ -95,6 +96,7 @@ app.MapSuspensionEndpoints();
 app.MapPlanningEndpoints();
 app.MapReservationEndpoints();
 app.MapAbonnementEndpoints();
+app.MapClientEndpoints();
 
 await app.RunAsync();
 

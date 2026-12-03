@@ -23,6 +23,7 @@ export type ErrorCode =
   | 'already_booked'
   | 'no_credit'
   | 'cancellation_closed'
+  | 'email_taken'
   | 'network_error'
   | 'unknown_error';
 

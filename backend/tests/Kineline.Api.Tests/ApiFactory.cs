@@ -35,6 +35,9 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Stripe:SecretKey", "sk_test_fake");
         builder.UseSetting("Stripe:WebhookSecret", StripeWebhookSecret);
         builder.UseSetting("Stripe:ReturnUrl", "http://localhost:8081");
+        // Every test signs in from the same address: the per-IP limits would stop the suite.
+        builder.UseSetting("RateLimiting:AuthCodePerIp", "10000");
+        builder.UseSetting("RateLimiting:AuthVerifyPerIp", "10000");
         builder.ConfigureTestServices(services =>
         {
             services.AddSingleton<IEmailSender>(Emails);

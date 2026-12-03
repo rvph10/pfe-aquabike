@@ -201,7 +201,9 @@ function CardSummary({ card }: { card: Card }) {
       </Text>
       <Text style={styles.small}>
         {remaining}
-        {card.dateFin !== null && ` · jusqu'au ${toLongDate(card.dateFin)}`}
+        {card.dateFin !== null
+          ? ` · jusqu'au ${toLongDate(card.dateFin)}`
+          : card.statut === 'actif' && ' · démarre à la première réservation'}
       </Text>
       {card.paiement !== null && (
         <Text style={styles.small}>

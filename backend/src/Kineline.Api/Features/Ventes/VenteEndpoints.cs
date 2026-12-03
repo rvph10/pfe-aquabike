@@ -12,7 +12,7 @@ namespace Kineline.Api.Features.Ventes;
 // `Moyen`: "especes" or "qr_code", the two ways to pay at the front desk.
 public record VenteRequest(Guid ClientId, long FormuleId, [Required] string Moyen);
 
-public record VenteResponse(long AbonnementId, DateOnly DateDebut, DateOnly DateFin);
+public record VenteResponse(long AbonnementId);
 
 public static class VenteEndpoints
 {
@@ -21,7 +21,7 @@ public static class VenteEndpoints
         app.MapPost("/ventes", Sell).RequireAuthorization(Policies.Staff);
     }
 
-    // The employee records the sale once the money is received: the pass is active from today.
+    // The employee records the sale once the money is received. As online, the pass starts at its first booking.
     private static async Task<IResult> Sell(
         VenteRequest request,
         ClaimsPrincipal principal,
@@ -59,8 +59,6 @@ public static class VenteEndpoints
             ClientId = request.ClientId,
             Formule = formule,
             AcheteLe = now,
-            DateDebut = today,
-            DateFin = today.AddDays(7 * formule.ValiditeSemaines),
             NbSeances = formule.NbSeances,
             PrixPaye = formule.Prix,
             Statut = StatutAbonnement.Actif,
@@ -81,6 +79,6 @@ public static class VenteEndpoints
         }
         await db.SaveChangesAsync(ct);
 
-        return TypedResults.Ok(new VenteResponse(abonnement.Id, abonnement.DateDebut.Value, abonnement.DateFin.Value));
+        return TypedResults.Ok(new VenteResponse(abonnement.Id));
     }
 }

@@ -13,7 +13,6 @@ import { TextField } from '../../components/TextField';
 import { Title } from '../../components/Title';
 import type { ActiviteFormules, Formule as FormuleOnSale } from '../../data/formules';
 import { colors, fonts, sizes, space } from '../../theme';
-import { toLongDate } from '../../utils/dates';
 
 const WIDE = 1100;
 
@@ -21,7 +20,7 @@ type Formule = FormuleOnSale & { activite: string };
 
 type Method = 'especes' | 'qr_code';
 
-type Sale = { abonnementId: number; dateDebut: string; dateFin: string };
+type Sale = { abonnementId: number };
 
 type ClientDetail = { id: string; nom: string; prenom: string; dateNaissance: string; email: string | null };
 
@@ -31,7 +30,7 @@ const methods: { key: Method; label: string }[] = [
 ];
 
 function validity(formule: Formule): string {
-  return `Valable ${formule.validiteSemaines} semaines à partir d'aujourd'hui`;
+  return `Valable ${formule.validiteSemaines} semaines à partir de la première réservation`;
 }
 
 // B4: sell a pass at the front desk, paid in cash or by QR code (there is no card terminal).
@@ -111,7 +110,7 @@ export default function SaleScreen() {
           <Tag label="Formule active" />
           <Title>Vente enregistrée</Title>
           <Paragraph>
-            {formule.activite} · {formule.nom} pour {client.prenom} {client.nom}, valable jusqu'au {toLongDate(sale.dateFin)}.
+            {formule.activite} · {formule.nom} pour {client.prenom} {client.nom}. {validity(formule)}.
           </Paragraph>
           <View style={styles.doneButtons}>
             <View style={styles.cell}>

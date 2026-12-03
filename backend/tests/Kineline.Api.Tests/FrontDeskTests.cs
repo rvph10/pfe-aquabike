@@ -155,13 +155,11 @@ public class FrontDeskTests(ApiFactory factory)
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var sale = (await response.Content.ReadFromJsonAsync<VenteResponse>())!;
-        var today = Brussels.Today(factory.Clock);
-        Assert.Equal(today, sale.DateDebut);
-        Assert.Equal(today.AddDays(7 * formule.ValiditeSemaines), sale.DateFin);
 
         var card = Assert.Single((await http.GetFromJsonAsync<ClientDetail>($"/clients/{client.Id}"))!.Abonnements);
         Assert.Equal("actif", card.Statut);
         Assert.Equal(10, card.SeancesRestantes);
+        Assert.Null(card.DateDebut);
         Assert.Equal(formule.Prix, card.Paiement!.Montant);
         Assert.Equal("especes", card.Paiement.Moyen);
 

@@ -169,6 +169,54 @@ public class FrontDeskTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Client_record_lists_coming_sessions_only()
+    {
+        var http = await NewFrontDeskAsync();
+        var client = await CreateAsync(http, NewClient("Lambert"));
+        var formule = (await http.GetFromJsonAsync<FormuleResponse[]>("/formules"))!.First(f => f.NbSeances == 10);
+        var sale = (await (await http.PostAsJsonAsync("/ventes", new { clientId = client.Id, formuleId = formule.Id, moyen = "qr_code" }))
+            .Content.ReadFromJsonAsync<VenteResponse>())!;
+
+        Seance NewSeance(double inDays)
+        {
+            var debut = DateTimeOffset.FromUnixTimeSeconds(factory.Clock.GetUtcNow().AddDays(inDays).ToUnixTimeSeconds());
+            return new Seance
+            {
+                Activite = new Activite { Nom = $"Test {Guid.NewGuid():N}", Capacite = 16 },
+                Debut = debut,
+                Fin = debut.AddMinutes(45),
+                Capacite = 16,
+                LimiteAnnulation = debut.AddHours(-6),
+                Statut = StatutSeance.Planifiee,
+            };
+        }
+        var past = NewSeance(-2);
+        var coming = NewSeance(2);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            foreach (var seance in new[] { past, coming })
+            {
+                db.Reservations.Add(new Reservation
+                {
+                    ClientId = client.Id,
+                    Seance = seance,
+                    AbonnementId = sale.AbonnementId,
+                    Statut = StatutReservation.Confirmee,
+                    ReserveeLe = factory.Clock.GetUtcNow(),
+                });
+            }
+            await db.SaveChangesAsync();
+        }
+
+        var detail = (await http.GetFromJsonAsync<ClientDetail>($"/clients/{client.Id}"))!;
+
+        var booking = Assert.Single(detail.Reservations);
+        Assert.Equal(coming.Debut, booking.Debut);
+        Assert.Equal("qr_code", Assert.Single(detail.Abonnements).Paiement!.Moyen);
+    }
+
+    [Fact]
     public async Task Sale_with_an_unknown_payment_method_is_refused()
     {
         var http = await NewFrontDeskAsync();

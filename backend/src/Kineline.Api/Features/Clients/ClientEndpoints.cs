@@ -186,7 +186,7 @@ public static class ClientEndpoints
         if (user is { Client: not null } or { Employe: not null })
         {
             return ApiProblem.Create(StatusCodes.Status409Conflict, ErrorCodes.EmailTaken,
-                "Cette adresse email appartient déjà à un compte. Recherchez le client avec la recherche.");
+                "Cette adresse email est déjà utilisée. Retrouvez le client avec la recherche.");
         }
 
         var created = user is null;
@@ -214,7 +214,7 @@ public static class ClientEndpoints
             if (!result.Succeeded)
             {
                 return ApiProblem.Create(StatusCodes.Status409Conflict, ErrorCodes.EmailTaken,
-                    "Cette adresse email appartient déjà à un compte. Recherchez le client avec la recherche.");
+                    "Cette adresse email est déjà utilisée. Retrouvez le client avec la recherche.");
             }
         }
         else

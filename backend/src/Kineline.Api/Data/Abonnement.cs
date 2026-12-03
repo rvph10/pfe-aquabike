@@ -50,3 +50,32 @@ public class Abonnement
     public decimal PrixPaye { get; set; }
     public StatutAbonnement Statut { get; set; } = StatutAbonnement.EnAttentePaiement;
 }
+
+public enum MoyenPaiement
+{
+    EnLigne,
+    Virement,
+    QrCode,
+    Especes,
+}
+
+public enum StatutPaiement
+{
+    EnAttente,
+    Valide,
+    Annule,
+}
+
+// EncaissePar is the employee who took the money at the front desk; null for online payments.
+public class Paiement
+{
+    public long Id { get; set; }
+    public long AbonnementId { get; set; }
+    public Abonnement Abonnement { get; set; } = null!;
+    public decimal Montant { get; set; }
+    public MoyenPaiement Moyen { get; set; }
+    public StatutPaiement Statut { get; set; } = StatutPaiement.EnAttente;
+    public string? Reference { get; set; }
+    public Guid? EncaissePar { get; set; }
+    public DateTimeOffset? PayeLe { get; set; }
+}

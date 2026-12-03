@@ -26,6 +26,8 @@ builder.Services.AddDbContext<AppDbContext>(options => options
         .MapEnum<RoleEmploye>("role_employe")
         .MapEnum<StatutSeance>("statut_seance")
         .MapEnum<StatutAbonnement>("statut_abonnement")
+        .MapEnum<MoyenPaiement>("moyen_paiement")
+        .MapEnum<StatutPaiement>("statut_paiement")
         .MapEnum<StatutReservation>("statut_reservation")
         .MapEnum<StatutSuspension>("statut_suspension"))
     .UseSnakeCaseNamingConvention());

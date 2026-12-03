@@ -21,8 +21,10 @@ namespace Kineline.Api.Data.Migrations
                 .HasAnnotation("ProductVersion", "10.0.15")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
+            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "moyen_paiement", new[] { "en_ligne", "especes", "qr_code", "virement" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "role_employe", new[] { "accueil", "admin", "coach" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "statut_abonnement", new[] { "actif", "en_attente_paiement", "en_file", "epuise", "expire", "rembourse", "suspendu" });
+            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "statut_paiement", new[] { "annule", "en_attente", "valide" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "statut_reservation", new[] { "annulee", "confirmee" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "statut_seance", new[] { "annulee", "planifiee" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "statut_suspension", new[] { "acceptee", "demandee", "refusee" });
@@ -318,6 +320,60 @@ namespace Kineline.Api.Data.Migrations
                             t.HasCheckConstraint("ck_formule_prix", "prix >= 0");
 
                             t.HasCheckConstraint("ck_formule_validite_semaines", "validite_semaines > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Kineline.Api.Data.Paiement", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("AbonnementId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("abonnement_id");
+
+                    b.Property<Guid?>("EncaissePar")
+                        .HasColumnType("uuid")
+                        .HasColumnName("encaisse_par");
+
+                    b.Property<decimal>("Montant")
+                        .HasPrecision(7, 2)
+                        .HasColumnType("numeric(7,2)")
+                        .HasColumnName("montant");
+
+                    b.Property<MoyenPaiement>("Moyen")
+                        .HasColumnType("moyen_paiement")
+                        .HasColumnName("moyen");
+
+                    b.Property<DateTimeOffset?>("PayeLe")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("paye_le");
+
+                    b.Property<string>("Reference")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("reference");
+
+                    b.Property<StatutPaiement>("Statut")
+                        .HasColumnType("statut_paiement")
+                        .HasColumnName("statut");
+
+                    b.HasKey("Id")
+                        .HasName("pk_paiement");
+
+                    b.HasIndex("AbonnementId")
+                        .HasDatabaseName("ix_paiement_abonnement_id");
+
+                    b.HasIndex("EncaissePar")
+                        .HasDatabaseName("ix_paiement_encaisse_par");
+
+                    b.ToTable("paiement", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_paiement_montant", "montant <> 0");
                         });
                 });
 
@@ -831,6 +887,24 @@ namespace Kineline.Api.Data.Migrations
                         .HasConstraintName("fk_formule_activite_activite_id");
 
                     b.Navigation("Activite");
+                });
+
+            modelBuilder.Entity("Kineline.Api.Data.Paiement", b =>
+                {
+                    b.HasOne("Kineline.Api.Data.Abonnement", "Abonnement")
+                        .WithMany()
+                        .HasForeignKey("AbonnementId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_paiement_abonnement_abonnement_id");
+
+                    b.HasOne("Kineline.Api.Data.Employe", null)
+                        .WithMany()
+                        .HasForeignKey("EncaissePar")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_paiement_employe_encaisse_par");
+
+                    b.Navigation("Abonnement");
                 });
 
             modelBuilder.Entity("Kineline.Api.Data.Reservation", b =>

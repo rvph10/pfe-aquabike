@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using Kineline.Api.Data;
+using Kineline.Api.Features.Achats;
 using Kineline.Api.Features.Auth;
 using Microsoft.EntityFrameworkCore;
 
@@ -32,7 +33,9 @@ public static class AbonnementEndpoints
             .Where(a => a.ClientId == clientId
                 && (a.Statut == StatutAbonnement.Actif
                     || a.Statut == StatutAbonnement.EnFile
-                    || a.Statut == StatutAbonnement.EnAttentePaiement))
+                    || a.Statut == StatutAbonnement.EnAttentePaiement)
+                // A card whose online payment was cancelled or expired was never bought.
+                && !db.Paiements.Any(p => p.AbonnementId == a.Id && p.Statut == StatutPaiement.Annule))
             .OrderBy(a => a.Statut != StatutAbonnement.Actif)
             .ThenBy(a => a.Formule.Activite.Nom)
             .ThenBy(a => a.AcheteLe)

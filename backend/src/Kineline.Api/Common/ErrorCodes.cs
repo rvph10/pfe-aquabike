@@ -21,6 +21,8 @@ public static class ErrorCodes
     public const string AlreadyBooked = "already_booked";
     public const string NoCredit = "no_credit";
     public const string CancellationClosed = "cancellation_closed";
+    public const string FormulaUnavailable = "formula_unavailable";
+    public const string TrialAlreadyUsed = "trial_already_used";
 
     public static string ForStatus(int status) => status switch
     {

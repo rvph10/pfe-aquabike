@@ -29,6 +29,11 @@ const methods: { key: Method; label: string }[] = [
   { key: 'qr_code', label: 'QR code' },
 ];
 
+// Cash is counted in cents: 120.3 - 105 must show 15,30, not 15.299999999999997.
+function euros(cents: number): string {
+  return (cents / 100).toLocaleString('fr-BE', { minimumFractionDigits: cents % 100 === 0 ? 0 : 2, maximumFractionDigits: 2 });
+}
+
 function validity(formule: Formule): string {
   return `Valable ${formule.validiteSemaines} semaines à partir de la première réservation`;
 }
@@ -47,6 +52,7 @@ export default function SaleScreen() {
   const [method, setMethod] = useState<Method>('especes');
   const [received, setReceived] = useState('');
   const [loadError, setLoadError] = useState<string>();
+  const [clientError, setClientError] = useState<string>();
   const [formError, setFormError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [sale, setSale] = useState<Sale | null>(null);
@@ -70,9 +76,13 @@ export default function SaleScreen() {
     if (params.client === undefined) return;
     const controller = new AbortController();
     api<ClientDetail>(`/clients/${params.client}`, { signal: controller.signal }).then(
-      (data) =>
-        setClient({ id: data.id, nom: data.nom, prenom: data.prenom, dateNaissance: data.dateNaissance, sansCompte: data.email === null }),
-      () => undefined,
+      (data) => {
+        setClient({ id: data.id, nom: data.nom, prenom: data.prenom, dateNaissance: data.dateNaissance, sansCompte: data.email === null });
+        setClientError(undefined);
+      },
+      (failure: ApiError) => {
+        if (!controller.signal.aborted) setClientError(failure.message);
+      },
     );
     return () => controller.abort();
   }, [params.client]);
@@ -80,7 +90,9 @@ export default function SaleScreen() {
   const activities = [...new Set(formules?.map((f) => f.activite))];
   const choices = formules?.filter((f) => f.activite === activity) ?? [];
   const amount = Number(received.replace(',', '.'));
-  const change = received.trim() === '' || Number.isNaN(amount) || formule === null ? null : amount - formule.prix;
+  const change =
+    received.trim() === '' || Number.isNaN(amount) || formule === null ? null : Math.round(amount * 100) - Math.round(formule.prix * 100);
+  const missingCash = method === 'especes' && change !== null && change < 0;
 
   async function cashIn() {
     if (client === null || formule === null) return;
@@ -138,6 +150,11 @@ export default function SaleScreen() {
           <Step number={1} title="Client" />
           {client === null ? (
             <View style={styles.search}>
+              {clientError !== undefined && (
+                <Text role="alert" style={styles.error}>
+                  {clientError}
+                </Text>
+              )}
               <ClientSearch onSelect={setClient} />
               <LinkButton label="Créer une fiche client" onPress={() => router.push('/accueil/nouveau-client')} />
             </View>
@@ -230,7 +247,7 @@ export default function SaleScreen() {
               {change !== null && (
                 <View>
                   <Text style={styles.small}>{change < 0 ? 'Il manque' : 'À rendre'}</Text>
-                  <Text style={styles.change}>{Math.abs(change)} €</Text>
+                  <Text style={styles.change}>{euros(Math.abs(change))} €</Text>
                 </View>
               )}
             </View>
@@ -276,7 +293,7 @@ export default function SaleScreen() {
             label={method === 'qr_code' ? 'Paiement reçu' : formule === null ? 'Encaisser' : `Encaisser ${formule.prix} €`}
             onPress={cashIn}
             loading={busy}
-            disabled={client === null || formule === null}
+            disabled={client === null || formule === null || missingCash}
           />
           <Text style={styles.small}>La formule est active dès l'encaissement et apparaît sur la fiche client.</Text>
         </View>

@@ -1,9 +1,12 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 using Kineline.Api.Common;
 using Kineline.Api.Data;
+using Kineline.Api.Features.Abonnements;
 using Kineline.Api.Features.Achats;
 using Kineline.Api.Features.Auth;
 using Kineline.Api.Features.Formules;
@@ -71,6 +74,29 @@ public class AchatTests(ApiFactory factory)
     private static Task<HttpResponseMessage> Buy(HttpClient http, params long[] formuleIds) =>
         http.PostAsJsonAsync("/achats", new { formuleIds });
 
+    private async Task<AchatResponse> BoughtAsync(HttpClient http, params long[] formuleIds) =>
+        (await (await Buy(http, formuleIds)).Content.ReadFromJsonAsync<AchatResponse>())!;
+
+    // Sends a Checkout session event signed like Stripe does: HMAC-SHA256 of "timestamp.payload".
+    private Task<HttpResponseMessage> SendWebhook(string type, string sessionId, string paymentStatus = "paid", string secret = ApiFactory.StripeWebhookSecret)
+    {
+        var payload = JsonSerializer.Serialize(new
+        {
+            id = $"evt_{Guid.NewGuid():N}",
+            @object = "event",
+            api_version = "2024-06-20",
+            created = 1,
+            livemode = false,
+            type,
+            data = new { @object = new { id = sessionId, @object = "checkout.session", payment_status = paymentStatus } },
+        });
+        var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        var signature = Convert.ToHexStringLower(HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes($"{timestamp}.{payload}")));
+        var request = new HttpRequestMessage(HttpMethod.Post, "/stripe/webhook") { Content = new StringContent(payload, Encoding.UTF8, "application/json") };
+        request.Headers.Add("Stripe-Signature", $"t={timestamp},v1={signature}");
+        return factory.CreateClient().SendAsync(request);
+    }
+
     private static async Task<string?> Code(HttpResponseMessage response) =>
         (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString();
 
@@ -87,7 +113,7 @@ public class AchatTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task Buying_a_cart_creates_pending_cards_with_one_reference()
+    public async Task Buying_a_cart_opens_a_stripe_session_with_pending_cards()
     {
         var (http, id) = await NewClientAsync();
         var (_, formules) = await NewActiviteAsync(Pass(105), Pass(250));
@@ -97,7 +123,15 @@ public class AchatTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var achat = (await response.Content.ReadFromJsonAsync<AchatResponse>())!;
         Assert.Equal(460, achat.Total);
-        Assert.Equal(3, achat.Cartes.Length);
+        Assert.Equal($"{achat.Reference}_secret_test", achat.ClientSecret);
+
+        var sent = factory.Stripe.Requests[achat.Reference];
+        Assert.Contains("ui_mode=form", sent);
+        Assert.DoesNotContain("payment_method_types", sent);
+        Assert.Contains("line_items[0][quantity]=2", sent);
+        Assert.Contains("line_items[0][price_data][unit_amount]=10500", sent);
+        Assert.Contains("return_url=http://localhost:8081/paiement-reussi?ref={CHECKOUT_SESSION_ID}", sent);
+        Assert.DoesNotContain("success_url", sent);
 
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -106,12 +140,68 @@ public class AchatTests(ApiFactory factory)
         Assert.All(paiements, p =>
         {
             Assert.Equal(StatutPaiement.EnAttente, p.Statut);
-            Assert.Equal(MoyenPaiement.EnLigne, p.Moyen);
             Assert.Equal(id, p.Abonnement.ClientId);
             Assert.Equal(StatutAbonnement.EnAttentePaiement, p.Abonnement.Statut);
             Assert.Null(p.Abonnement.DateDebut);
-            Assert.Equal(p.Montant, p.Abonnement.PrixPaye);
         });
+        Assert.Equal("en_attente", (await http.GetFromJsonAsync<AchatStatut>($"/achats/{achat.Reference}"))!.Statut);
+    }
+
+    [Fact]
+    public async Task Paid_session_activates_the_cards()
+    {
+        var (http, _) = await NewClientAsync();
+        var (_, formules) = await NewActiviteAsync(Pass(105));
+        var achat = await BoughtAsync(http, formules[0].Id);
+
+        Assert.Equal(HttpStatusCode.OK, (await SendWebhook("checkout.session.completed", achat.Reference)).StatusCode);
+        // Stripe may deliver the same event twice.
+        Assert.Equal(HttpStatusCode.OK, (await SendWebhook("checkout.session.completed", achat.Reference)).StatusCode);
+
+        var statut = (await http.GetFromJsonAsync<AchatStatut>($"/achats/{achat.Reference}"))!;
+        Assert.Equal("valide", statut.Statut);
+        var carte = (await http.GetFromJsonAsync<AbonnementResponse[]>("/abonnements"))!.Single(a => a.Id == statut.Cartes[0].AbonnementId);
+        Assert.Equal("actif", carte.Statut);
+        Assert.Null(carte.DateDebut);
+    }
+
+    [Fact]
+    public async Task Expired_session_cancels_the_order_and_hides_its_cards()
+    {
+        var (http, _) = await NewClientAsync();
+        var (_, formules) = await NewActiviteAsync(Pass(10, essai: true));
+        var achat = await BoughtAsync(http, formules[0].Id);
+
+        await SendWebhook("checkout.session.expired", achat.Reference, paymentStatus: "unpaid");
+
+        Assert.Equal("annule", (await http.GetFromJsonAsync<AchatStatut>($"/achats/{achat.Reference}"))!.Statut);
+        Assert.DoesNotContain(await http.GetFromJsonAsync<AbonnementResponse[]>("/abonnements") ?? [], a => a.Formule == formules[0].Nom);
+        // The trial was never paid: it can be bought again.
+        Assert.Equal(HttpStatusCode.Created, (await Buy(http, formules[0].Id)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Webhook_with_a_wrong_signature_is_rejected()
+    {
+        var (http, _) = await NewClientAsync();
+        var (_, formules) = await NewActiviteAsync(Pass(105));
+        var achat = await BoughtAsync(http, formules[0].Id);
+
+        var response = await SendWebhook("checkout.session.completed", achat.Reference, secret: "whsec_wrong");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("en_attente", (await http.GetFromJsonAsync<AchatStatut>($"/achats/{achat.Reference}"))!.Statut);
+    }
+
+    [Fact]
+    public async Task Order_of_another_client_is_not_found()
+    {
+        var (owner, _) = await NewClientAsync();
+        var (other, _) = await NewClientAsync();
+        var (_, formules) = await NewActiviteAsync(Pass(105));
+        var achat = await BoughtAsync(owner, formules[0].Id);
+
+        Assert.Equal(HttpStatusCode.NotFound, (await other.GetAsync($"/achats/{achat.Reference}")).StatusCode);
     }
 
     [Fact]

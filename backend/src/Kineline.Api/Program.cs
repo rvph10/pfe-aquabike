@@ -42,6 +42,7 @@ builder.Services.AddDataProtection()
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddEmail(builder.Configuration);
 builder.Services.AddAuth(builder.Configuration);
+builder.Services.AddStripe(builder.Configuration);
 builder.Services.AddSingleton<SeanceGenerator>();
 builder.Services.AddHostedService(services => services.GetRequiredService<SeanceGenerator>());
 
@@ -99,6 +100,7 @@ app.MapReservationEndpoints();
 app.MapAbonnementEndpoints();
 app.MapFormuleEndpoints();
 app.MapAchatEndpoints();
+app.MapStripeWebhookEndpoints();
 
 await app.RunAsync();
 

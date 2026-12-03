@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { api, ApiError } from '../api/client';
 import { useCart } from '../cart/CartProvider';
@@ -8,6 +8,7 @@ import { AppHeader } from '../components/AppHeader';
 import { Button } from '../components/Button';
 import { LinkButton } from '../components/LinkButton';
 import { Paragraph } from '../components/Paragraph';
+import { StripeForm } from '../components/StripeForm';
 import { Tag } from '../components/Tag';
 import { Title } from '../components/Title';
 import { colors, fonts, sizes, space } from '../theme';
@@ -16,13 +17,6 @@ const WIDE = 900;
 const MAX_WIDTH = 1200;
 
 type Me = { email: string | null; nom: string | null; prenom: string | null };
-
-type Method = 'bancontact' | 'carte';
-
-const methods: { id: Method; label: string; detail: string }[] = [
-  { id: 'bancontact', label: 'Bancontact', detail: "Avec l'app de votre banque ou votre carte Bancontact." },
-  { id: 'carte', label: 'Carte bancaire', detail: 'Visa, Mastercard, Apple Pay ou Google Pay.' },
-];
 
 const steps = ['Panier', 'Récapitulatif', 'Paiement'];
 
@@ -35,8 +29,12 @@ export default function Payment() {
   const wide = width >= WIDE;
   const [me, setMe] = useState<Me>();
   const [meError, setMeError] = useState<string>();
-  const [method, setMethod] = useState<Method | null>(null);
-  const [notice, setNotice] = useState<string>();
+  const [clientSecret, setClientSecret] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+
+  // An order is made for one cart: once the cart changes, the client pays a new one.
+  useEffect(() => setClientSecret(undefined), [cart.lines]);
 
   useEffect(() => {
     api<Me>('/me').then(setMe, (e) => setMeError(e instanceof ApiError ? e.message : 'Une erreur est survenue.'));
@@ -45,8 +43,20 @@ export default function Payment() {
   // Opened by URL there is no history: go to the price list instead.
   const backToFormulas = () => (router.canGoBack() ? router.back() : router.navigate('/'));
 
-  // Online payment is connected in the next step of the project.
-  const pay = () => setNotice("Le paiement en ligne n'est pas encore disponible. Votre panier est gardé.");
+  // Creates the order, then shows Stripe's payment form for it. The cart stays until Stripe confirms.
+  async function pay() {
+    setBusy(true);
+    setError(undefined);
+    try {
+      const formuleIds = cart.lines.flatMap((line) => Array<number>(line.quantite).fill(line.formuleId));
+      const achat = await api<{ clientSecret: string }>('/achats', { method: 'POST', body: { formuleIds } });
+      setClientSecret(achat.clientSecret);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Une erreur est survenue. Réessayez.');
+    } finally {
+      setBusy(false);
+    }
+  }
 
   return (
     <View style={styles.root}>
@@ -139,48 +149,20 @@ export default function Payment() {
                   <Text style={styles.totalPrice}>{cart.total} €</Text>
                 </View>
 
-                <View role="radiogroup" accessibilityLabel="Moyen de paiement" style={styles.methods}>
-                  {methods.map((m) => {
-                    const checked = method === m.id;
-                    return (
-                      <Pressable
-                        key={m.id}
-                        accessibilityRole="radio"
-                        accessibilityLabel={m.label}
-                        accessibilityState={{ checked }}
-                        onPress={() => {
-                          setMethod(m.id);
-                          setNotice(undefined);
-                        }}
-                        style={(state) => [
-                          styles.method,
-                          // `hovered` only exists on web.
-                          (state as { hovered?: boolean }).hovered === true && styles.methodHovered,
-                          checked && styles.methodChecked,
-                        ]}
-                      >
-                        <View style={styles.check}>{checked && <View style={styles.checkMark} />}</View>
-                        <View style={styles.methodText}>
-                          <Text style={styles.methodLabel}>{m.label}</Text>
-                          <Text style={styles.small}>{m.detail}</Text>
-                        </View>
-                      </Pressable>
-                    );
-                  })}
-                </View>
-
-                <Button
-                  label={method === null ? 'Choisissez un moyen de paiement' : `Payer ${cart.total} €`}
-                  onPress={pay}
-                  disabled={method === null}
-                />
+                {clientSecret === undefined ? (
+                  <Button label={`Payer ${cart.total} €`} onPress={pay} loading={busy} />
+                ) : (
+                  <StripeForm clientSecret={clientSecret} />
+                )}
                 <Button label="Retour au panier" variant="secondary" onPress={cart.open} />
-                {notice !== undefined && (
+                {error !== undefined && (
                   <Text role="alert" style={styles.notice}>
-                    {notice}
+                    {error}
                   </Text>
                 )}
-                <Text style={styles.onPrimary}>Paiement sécurisé. Vos cartes sont actives dès que le paiement est validé.</Text>
+                <Text style={styles.onPrimary}>
+                  Paiement sécurisé par Stripe. Vos cartes sont actives dès que le paiement est validé.
+                </Text>
               </View>
 
               <View style={styles.desk}>
@@ -397,50 +379,6 @@ const styles = StyleSheet.create({
     fontSize: 44,
     lineHeight: 48,
     color: colors.accent,
-  },
-  methods: {
-    gap: space.s,
-  },
-  method: {
-    minHeight: 72,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.m,
-    paddingHorizontal: space.l,
-    paddingVertical: space.m,
-    borderWidth: sizes.border,
-    borderColor: colors.surface,
-    backgroundColor: colors.surface,
-  },
-  methodHovered: {
-    backgroundColor: colors.surfaceAlt,
-  },
-  methodChecked: {
-    borderColor: colors.accent,
-    backgroundColor: colors.surfaceAlt,
-  },
-  check: {
-    width: 22,
-    height: 22,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: sizes.border,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-  checkMark: {
-    width: 11,
-    height: 11,
-    backgroundColor: colors.primary,
-  },
-  methodText: {
-    flex: 1,
-    gap: 2,
-  },
-  methodLabel: {
-    fontFamily: fonts.bold,
-    fontSize: 16,
-    color: colors.text,
   },
   notice: {
     padding: space.m,

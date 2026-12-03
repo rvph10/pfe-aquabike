@@ -21,7 +21,7 @@ const PHOTO = require('../../assets/images/bassin.jpg');
 const PHOTO_RATIO = 1000 / 1250;
 
 const paymentInfo = [
-  { title: 'Payer en ligne', text: 'Par Bancontact ou carte, en une fois pour tout votre panier.' },
+  { title: 'Payer en ligne', text: 'Par Bancontact, carte ou un autre moyen proposé, en une fois pour tout votre panier.' },
   { title: "Payer à l'accueil", text: "Tout se fait sur place : l'accueil met en place la formule de votre choix." },
   { title: 'Votre carte démarre plus tard', text: 'La validité de votre carte commence à votre première réservation.' },
 ];

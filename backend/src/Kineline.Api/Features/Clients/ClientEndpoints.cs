@@ -26,7 +26,7 @@ public record ClientCard(
     DateOnly? DateFin,
     ClientPayment? Paiement);
 
-public record ClientBooking(long Id, string Activite, DateTimeOffset Debut, bool SeanceAnnulee);
+public record ClientBooking(long Id, long SeanceId, string Activite, DateTimeOffset Debut, bool SeanceAnnulee);
 
 public record ClientDetail(
     Guid Id,
@@ -131,7 +131,7 @@ public static class ClientEndpoints
         var bookings = await db.Reservations
             .Where(r => r.ClientId == id && r.Statut == StatutReservation.Confirmee && r.Seance.Fin > time.GetUtcNow())
             .OrderBy(r => r.Seance.Debut)
-            .Select(r => new ClientBooking(r.Id, r.Seance.Activite.Nom, r.Seance.Debut, r.Seance.Statut == StatutSeance.Annulee))
+            .Select(r => new ClientBooking(r.Id, r.SeanceId, r.Seance.Activite.Nom, r.Seance.Debut, r.Seance.Statut == StatutSeance.Annulee))
             .ToListAsync(ct);
 
         return TypedResults.Ok(new ClientDetail(

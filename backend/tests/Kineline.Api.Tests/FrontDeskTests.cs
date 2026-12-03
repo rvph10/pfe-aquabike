@@ -8,6 +8,7 @@ using Kineline.Api.Features.Achats;
 using Kineline.Api.Features.Auth;
 using Kineline.Api.Features.Clients;
 using Kineline.Api.Features.Formules;
+using Kineline.Api.Features.Reservations;
 using Kineline.Api.Features.Ventes;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -63,6 +64,33 @@ public class FrontDeskTests(ApiFactory factory)
 
     private static async Task<FormuleResponse[]> FormulesAsync(HttpClient http) =>
         [.. (await http.GetFromJsonAsync<ActiviteFormules[]>("/formules"))!.SelectMany(a => a.Formules)];
+
+    private async Task<Seance> NewSeanceAsync(long activiteId, double inDays, bool deadlinePassed = false)
+    {
+        // Whole seconds: PostgreSQL keeps microseconds, .NET ticks would not compare equal.
+        var debut = DateTimeOffset.FromUnixTimeSeconds(factory.Clock.GetUtcNow().AddDays(inDays).ToUnixTimeSeconds());
+        var seance = new Seance
+        {
+            ActiviteId = activiteId,
+            Debut = debut,
+            Fin = debut.AddMinutes(45),
+            Capacite = 16,
+            LimiteAnnulation = deadlinePassed ? factory.Clock.GetUtcNow().AddHours(-1) : debut.AddHours(-6),
+            Statut = StatutSeance.Planifiee,
+        };
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.Seances.Add(seance);
+        await db.SaveChangesAsync();
+        return seance;
+    }
+
+    private async Task<long> ActiviteOfAsync(long formuleId)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return await db.Formules.Where(f => f.Id == formuleId).Select(f => f.ActiviteId).SingleAsync();
+    }
 
     private static async Task<string?> Code(HttpResponseMessage response) =>
         (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString();
@@ -141,6 +169,8 @@ public class FrontDeskTests(ApiFactory factory)
 
         Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync("/clients?q=lambert")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync("/ventes", new { clientId = Guid.NewGuid(), formuleId = 1, moyen = "especes" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden,
+            (await client.PostAsJsonAsync($"/clients/{Guid.NewGuid()}/reservations", new { seanceId = 1 })).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await factory.CreateClient().GetAsync("/clients?q=lambert")).StatusCode);
     }
 
@@ -228,5 +258,45 @@ public class FrontDeskTests(ApiFactory factory)
         var response = await http.PostAsJsonAsync("/ventes", new { clientId = client.Id, formuleId = formule.Id, moyen = "carte" });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Front_desk_books_and_cancels_for_a_client_without_email()
+    {
+        var http = await NewFrontDeskAsync();
+        var client = await CreateAsync(http, NewClient("Lambert"));
+        var formule = (await FormulesAsync(http)).First(f => f.NbSeances == 10);
+        await http.PostAsJsonAsync("/ventes", new { clientId = client.Id, formuleId = formule.Id, moyen = "especes" });
+        var seance = await NewSeanceAsync(await ActiviteOfAsync(formule.Id), inDays: 2, deadlinePassed: true);
+
+        var booked = await http.PostAsJsonAsync($"/clients/{client.Id}/reservations", new { seanceId = seance.Id });
+
+        Assert.Equal(HttpStatusCode.Created, booked.StatusCode);
+        var reservation = (await booked.Content.ReadFromJsonAsync<ReservationResponse>())!;
+        var detail = (await http.GetFromJsonAsync<ClientDetail>($"/clients/{client.Id}"))!;
+        Assert.Equal(seance.Id, Assert.Single(detail.Reservations).SeanceId);
+        Assert.Equal(9, Assert.Single(detail.Abonnements).SeancesRestantes);
+
+        // The client could not cancel any more: the front desk still can.
+        var cancelled = await http.DeleteAsync($"/clients/{client.Id}/reservations/{reservation.Id}");
+
+        Assert.Equal(HttpStatusCode.NoContent, cancelled.StatusCode);
+        detail = (await http.GetFromJsonAsync<ClientDetail>($"/clients/{client.Id}"))!;
+        Assert.Empty(detail.Reservations);
+        Assert.Equal(10, Assert.Single(detail.Abonnements).SeancesRestantes);
+    }
+
+    [Fact]
+    public async Task Front_desk_cannot_book_for_a_client_without_a_pass()
+    {
+        var http = await NewFrontDeskAsync();
+        var client = await CreateAsync(http, NewClient("Lambert"));
+        var formule = (await FormulesAsync(http)).First();
+        var seance = await NewSeanceAsync(await ActiviteOfAsync(formule.Id), inDays: 3.5);
+
+        var response = await http.PostAsJsonAsync($"/clients/{client.Id}/reservations", new { seanceId = seance.Id });
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal(ErrorCodes.NoCredit, await Code(response));
     }
 }

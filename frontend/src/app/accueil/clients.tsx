@@ -29,7 +29,7 @@ type Card = {
   paiement: Payment | null;
 };
 
-type Booking = { id: number; activite: string; debut: string; seanceAnnulee: boolean };
+type Booking = { id: number; seanceId: number; activite: string; debut: string; seanceAnnulee: boolean };
 
 type ClientDetail = {
   id: string;
@@ -85,6 +85,9 @@ function ClientFile({ id }: { id: string }) {
   const [client, setClient] = useState<ClientDetail>();
   const [loadError, setLoadError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
+  const [cancelling, setCancelling] = useState<number | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [cancelError, setCancelError] = useState<string>();
 
   // Reloaded on focus: coming back from a sale shows the new pass.
   useFocusEffect(
@@ -116,6 +119,20 @@ function ClientFile({ id }: { id: string }) {
     );
   }
 
+  async function cancel(booking: Booking) {
+    setBusy(true);
+    setCancelError(undefined);
+    try {
+      await api(`/clients/${id}/reservations/${booking.id}`, { method: 'DELETE' });
+      setCancelling(null);
+      setAttempt((count) => count + 1);
+    } catch (e) {
+      setCancelError(e instanceof ApiError ? e.message : 'Une erreur est survenue. Réessayez.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const details = [
     { label: 'Date de naissance', value: toLongDate(client.dateNaissance) },
     { label: 'Téléphone', value: client.telephone ?? 'Non renseigné' },
@@ -131,8 +148,17 @@ function ClientFile({ id }: { id: string }) {
           <Text style={styles.overline}>Fiche client</Text>
           <Title>{`${client.prenom} ${client.nom}`}</Title>
         </View>
-        <View style={styles.headerButton}>
-          <Button label="Vendre une formule" onPress={() => router.push({ pathname: '/accueil/vente', params: { client: client.id } })} />
+        <View style={styles.headerButtons}>
+          <View style={styles.headerButton}>
+            <Button label="Vendre une formule" onPress={() => router.push({ pathname: '/accueil/vente', params: { client: client.id } })} />
+          </View>
+          <View style={styles.headerButton}>
+            <Button
+              label="Réserver une séance"
+              variant="secondary"
+              onPress={() => router.push({ pathname: '/accueil/reservation', params: { client: client.id } })}
+            />
+          </View>
         </View>
       </View>
 
@@ -168,6 +194,11 @@ function ClientFile({ id }: { id: string }) {
       <Text role="heading" style={styles.subtitle}>
         Prochaines séances
       </Text>
+      {cancelError !== undefined && (
+        <Text role="alert" style={styles.error}>
+          {cancelError}
+        </Text>
+      )}
       {client.reservations.length === 0 ? (
         <Paragraph>Aucune séance réservée.</Paragraph>
       ) : (
@@ -177,7 +208,18 @@ function ClientFile({ id }: { id: string }) {
               <Text style={styles.bookingText}>
                 {formatLongDay(dayOf(booking.debut))} · {formatTime(booking.debut)} · {booking.activite}
               </Text>
-              <Tag label={booking.seanceAnnulee ? 'Annulée par le centre' : 'Réservée'} tone="neutral" />
+              {booking.seanceAnnulee || new Date(booking.debut) <= new Date() ? (
+                <Tag label={booking.seanceAnnulee ? 'Annulée par le centre' : 'En cours'} tone="neutral" />
+              ) : cancelling === booking.id ? (
+                <View style={styles.bookingActions}>
+                  <View style={styles.bookingButton}>
+                    <Button label="Confirmer l'annulation" variant="secondary" onPress={() => cancel(booking)} loading={busy} />
+                  </View>
+                  <LinkButton label="Garder" onPress={() => setCancelling(null)} />
+                </View>
+              ) : (
+                <LinkButton label="Annuler" onPress={() => setCancelling(booking.id)} />
+              )}
             </View>
           ))}
         </View>
@@ -254,8 +296,13 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     color: colors.muted,
   },
+  headerButtons: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.m,
+  },
   headerButton: {
-    width: 280,
+    width: 260,
     maxWidth: '100%',
   },
   notice: {
@@ -341,6 +388,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.l,
     borderBottomWidth: sizes.border,
     borderBottomColor: colors.border,
+  },
+  bookingActions: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: space.l,
+  },
+  bookingButton: {
+    width: 240,
   },
   bookingText: {
     flexShrink: 1,

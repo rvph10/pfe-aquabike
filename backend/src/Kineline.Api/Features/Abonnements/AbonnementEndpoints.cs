@@ -18,11 +18,23 @@ public record AbonnementResponse(
     DateOnly? DateDebut,
     DateOnly? DateFin);
 
+// One card the client bought, whatever its state. `Moyen` is null when no payment is recorded.
+public record HistoriqueResponse(
+    long Id,
+    string Activite,
+    string Formule,
+    string Statut,
+    DateTimeOffset AcheteLe,
+    string? Moyen,
+    decimal Montant,
+    DateOnly? DateFin);
+
 public static class AbonnementEndpoints
 {
     public static void MapAbonnementEndpoints(this IEndpointRouteBuilder app)
     {
         app.MapGet("/abonnements", GetMine).RequireAuthorization(Policies.Client);
+        app.MapGet("/abonnements/historique", GetHistory).RequireAuthorization(Policies.Client);
     }
 
     // UC08: the client's current passes, then the ones waiting to start.
@@ -57,15 +69,65 @@ public static class AbonnementEndpoints
             a.Id,
             a.Activite,
             a.Formule,
-            a.Statut switch
-            {
-                StatutAbonnement.Actif => "actif",
-                StatutAbonnement.EnFile => "en_file",
-                _ => "en_attente_paiement",
-            },
+            ToApi(a.Statut),
             a.NbSeances,
             a.NbSeances - a.Utilisees,
             a.DateDebut,
             a.DateFin)));
     }
+
+    // UC08: every card the client bought, the most recent first.
+    private static async Task<IResult> GetHistory(ClaimsPrincipal principal, AppDbContext db, CancellationToken ct)
+    {
+        var clientId = Roles.ClientIdOf(principal)!.Value;
+        var abonnements = await db.Abonnements
+            .Where(a => a.ClientId == clientId
+                && !db.Paiements.Any(p => p.AbonnementId == a.Id && p.Statut == StatutPaiement.Annule))
+            .OrderByDescending(a => a.AcheteLe)
+            .ThenByDescending(a => a.Id)
+            .Select(a => new
+            {
+                a.Id,
+                Activite = a.Formule.Activite.Nom,
+                Formule = a.Formule.Nom,
+                a.Statut,
+                a.AcheteLe,
+                Moyen = db.Paiements
+                    .Where(p => p.AbonnementId == a.Id && p.Statut == StatutPaiement.Valide)
+                    .Select(p => (MoyenPaiement?)p.Moyen)
+                    .FirstOrDefault(),
+                a.PrixPaye,
+                a.DateFin,
+            })
+            .ToListAsync(ct);
+
+        return TypedResults.Ok(abonnements.Select(a => new HistoriqueResponse(
+            a.Id,
+            a.Activite,
+            a.Formule,
+            ToApi(a.Statut),
+            a.AcheteLe,
+            a.Moyen switch
+            {
+                MoyenPaiement.EnLigne => "en_ligne",
+                MoyenPaiement.Virement => "virement",
+                MoyenPaiement.QrCode => "qr_code",
+                MoyenPaiement.Especes => "especes",
+                _ => null,
+            },
+            a.PrixPaye,
+            a.DateFin)));
+    }
+
+    private static string ToApi(StatutAbonnement statut) => statut switch
+    {
+        StatutAbonnement.EnAttentePaiement => "en_attente_paiement",
+        StatutAbonnement.EnFile => "en_file",
+        StatutAbonnement.Actif => "actif",
+        StatutAbonnement.Suspendu => "suspendu",
+        StatutAbonnement.Epuise => "epuise",
+        StatutAbonnement.Expire => "expire",
+        StatutAbonnement.Rembourse => "rembourse",
+        _ => throw new ArgumentOutOfRangeException(nameof(statut)),
+    };
 }

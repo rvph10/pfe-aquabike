@@ -184,6 +184,33 @@ public class ClientGestionTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Deactivation_clears_the_attendance_of_cancelled_bookings()
+    {
+        var admin = await NewEmployeeAsync(RoleEmploye.Admin);
+        var (id, _) = await NewClientAsync();
+        var reservationId = await BookComingAsync(id);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<AppDbContext>().Reservations
+                .Where(r => r.Id == reservationId)
+                .ExecuteUpdateAsync(set => set
+                    .SetProperty(r => r.Presence, Presence.Present)
+                    .SetProperty(r => r.PointeeLe, factory.Clock.GetUtcNow()));
+        }
+
+        var response = await admin.PutAsJsonAsync($"/clients/{id}/actif", new { actif = false });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var reservation = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Reservations.SingleAsync(r => r.Id == reservationId);
+            Assert.Equal(StatutReservation.Annulee, reservation.Statut);
+            Assert.Equal(Presence.NonPointe, reservation.Presence);
+            Assert.Null(reservation.PointeeLe);
+        }
+    }
+
+    [Fact]
     public async Task Only_admins_change_a_client()
     {
         var desk = await NewEmployeeAsync(RoleEmploye.Accueil);

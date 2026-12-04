@@ -258,7 +258,11 @@ public static class ClientEndpoints
         var now = time.GetUtcNow();
         var annulees = request.Actif ? 0 : await db.Reservations
             .Where(r => r.ClientId == id && r.Statut == StatutReservation.Confirmee && r.Seance.Debut > now)
-            .ExecuteUpdateAsync(s => s.SetProperty(r => r.Statut, StatutReservation.Annulee), ct);
+            .ExecuteUpdateAsync(s => s
+                .SetProperty(r => r.Statut, StatutReservation.Annulee)
+                .SetProperty(r => r.Presence, Presence.NonPointe)
+                .SetProperty(r => r.PointeeLe, (DateTimeOffset?)null)
+                .SetProperty(r => r.PointeePar, (Guid?)null), ct);
         await transaction.CommitAsync(ct);
         return TypedResults.Ok(new ClientActifResponse(annulees));
     }

@@ -118,7 +118,7 @@ export default function Fermetures() {
             />
           </View>
         </View>
-        <TextField label="Motif" value={motif} onChangeText={setMotif} maxLength={200} error={errors.motif} />
+        <TextField label="Motif" value={motif} onChangeText={setMotif} maxLength={120} error={errors.motif} />
         {formError !== undefined && (
           <Text role="alert" style={styles.error}>
             {formError}

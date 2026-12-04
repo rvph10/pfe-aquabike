@@ -157,6 +157,7 @@ public class FermetureTests(ApiFactory factory)
             await Close(admin, InDays(-1), InDays(1)),
             await Close(admin, InDays(312), InDays(310)),
             await Close(admin, InDays(310), InDays(312), motif: null),
+            await Close(admin, InDays(310), InDays(312), motif: new string('a', 121)),
         })
         {
             Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);

@@ -7,7 +7,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Kineline.Api.Features.Reservations;
 
 // The pass a booking takes a session from. `SeancesRestantes` is null for unlimited passes.
-public record CreditResponse(long AbonnementId, string Formule, int? SeancesRestantes, DateOnly DateFin);
+// `Demarree` is false for a pass never used: this booking starts it, and `DateFin` counts from today.
+public record CreditResponse(long AbonnementId, string Formule, int? SeancesRestantes, DateOnly DateFin, bool Demarree);
 
 public record SeanceResponse(
     long Id,
@@ -157,7 +158,7 @@ public static class ReservationEndpoints
 
         return TypedResults.Created(
             (string?)null,
-            new ReservationResponse(reservation.Id, seance.LimiteAnnulation, credit with { SeancesRestantes = credit.SeancesRestantes - 1 }));
+            new ReservationResponse(reservation.Id, seance.LimiteAnnulation, credit with { SeancesRestantes = credit.SeancesRestantes - 1, Demarree = true }));
     }
 
     // UC08: the client's booked sessions, past and coming.
@@ -254,6 +255,6 @@ public static class ReservationEndpoints
         return credit is null
             ? null
             : new CreditResponse(credit.Id, credit.Nom, credit.NbSeances - credit.Utilisees,
-                credit.DateFin ?? today.AddDays(7 * credit.ValiditeSemaines));
+                credit.DateFin ?? today.AddDays(7 * credit.ValiditeSemaines), credit.DateFin is not null);
     }
 }

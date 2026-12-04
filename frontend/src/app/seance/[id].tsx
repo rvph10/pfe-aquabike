@@ -23,6 +23,7 @@ type Credit = {
   formule: string;
   seancesRestantes: number | null;
   dateFin: Day;
+  demarree: boolean;
 };
 
 type Seance = {
@@ -145,7 +146,11 @@ export default function SeanceScreen() {
             value={`${seance.activite} · ${seance.credit.formule}`}
             note={left === null ? 'Séances illimitées' : `Il vous en restera ${left - 1}`}
           />
-          <Row label="Carte valable jusqu'au" value={toLongDate(seance.credit.dateFin)} />
+          <Row
+            label="Carte valable jusqu'au"
+            value={toLongDate(seance.credit.dateFin)}
+            note={seance.credit.demarree ? undefined : 'Votre carte démarre avec cette réservation'}
+          />
           <Row
             label="Annulation gratuite"
             value={deadlineOpen ? `Jusqu'au ${formatDeadline(seance.limiteAnnulation)}` : 'Délai dépassé'}

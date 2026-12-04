@@ -183,6 +183,8 @@ public class ReservationTests(ApiFactory factory)
         var abonnementId = await AddPassAsync(id, seance.ActiviteId, started: false);
         var today = Brussels.Today(factory.Clock);
 
+        Assert.False((await http.GetFromJsonAsync<SeanceResponse>($"/seances/{seance.Id}"))!.Credit!.Demarree);
+
         var response = await Book(http, seance.Id);
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);

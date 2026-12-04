@@ -48,6 +48,8 @@ builder.Services.AddAuth(builder.Configuration);
 builder.Services.AddStripe(builder.Configuration);
 builder.Services.AddSingleton<SeanceGenerator>();
 builder.Services.AddHostedService(services => services.GetRequiredService<SeanceGenerator>());
+builder.Services.AddSingleton<JustificatifPurge>();
+builder.Services.AddHostedService(services => services.GetRequiredService<JustificatifPurge>());
 builder.Services.AddSingleton<AbonnementExpiration>();
 builder.Services.AddHostedService(services => services.GetRequiredService<AbonnementExpiration>());
 

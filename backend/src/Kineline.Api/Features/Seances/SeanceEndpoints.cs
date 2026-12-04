@@ -20,8 +20,7 @@ public static class SeanceEndpoints
         app.MapPost("/seances/{id:long}/annulation", Cancel).RequireAuthorization(Policies.Admin);
     }
 
-    // UC22: bookings stay confirmed on the cancelled session, so clients still see it in their list,
-    // and a cancelled session does not count against a pass: every credit is given back.
+    // UC22: the booked clients get their session back and an email.
     private static async Task<IResult> Cancel(long id, AnnulationRequest request, AppDbContext db, EmailQueue emails, TimeProvider time, CancellationToken ct)
     {
         var precision = request.Precision?.Trim();
@@ -59,20 +58,13 @@ public static class SeanceEndpoints
             return ApiProblem.Create(StatusCodes.Status409Conflict, ErrorCodes.SessionClosed, "Cette séance a déjà commencé.");
         }
 
-        seance.Statut = StatutSeance.Annulee;
-        seance.MotifAnnulation = motif;
-        await db.SaveChangesAsync(ct);
-        var inscrits = await db.Reservations
-            .Where(r => r.SeanceId == seance.Id && r.Statut == StatutReservation.Confirmee)
-            .Join(db.Users, r => r.ClientId, u => u.Id, (_, u) => new { u.Email, u.Prenom })
-            .ToListAsync(ct);
+        var cancelled = await SeanceCancellation.CancelAsync(db, [seance], motif, ct);
         await transaction.CommitAsync(ct);
 
-        // Clients registered at the front desk have no email: the front desk calls them.
-        foreach (var inscrit in inscrits.Where(i => !string.IsNullOrEmpty(i.Email)))
+        foreach (var email in cancelled.Emails)
         {
-            emails.Enqueue(SeanceCancelledEmail.Create(inscrit.Email!, inscrit.Prenom, seance.Activite.Nom, seance.Debut, motif));
+            emails.Enqueue(email);
         }
-        return TypedResults.Ok(new AnnulationResponse(inscrits.Count));
+        return TypedResults.Ok(new AnnulationResponse(cancelled.Inscrits));
     }
 }

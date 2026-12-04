@@ -23,6 +23,7 @@ public static class ErrorCodes
     public const string CancellationClosed = "cancellation_closed";
     public const string EmailTaken = "email_taken";
     public const string FormulaUnavailable = "formula_unavailable";
+    public const string FormulaSold = "formula_sold";
     public const string TrialAlreadyUsed = "trial_already_used";
 
     public static string ForStatus(int status) => status switch

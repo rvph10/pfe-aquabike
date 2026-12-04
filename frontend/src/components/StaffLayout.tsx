@@ -9,17 +9,28 @@ import { Logo } from './Logo';
 
 const WIDE = 900;
 
-const links = [
-  { key: 'clients', label: 'Clients', href: '/accueil/clients' },
-  { key: 'vente', label: 'Vente', href: '/accueil/vente' },
+const groups = [
+  {
+    label: 'Accueil',
+    adminOnly: false,
+    links: [
+      { key: 'clients', label: 'Clients', href: '/accueil/clients' },
+      { key: 'vente', label: 'Vente', href: '/accueil/vente' },
+    ],
+  },
+  {
+    label: 'Admin',
+    adminOnly: true,
+    links: [{ key: 'fermetures', label: 'Fermetures', href: '/admin/fermetures' }],
+  },
 ] as const;
 
-type Section = (typeof links)[number]['key'];
+type Section = (typeof groups)[number]['links'][number]['key'];
 
-// Front desk screens: menu on the left on a computer, on top on a phone.
+// Staff screens: menu on the left on a computer, on top on a phone. Admin links only show to admins.
 export function StaffLayout({ active, children }: { active: Section; children: ReactNode }) {
   const router = useRouter();
-  const { signOut } = useAuth();
+  const { signOut, roles } = useAuth();
   const { width } = useWindowDimensions();
   const wide = width >= WIDE;
 
@@ -29,23 +40,29 @@ export function StaffLayout({ active, children }: { active: Section; children: R
         <Pressable accessibilityRole="link" accessibilityLabel="Site Kineline" onPress={() => router.navigate('/')} style={styles.logo}>
           <Logo height={28} />
         </Pressable>
-        {wide && <Text style={styles.section}>Accueil</Text>}
-        <View style={wide ? styles.linksWide : styles.links}>
-          {links.map((link) => {
-            const current = link.key === active;
-            return (
-              <Pressable
-                key={link.key}
-                accessibilityRole="link"
-                aria-selected={current}
-                onPress={() => router.navigate(link.href)}
-                style={[styles.link, current && styles.linkActive]}
-              >
-                <Text style={[styles.linkLabel, current && styles.linkLabelActive]}>{link.label}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        {groups
+          .filter((group) => !group.adminOnly || roles.includes('admin'))
+          .map((group) => (
+            <View key={group.label}>
+              {wide && <Text style={styles.section}>{group.label}</Text>}
+              <View style={wide ? styles.linksWide : styles.links}>
+                {group.links.map((link) => {
+                  const current = link.key === active;
+                  return (
+                    <Pressable
+                      key={link.key}
+                      accessibilityRole="link"
+                      aria-selected={current}
+                      onPress={() => router.navigate(link.href)}
+                      style={[styles.link, current && styles.linkActive]}
+                    >
+                      <Text style={[styles.linkLabel, current && styles.linkLabelActive]}>{link.label}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </View>
+          ))}
         <View style={wide ? styles.footer : styles.footerNarrow}>
           <LinkButton label="Se déconnecter" onPress={signOut} />
         </View>

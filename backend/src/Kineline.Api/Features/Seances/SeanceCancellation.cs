@@ -1,0 +1,37 @@
+using Kineline.Api.Data;
+using Kineline.Api.Infrastructure.Email;
+using Microsoft.EntityFrameworkCore;
+
+namespace Kineline.Api.Features.Seances;
+
+// `Emails` are sent once the caller has committed. `Inscrits` also counts clients without an email.
+public record CancelledSeances(int Inscrits, IReadOnlyList<EmailMessage> Emails);
+
+public static class SeanceCancellation
+{
+    // The caller locks the sessions first. Bookings stay confirmed on a cancelled session, so clients still see it
+    // in their list, and a cancelled session does not count against a pass: every credit is given back.
+    public static async Task<CancelledSeances> CancelAsync(AppDbContext db, IReadOnlyList<Seance> seances, string motif, CancellationToken ct)
+    {
+        foreach (var seance in seances)
+        {
+            seance.Statut = StatutSeance.Annulee;
+            seance.MotifAnnulation = motif;
+        }
+        await db.SaveChangesAsync(ct);
+
+        var ids = seances.Select(s => s.Id).ToList();
+        var inscrits = await db.Reservations
+            .Where(r => ids.Contains(r.SeanceId) && r.Statut == StatutReservation.Confirmee)
+            .Join(db.Users, r => r.ClientId, u => u.Id, (r, u) => new { r.SeanceId, u.Email, u.Prenom })
+            .ToListAsync(ct);
+
+        // Clients registered at the front desk have no email: the front desk calls them.
+        var byId = seances.ToDictionary(s => s.Id);
+        var emails = inscrits
+            .Where(i => !string.IsNullOrEmpty(i.Email))
+            .Select(i => SeanceCancelledEmail.Create(i.Email!, i.Prenom, byId[i.SeanceId].Activite.Nom, byId[i.SeanceId].Debut, motif))
+            .ToList();
+        return new CancelledSeances(inscrits.Count, emails);
+    }
+}

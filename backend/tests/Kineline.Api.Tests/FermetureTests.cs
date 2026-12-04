@@ -1,0 +1,175 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Kineline.Api.Common;
+using Kineline.Api.Data;
+using Kineline.Api.Features.Auth;
+using Kineline.Api.Features.Fermetures;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Kineline.Api.Tests;
+
+// Closures are set far ahead: the generator and the other tests only use the coming weeks.
+[Collection(nameof(ApiCollection))]
+public class FermetureTests(ApiFactory factory)
+{
+    private async Task<HttpClient> SignInAsync(string email)
+    {
+        var http = factory.CreateClient();
+        await http.PostAsJsonAsync("/auth/code", new { email });
+        var code = await factory.Emails.NextCodeAsync(email);
+        var session = (await (await http.PostAsJsonAsync("/auth/verify", new { email, code }))
+            .Content.ReadFromJsonAsync<SessionResponse>())!;
+        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);
+        return http;
+    }
+
+    private async Task<HttpClient> NewEmployeeAsync(RoleEmploye role)
+    {
+        var email = $"{Guid.NewGuid():N}@example.com";
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<Utilisateur>>();
+            await users.CreateAsync(new Utilisateur
+            {
+                UserName = email,
+                Email = email,
+                EmailConfirmed = true,
+                CreeLe = factory.Clock.GetUtcNow(),
+                Employe = new Employe { Role = role },
+            });
+        }
+        return await SignInAsync(email);
+    }
+
+    // A session at 10:00 Brussels time on the day; booked by a new client with an email when `booked`.
+    private async Task<(Seance Seance, string? Email)> NewSeanceAsync(DateOnly day, bool booked = false)
+    {
+        var debut = Brussels.StartOf(day).AddHours(10);
+        var seance = new Seance
+        {
+            Activite = new Activite { Nom = $"Test {Guid.NewGuid():N}", Capacite = 16 },
+            Debut = debut,
+            Fin = debut.AddMinutes(45),
+            Capacite = 16,
+            LimiteAnnulation = debut.AddHours(-6),
+            Statut = StatutSeance.Planifiee,
+        };
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.Seances.Add(seance);
+        await db.SaveChangesAsync();
+        if (!booked)
+        {
+            return (seance, null);
+        }
+
+        var email = $"{Guid.NewGuid():N}@example.com";
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<Utilisateur>>();
+        var today = Brussels.Today(factory.Clock);
+        var client = new Utilisateur
+        {
+            UserName = email,
+            Email = email,
+            EmailConfirmed = true,
+            Prenom = "Lucas",
+            CreeLe = factory.Clock.GetUtcNow(),
+            Client = new Client { DateNaissance = new DateOnly(1994, 3, 12), Adresse = "Rue de la Station 12, 1480 Tubize", DateInscription = today },
+        };
+        await users.CreateAsync(client);
+        var abonnement = new Abonnement
+        {
+            ClientId = client.Id,
+            Formule = new Formule { ActiviteId = seance.ActiviteId, Nom = "40 séances", NbSeances = 40, ValiditeSemaines = 52, Prix = 400, ValableDes = today },
+            AcheteLe = factory.Clock.GetUtcNow(),
+            DateDebut = today,
+            DateFin = today.AddDays(7 * 104),
+            NbSeances = 40,
+            PrixPaye = 400,
+            Statut = StatutAbonnement.Actif,
+        };
+        db.Abonnements.Add(abonnement);
+        await db.SaveChangesAsync();
+        db.Reservations.Add(new Reservation
+        {
+            ClientId = client.Id,
+            SeanceId = seance.Id,
+            AbonnementId = abonnement.Id,
+            Statut = StatutReservation.Confirmee,
+            ReserveeLe = factory.Clock.GetUtcNow(),
+        });
+        await db.SaveChangesAsync();
+        return (seance, email);
+    }
+
+    private async Task<StatutSeance> StatutOfAsync(long seanceId)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return await db.Seances.Where(s => s.Id == seanceId).Select(s => s.Statut).SingleAsync();
+    }
+
+    private DateOnly InDays(int days) => Brussels.Today(factory.Clock).AddDays(days);
+
+    private static Task<HttpResponseMessage> Close(HttpClient http, DateOnly debut, DateOnly fin, string? motif = "Travaux") =>
+        http.PostAsJsonAsync("/fermetures", new { dateDebut = debut, dateFin = fin, motif });
+
+    private static async Task<string?> Code(HttpResponseMessage response) =>
+        (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString();
+
+    [Fact]
+    public async Task Closure_cancels_the_sessions_of_the_period_and_emails_the_booked_clients()
+    {
+        var admin = await NewEmployeeAsync(RoleEmploye.Admin);
+        var (before, _) = await NewSeanceAsync(InDays(299));
+        var (first, email) = await NewSeanceAsync(InDays(300), booked: true);
+        var (last, _) = await NewSeanceAsync(InDays(302));
+        var (after, _) = await NewSeanceAsync(InDays(303));
+
+        var response = await Close(admin, InDays(300), InDays(302), "Vidange du bassin");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var created = (await response.Content.ReadFromJsonAsync<NouvelleFermetureResponse>())!;
+        Assert.Equal(2, created.SeancesAnnulees);
+        Assert.Equal(1, created.InscritsPrevenus);
+
+        Assert.Equal(StatutSeance.Planifiee, await StatutOfAsync(before.Id));
+        Assert.Equal(StatutSeance.Annulee, await StatutOfAsync(first.Id));
+        Assert.Equal(StatutSeance.Annulee, await StatutOfAsync(last.Id));
+        Assert.Equal(StatutSeance.Planifiee, await StatutOfAsync(after.Id));
+
+        var message = await factory.Emails.NextAsync(email!);
+        Assert.Contains("Fermeture du centre : Vidange du bassin", message.TextBody);
+
+        var coming = (await admin.GetFromJsonAsync<FermetureResponse[]>("/fermetures"))!;
+        Assert.Contains(coming, f => f.Id == created.Id && f.DateDebut == InDays(300) && f.Motif == "Vidange du bassin");
+    }
+
+    [Fact]
+    public async Task Closure_needs_coming_dates_in_order_and_a_reason()
+    {
+        var admin = await NewEmployeeAsync(RoleEmploye.Admin);
+
+        foreach (var response in new[]
+        {
+            await Close(admin, InDays(-1), InDays(1)),
+            await Close(admin, InDays(312), InDays(310)),
+            await Close(admin, InDays(310), InDays(312), motif: null),
+        })
+        {
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            Assert.Equal(ErrorCodes.ValidationFailed, await Code(response));
+        }
+    }
+
+    [Fact]
+    public async Task Only_admins_manage_closures()
+    {
+        var frontDesk = await NewEmployeeAsync(RoleEmploye.Accueil);
+
+        Assert.Equal(HttpStatusCode.Forbidden, (await Close(frontDesk, InDays(320), InDays(320))).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await frontDesk.GetAsync("/fermetures")).StatusCode);
+    }
+}

@@ -23,6 +23,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<Abonnement> Abonnements => Set<Abonnement>();
     public DbSet<Paiement> Paiements => Set<Paiement>();
     public DbSet<Reservation> Reservations => Set<Reservation>();
+    public DbSet<InscriptionAttente> InscriptionsAttente => Set<InscriptionAttente>();
     public DbSet<Suspension> Suspensions => Set<Suspension>();
     public DbSet<JustificatifMedical> JustificatifsMedicaux => Set<JustificatifMedical>();
 
@@ -165,6 +166,17 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             reservation.HasOne<Abonnement>().WithMany().HasForeignKey(r => r.AbonnementId).OnDelete(DeleteBehavior.Restrict);
             reservation.HasIndex(r => new { r.ClientId, r.SeanceId }).IsUnique().HasFilter("statut = 'confirmee'");
             reservation.HasIndex(r => new { r.SeanceId, r.Statut });
+        });
+
+        builder.Entity<InscriptionAttente>(inscription =>
+        {
+            inscription.ToTable("inscription_attente");
+            inscription.HasOne<Client>().WithMany().HasForeignKey(i => i.ClientId).OnDelete(DeleteBehavior.Restrict);
+            inscription.HasOne(i => i.Seance).WithMany().OnDelete(DeleteBehavior.Cascade);
+            inscription.Property(i => i.JetonHash).HasMaxLength(64);
+            inscription.HasIndex(i => new { i.ClientId, i.SeanceId }).IsUnique().HasFilter("statut IN ('en_attente', 'notifiee')");
+            inscription.HasIndex(i => new { i.SeanceId, i.InscritLe });
+            inscription.HasIndex(i => i.JetonHash).IsUnique();
         });
     }
 }

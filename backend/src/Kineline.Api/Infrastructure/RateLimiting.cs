@@ -10,6 +10,7 @@ public static class RateLimitPolicies
     public const string AuthCode = "auth-code";
     public const string AuthVerify = "auth-verify";
     public const string Uploads = "uploads";
+    public const string WaitingListOffer = "waiting-list-offer";
 }
 
 // IP limits stay high: the centre's Wi-Fi or a classroom shares one address.
@@ -21,6 +22,7 @@ public class RateLimitOptions
     public int AuthVerifyPerIp { get; set; } = 150;
     public int AuthWindowMinutes { get; set; } = 15;
     public int UploadsPerHour { get; set; } = 20;
+    public int WaitingListOfferPerIp { get; set; } = 60;
 }
 
 public static class RateLimiting
@@ -54,6 +56,8 @@ public static class RateLimiting
                 FixedWindow(IpKey(context), limits.AuthVerifyPerIp, authWindow));
             options.AddPolicy(RateLimitPolicies.Uploads, context =>
                 FixedWindow(CallerKey(context), limits.UploadsPerHour, TimeSpan.FromHours(1)));
+            options.AddPolicy(RateLimitPolicies.WaitingListOffer, context =>
+                FixedWindow(IpKey(context), limits.WaitingListOfferPerIp, authWindow));
         });
     }
 

@@ -62,7 +62,9 @@ public static class PlanningEndpoints
                 s.Debut,
                 s.Fin,
                 s.Capacite,
-                s.Capacite - db.Reservations.Count(r => r.SeanceId == s.Id && r.Statut == StatutReservation.Confirmee),
+                s.Capacite - db.Reservations.Count(r => r.SeanceId == s.Id && r.Statut == StatutReservation.Confirmee)
+                    - db.InscriptionsAttente.Count(i => i.SeanceId == s.Id && i.Statut == StatutAttente.Notifiee
+                        && (clientId == null || i.ClientId != clientId)),
                 s.Statut == StatutSeance.Annulee,
                 clientId != null && db.Reservations.Any(r =>
                     r.SeanceId == s.Id && r.ClientId == clientId && r.Statut == StatutReservation.Confirmee)))

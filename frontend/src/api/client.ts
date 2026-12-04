@@ -29,6 +29,9 @@ export type ErrorCode =
   | 'trial_already_used'
   | 'name_taken'
   | 'slot_taken'
+  | 'already_waiting'
+  | 'session_not_full'
+  | 'offer_closed'
   | 'network_error'
   | 'unknown_error';
 

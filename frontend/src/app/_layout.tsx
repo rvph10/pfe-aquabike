@@ -41,6 +41,7 @@ function Screens() {
       <Stack.Protected guard={!signedIn || !profileRequired} redirectTo={fallback}>
         <Stack.Screen name="index" />
         <Stack.Screen name="planning" />
+        <Stack.Screen name="place/[jeton]" />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn} redirectTo={fallback}>
         <Stack.Screen name="login" />

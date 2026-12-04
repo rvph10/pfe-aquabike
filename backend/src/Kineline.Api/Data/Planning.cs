@@ -71,3 +71,27 @@ public class Reservation
     public DateTimeOffset? PointeeLe { get; set; }
     public Guid? PointeePar { get; set; }
 }
+
+public enum StatutAttente
+{
+    EnAttente,
+    Notifiee,
+    Confirmee,
+    Expiree,
+    Retiree,
+}
+
+// A client waiting for a place in a full session. `Notifiee`: a place is held for them until `ExpireLe`,
+// and the email link carries the token whose SHA-256 is `JetonHash`.
+public class InscriptionAttente
+{
+    public long Id { get; set; }
+    public Guid ClientId { get; set; }
+    public long SeanceId { get; set; }
+    public Seance Seance { get; set; } = null!;
+    public DateTimeOffset InscritLe { get; set; }
+    public StatutAttente Statut { get; set; }
+    public DateTimeOffset? NotifieeLe { get; set; }
+    public DateTimeOffset? ExpireLe { get; set; }
+    public string? JetonHash { get; set; }
+}

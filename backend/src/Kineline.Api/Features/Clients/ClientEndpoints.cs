@@ -5,8 +5,11 @@ using Kineline.Api.Data;
 using Kineline.Api.Features.Abonnements;
 using Kineline.Api.Features.Achats;
 using Kineline.Api.Features.Auth;
+using Kineline.Api.Features.ListeAttente;
+using Kineline.Api.Infrastructure.Email;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Kineline.Api.Features.Clients;
 
@@ -240,9 +243,16 @@ public static class ClientEndpoints
         return TypedResults.NoContent();
     }
 
-    // A deactivated client can no longer sign in, book or buy. Their coming bookings are cancelled to free the
-    // places; their passes and history stay.
-    private static async Task<IResult> SetActif(Guid id, ClientActif request, AppDbContext db, TimeProvider time, CancellationToken ct)
+    // A deactivated client can no longer sign in, book or buy. Their coming bookings are cancelled and they leave
+    // the waiting lists: the freed places go to the waiting clients. Their passes and history stay.
+    private static async Task<IResult> SetActif(
+        Guid id,
+        ClientActif request,
+        AppDbContext db,
+        EmailQueue emails,
+        IOptions<EmailOptions> options,
+        TimeProvider time,
+        CancellationToken ct)
     {
         var client = await db.Clients.FirstOrDefaultAsync(c => c.UtilisateurId == id, ct);
         if (client is null)
@@ -255,15 +265,31 @@ public static class ClientEndpoints
         await db.Database.ExecuteSqlAsync($"SELECT 1 FROM client WHERE utilisateur_id = {id} FOR UPDATE", ct);
         client.Actif = request.Actif;
         await db.SaveChangesAsync(ct);
+        if (request.Actif)
+        {
+            await transaction.CommitAsync(ct);
+            return TypedResults.Ok(new ClientActifResponse(0));
+        }
+
         var now = time.GetUtcNow();
-        var annulees = request.Actif ? 0 : await db.Reservations
-            .Where(r => r.ClientId == id && r.Statut == StatutReservation.Confirmee && r.Seance.Debut > now)
-            .ExecuteUpdateAsync(s => s
-                .SetProperty(r => r.Statut, StatutReservation.Annulee)
-                .SetProperty(r => r.Presence, Presence.NonPointe)
-                .SetProperty(r => r.PointeeLe, (DateTimeOffset?)null)
-                .SetProperty(r => r.PointeePar, (Guid?)null), ct);
+        var coming = db.Reservations.Where(r => r.ClientId == id && r.Statut == StatutReservation.Confirmee && r.Seance.Debut > now);
+        var freed = await coming.Select(r => r.SeanceId).ToListAsync(ct);
+        var annulees = await coming.ExecuteUpdateAsync(s => s
+            .SetProperty(r => r.Statut, StatutReservation.Annulee)
+            .SetProperty(r => r.Presence, Presence.NonPointe)
+            .SetProperty(r => r.PointeeLe, (DateTimeOffset?)null)
+            .SetProperty(r => r.PointeePar, (Guid?)null), ct);
+        var waiting = db.InscriptionsAttente.Where(i => i.ClientId == id
+            && (i.Statut == StatutAttente.EnAttente || i.Statut == StatutAttente.Notifiee));
+        freed.AddRange(await waiting.Where(i => i.Statut == StatutAttente.Notifiee).Select(i => i.SeanceId).ToListAsync(ct));
+        await waiting.ExecuteUpdateAsync(s => s.SetProperty(i => i.Statut, StatutAttente.Retiree), ct);
+        var offers = await WaitingList.OfferAsync(db, options.Value.AppUrl, freed, now, ct);
         await transaction.CommitAsync(ct);
+
+        foreach (var email in offers)
+        {
+            emails.Enqueue(email);
+        }
         return TypedResults.Ok(new ClientActifResponse(annulees));
     }
 

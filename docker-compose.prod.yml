@@ -22,6 +22,7 @@ services:
       Email__Port: 1025
       Email__From: no-reply@kineline.lab.upintown.dev
       Email__FromName: Kineline
+      Email__AppUrl: ${WEB_URL}
       # Coolify generates this random value once and keeps it between deploys.
       Auth__CodeKey: ${SERVICE_BASE64_64_AUTHCODEKEY}
       Cors__Origins__0: ${WEB_URL}

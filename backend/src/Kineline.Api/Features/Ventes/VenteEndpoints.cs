@@ -40,9 +40,14 @@ public static class VenteEndpoints
         {
             return ApiProblem.Create(StatusCodes.Status400BadRequest, ErrorCodes.ValidationFailed, "Choisissez espèces ou QR code.");
         }
-        if (!await db.Clients.AnyAsync(c => c.UtilisateurId == request.ClientId, ct))
+        var actif = await db.Clients.Where(c => c.UtilisateurId == request.ClientId).Select(c => (bool?)c.Actif).FirstOrDefaultAsync(ct);
+        if (actif is null)
         {
             return ApiProblem.Create(StatusCodes.Status404NotFound, ErrorCodes.NotFound, "Client introuvable.");
+        }
+        if (actif == false)
+        {
+            return ApiProblem.Create(StatusCodes.Status403Forbidden, ErrorCodes.AccountDisabled, "Ce client est désactivé.");
         }
 
         var today = Brussels.Today(time);

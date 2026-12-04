@@ -12,12 +12,13 @@ export type ClientSummary = {
   prenom: string;
   dateNaissance: string;
   sansCompte: boolean;
+  actif: boolean;
 };
 
 const DELAY_MS = 250;
 
 export function describeClient(client: ClientSummary): string {
-  return `Naissance : ${toLongDate(client.dateNaissance)}${client.sansCompte ? ' · sans compte' : ''}`;
+  return `Naissance : ${toLongDate(client.dateNaissance)}${client.sansCompte ? ' · sans compte' : ''}${client.actif ? '' : ' · désactivé'}`;
 }
 
 // Searches as the employee types, by name or birth date.

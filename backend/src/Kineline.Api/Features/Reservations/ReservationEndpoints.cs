@@ -104,6 +104,12 @@ public static class ReservationEndpoints
         // Locks taken in the same order by every booking: the client's row guards their credits,
         // the session's row guards its places.
         await db.Database.ExecuteSqlAsync($"SELECT 1 FROM client WHERE utilisateur_id = {clientId} FOR UPDATE", ct);
+        if (!await db.Clients.AnyAsync(c => c.UtilisateurId == clientId && c.Actif, ct))
+        {
+            return ApiProblem.Create(StatusCodes.Status403Forbidden, ErrorCodes.AccountDisabled, byFrontDesk
+                ? "Ce client est désactivé."
+                : "Votre compte est désactivé. Contactez l'accueil.");
+        }
         var seance = (await db.Seances
                 .FromSql($"SELECT * FROM seance WHERE id = {seanceId} FOR UPDATE")
                 .ToListAsync(ct))

@@ -207,6 +207,39 @@ public class ReservationTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task First_booking_starts_an_unused_pass()
+    {
+        var (http, id) = await NewClientAsync();
+        var seance = await NewSeanceAsync(inDays: 3);
+        var abonnementId = await AddPassAsync(id, seance.ActiviteId, started: false);
+        var today = Brussels.Today(factory.Clock);
+
+        Assert.False((await http.GetFromJsonAsync<SeanceResponse>($"/seances/{seance.Id}"))!.Credit!.Demarree);
+
+        var response = await Book(http, seance.Id);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(today.AddDays(35), (await response.Content.ReadFromJsonAsync<ReservationResponse>())!.Credit.DateFin);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var pass = await db.Abonnements.SingleAsync(a => a.Id == abonnementId);
+        Assert.Equal(today, pass.DateDebut);
+        Assert.Equal(today.AddDays(35), pass.DateFin);
+    }
+
+    [Fact]
+    public async Task Unused_pass_gives_no_credit_beyond_its_validity()
+    {
+        var (http, id) = await NewClientAsync();
+        var seance = await NewSeanceAsync(inDays: 40);
+        await AddPassAsync(id, seance.ActiviteId, started: false);
+
+        var response = await Book(http, seance.Id);
+
+        Assert.Equal(ErrorCodes.NoCredit, await Code(response));
+    }
+
+    [Fact]
     public async Task Used_up_pass_gives_no_credit()
     {
         var (http, id) = await NewClientAsync();
@@ -305,24 +338,6 @@ public class ReservationTests(ApiFactory factory)
         var (other, _) = await NewClientAsync();
 
         Assert.Equal(HttpStatusCode.NotFound, (await other.DeleteAsync($"/reservations/{booked.Id}")).StatusCode);
-    }
-
-    [Fact]
-    public async Task Booking_starts_a_pass_bought_online()
-    {
-        var (http, id) = await NewClientAsync();
-        var seance = await NewSeanceAsync();
-        var passId = await AddPassAsync(id, seance.ActiviteId, started: false);
-        var today = Brussels.Today(factory.Clock);
-
-        var response = await Book(http, seance.Id);
-
-        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        var reservation = (await response.Content.ReadFromJsonAsync<ReservationResponse>())!;
-        Assert.Equal(today.AddDays(35), reservation.Credit.DateFin);
-        var pass = await PassAsync(passId);
-        Assert.Equal(today, pass.DateDebut);
-        Assert.Equal(today.AddDays(35), pass.DateFin);
     }
 
     [Fact]

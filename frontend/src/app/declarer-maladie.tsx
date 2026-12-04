@@ -137,7 +137,10 @@ export default function DeclareIllness() {
           <View style={styles.form}>
             <Tag label="Suspension" />
             <Title>Aucune carte en cours</Title>
-            <Paragraph>Une suspension prolonge une carte active. Vous n'en avez pas pour le moment.</Paragraph>
+            <Paragraph>
+              Une suspension prolonge une carte déjà commencée. Vous n'en avez pas pour le moment. Une carte pas encore utilisée ne perd pas de
+              temps : elle démarre à votre première réservation.
+            </Paragraph>
           </View>
         ) : (
           <View style={[styles.columns, wide && styles.columnsWide]}>

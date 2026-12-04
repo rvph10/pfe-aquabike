@@ -7,7 +7,8 @@ using Microsoft.EntityFrameworkCore;
 namespace Kineline.Api.Features.Reservations;
 
 // The pass a booking takes a session from. `SeancesRestantes` is null for unlimited passes.
-public record CreditResponse(long AbonnementId, string Formule, int? SeancesRestantes, DateOnly DateFin);
+// `Demarree` is false for a pass never used: this booking starts it, and `DateFin` counts from today.
+public record CreditResponse(long AbonnementId, string Formule, int? SeancesRestantes, DateOnly DateFin, bool Demarree);
 
 public record SeanceResponse(
     long Id,
@@ -43,6 +44,11 @@ public static class ReservationEndpoints
         reservations.MapGet("/", GetMine);
         reservations.MapPost("/", Book);
         reservations.MapDelete("/{id:long}", Cancel);
+
+        // The front desk books and cancels for a client, with or without an account.
+        var frontDesk = app.MapGroup("/clients/{clientId:guid}/reservations").RequireAuthorization(Policies.Staff);
+        frontDesk.MapPost("/", BookFor);
+        frontDesk.MapDelete("/{id:long}", CancelFor);
     }
 
     // What the client sees before confirming: places left and the pass that would be used (UC06).
@@ -70,21 +76,33 @@ public static class ReservationEndpoints
             credit));
     }
 
-    private static async Task<IResult> Book(
-        ReservationRequest request,
-        ClaimsPrincipal principal,
+    private static Task<IResult> Book(ReservationRequest request, ClaimsPrincipal principal, AppDbContext db, TimeProvider time, CancellationToken ct) =>
+        BookAsync(db, Roles.ClientIdOf(principal)!.Value, request.SeanceId, byFrontDesk: false, time, ct);
+
+    private static async Task<IResult> BookFor(Guid clientId, ReservationRequest request, AppDbContext db, TimeProvider time, CancellationToken ct)
+    {
+        if (!await db.Clients.AnyAsync(c => c.UtilisateurId == clientId, ct))
+        {
+            return ApiProblem.Create(StatusCodes.Status404NotFound, ErrorCodes.NotFound, "Client introuvable.");
+        }
+        return await BookAsync(db, clientId, request.SeanceId, byFrontDesk: true, time, ct);
+    }
+
+    private static async Task<IResult> BookAsync(
         AppDbContext db,
+        Guid clientId,
+        long seanceId,
+        bool byFrontDesk,
         TimeProvider time,
         CancellationToken ct)
     {
-        var clientId = Roles.ClientIdOf(principal)!.Value;
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
         // Locks taken in the same order by every booking: the client's row guards their credits,
         // the session's row guards its places.
         await db.Database.ExecuteSqlAsync($"SELECT 1 FROM client WHERE utilisateur_id = {clientId} FOR UPDATE", ct);
         var seance = (await db.Seances
-                .FromSql($"SELECT * FROM seance WHERE id = {request.SeanceId} FOR UPDATE")
+                .FromSql($"SELECT * FROM seance WHERE id = {seanceId} FOR UPDATE")
                 .ToListAsync(ct))
             .SingleOrDefault();
         if (seance is null)
@@ -103,7 +121,8 @@ public static class ReservationEndpoints
         var booked = await BookedClientsAsync(db, seance.Id, ct);
         if (booked.Contains(clientId))
         {
-            return ApiProblem.Create(StatusCodes.Status409Conflict, ErrorCodes.AlreadyBooked, "Vous avez déjà réservé cette séance.");
+            return ApiProblem.Create(StatusCodes.Status409Conflict, ErrorCodes.AlreadyBooked,
+                byFrontDesk ? "Ce client a déjà réservé cette séance." : "Vous avez déjà réservé cette séance.");
         }
         if (booked.Count >= seance.Capacite)
         {
@@ -115,8 +134,9 @@ public static class ReservationEndpoints
         if (credit is null)
         {
             var activite = await db.Activites.Where(a => a.Id == seance.ActiviteId).Select(a => a.Nom).FirstAsync(ct);
-            return ApiProblem.Create(StatusCodes.Status409Conflict, ErrorCodes.NoCredit,
-                $"Vous n'avez pas de séance disponible en {activite.ToLowerInvariant()} à cette date. Achetez une formule pour réserver.");
+            return ApiProblem.Create(StatusCodes.Status409Conflict, ErrorCodes.NoCredit, byFrontDesk
+                ? $"Ce client n'a pas de séance disponible en {activite.ToLowerInvariant()} à cette date. Vendez-lui d'abord une formule."
+                : $"Vous n'avez pas de séance disponible en {activite.ToLowerInvariant()} à cette date. Achetez une formule pour réserver.");
         }
 
         var card = await db.Abonnements.FirstAsync(a => a.Id == credit.AbonnementId, ct);
@@ -141,7 +161,7 @@ public static class ReservationEndpoints
 
         return TypedResults.Created(
             (string?)null,
-            new ReservationResponse(reservation.Id, seance.LimiteAnnulation, credit with { SeancesRestantes = credit.SeancesRestantes - 1 }));
+            new ReservationResponse(reservation.Id, seance.LimiteAnnulation, credit with { SeancesRestantes = credit.SeancesRestantes - 1, Demarree = true }));
     }
 
     // UC08: the client's booked sessions, past and coming.
@@ -165,9 +185,21 @@ public static class ReservationEndpoints
 
     // UC07: until the deadline the booking is cancelled and its session goes back to the pass,
     // since credits are counted from confirmed bookings. After it, only the front desk can help.
-    private static async Task<IResult> Cancel(long id, ClaimsPrincipal principal, AppDbContext db, TimeProvider time, CancellationToken ct)
+    private static Task<IResult> Cancel(long id, ClaimsPrincipal principal, AppDbContext db, TimeProvider time, CancellationToken ct) =>
+        CancelAsync(db, Roles.ClientIdOf(principal)!.Value, id, byFrontDesk: false, time, ct);
+
+    // The front desk may cancel after the deadline, until the session starts.
+    private static Task<IResult> CancelFor(Guid clientId, long id, AppDbContext db, TimeProvider time, CancellationToken ct) =>
+        CancelAsync(db, clientId, id, byFrontDesk: true, time, ct);
+
+    private static async Task<IResult> CancelAsync(
+        AppDbContext db,
+        Guid clientId,
+        long id,
+        bool byFrontDesk,
+        TimeProvider time,
+        CancellationToken ct)
     {
-        var clientId = Roles.ClientIdOf(principal)!.Value;
         var reservation = await db.Reservations
             .Include(r => r.Seance)
             .FirstOrDefaultAsync(r => r.Id == id && r.ClientId == clientId && r.Statut == StatutReservation.Confirmee, ct);
@@ -175,7 +207,11 @@ public static class ReservationEndpoints
         {
             return ApiProblem.Create(StatusCodes.Status404NotFound, ErrorCodes.NotFound, "Réservation introuvable.");
         }
-        if (reservation.Seance.LimiteAnnulation <= time.GetUtcNow())
+        if (byFrontDesk && reservation.Seance.Debut <= time.GetUtcNow())
+        {
+            return ApiProblem.Create(StatusCodes.Status409Conflict, ErrorCodes.SessionClosed, "Cette séance a déjà commencé.");
+        }
+        if (!byFrontDesk && reservation.Seance.LimiteAnnulation <= time.GetUtcNow())
         {
             return ApiProblem.Create(StatusCodes.Status409Conflict, ErrorCodes.CancellationClosed,
                 "Le délai d'annulation est dépassé. Contactez l'accueil au 02 355 33 24.");
@@ -218,7 +254,7 @@ public static class ReservationEndpoints
             .ToListAsync(ct);
 
         var usable = passes
-            // A pass without dates starts with this booking: it would be valid from today.
+            // A pass without dates was never used: this booking would start it today.
             .Select(a => (Pass: a, DateDebut: a.DateDebut ?? today, DateFin: a.DateFin ?? today.AddDays(7 * a.ValiditeSemaines)))
             .Where(a => a.DateDebut <= day && a.DateFin >= day && (a.Pass.NbSeances == null || a.Pass.Utilisees < a.Pass.NbSeances))
             .ToList();
@@ -227,6 +263,7 @@ public static class ReservationEndpoints
             .FirstOrDefault();
         return chosen.Pass is null
             ? null
-            : new CreditResponse(chosen.Pass.Id, chosen.Pass.Nom, chosen.Pass.NbSeances - chosen.Pass.Utilisees, chosen.DateFin);
+            : new CreditResponse(chosen.Pass.Id, chosen.Pass.Nom, chosen.Pass.NbSeances - chosen.Pass.Utilisees, chosen.DateFin,
+                chosen.Pass.DateFin is not null);
     }
 }

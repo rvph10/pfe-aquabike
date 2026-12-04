@@ -42,7 +42,8 @@ public static class SuspensionEndpoints
     {
         var id = Guid.Parse(users.GetUserId(principal)!);
         var cards = await db.Abonnements
-            .Where(a => a.ClientId == id && a.Statut == StatutAbonnement.Actif)
+            // A card not started yet loses no time: there is nothing to extend.
+            .Where(a => a.ClientId == id && a.Statut == StatutAbonnement.Actif && a.DateDebut != null)
             .OrderBy(a => a.DateFin)
             .Select(a => new CardResponse(
                 a.Id,
@@ -94,7 +95,7 @@ public static class SuspensionEndpoints
         await db.Database.ExecuteSqlAsync($"SELECT 1 FROM abonnement WHERE id = ANY({ids}) FOR UPDATE", ct);
         var cards = await db.Abonnements
             .Include(a => a.Formule.Activite)
-            .Where(a => ids.Contains(a.Id) && a.ClientId == userId && a.Statut == StatutAbonnement.Actif)
+            .Where(a => ids.Contains(a.Id) && a.ClientId == userId && a.Statut == StatutAbonnement.Actif && a.DateDebut != null)
             .ToListAsync(ct);
         if (cards.Count != ids.Length)
         {

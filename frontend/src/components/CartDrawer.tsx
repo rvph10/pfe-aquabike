@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import { useAuth } from '../auth/AuthProvider';
+import { isStaff, useAuth } from '../auth/AuthProvider';
 import { CartLine, useCart } from '../cart/CartProvider';
 import { colors, fonts, sizes, space } from '../theme';
 import { Button } from './Button';
@@ -73,10 +73,11 @@ export function CartDrawer() {
 
 function Panel() {
   const router = useRouter();
-  const { status } = useAuth();
+  const { status, roles } = useAuth();
   const cart = useCart();
+  const staffOnly = status === 'signedIn' && isStaff(roles) && !roles.includes('client');
   // `navigate` does not stack a second recap when the cart is opened from the recap itself.
-  const goTo = (path: '/paiement' | '/login') => {
+  const goTo = (path: '/paiement' | '/login' | '/accueil/vente') => {
     cart.close();
     router.navigate(path);
   };
@@ -117,7 +118,12 @@ function Panel() {
               <Text style={styles.totalLabel}>Total</Text>
               <Text style={styles.totalPrice}>{cart.total} €</Text>
             </View>
-            {status === 'signedIn' ? (
+            {staffOnly ? (
+              <>
+                <Text style={styles.small}>Ce compte est celui de l'accueil : vendez les formules depuis l'écran Vente.</Text>
+                <Button label="Aller à la vente" onPress={() => goTo('/accueil/vente')} />
+              </>
+            ) : status === 'signedIn' ? (
               <Button label="Valider mon panier" onPress={() => goTo('/paiement')} />
             ) : (
               <Button label="Se connecter pour valider" onPress={() => goTo('/login')} />

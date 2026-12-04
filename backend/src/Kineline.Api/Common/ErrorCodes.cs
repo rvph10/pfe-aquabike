@@ -25,6 +25,8 @@ public static class ErrorCodes
     public const string FormulaUnavailable = "formula_unavailable";
     public const string FormulaSold = "formula_sold";
     public const string TrialAlreadyUsed = "trial_already_used";
+    public const string NameTaken = "name_taken";
+    public const string SlotTaken = "slot_taken";
 
     public static string ForStatus(int status) => status switch
     {

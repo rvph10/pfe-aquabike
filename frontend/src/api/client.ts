@@ -27,6 +27,8 @@ export type ErrorCode =
   | 'formula_unavailable'
   | 'formula_sold'
   | 'trial_already_used'
+  | 'name_taken'
+  | 'slot_taken'
   | 'network_error'
   | 'unknown_error';
 

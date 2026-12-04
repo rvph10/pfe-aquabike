@@ -127,7 +127,8 @@ export default function NewClient() {
             error={errors.email}
           />
           <Text style={styles.hint}>
-            Avec un email, le client reçoit un code et peut réserver lui-même. Sans email, la fiche est créée sans compte et l'accueil réserve pour lui.
+            Avec un email, le client peut se connecter avec un code reçu par email et réserver lui-même. Sans email, la fiche est créée sans
+            compte et l'accueil réserve pour lui.
           </Text>
         </View>
 

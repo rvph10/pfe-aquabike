@@ -60,6 +60,9 @@ function Screens() {
         <Stack.Screen name="accueil/vente" />
         <Stack.Screen name="accueil/reservation" />
       </Stack.Protected>
+      <Stack.Protected guard={signedIn && roles.includes('admin')} redirectTo={fallback}>
+        <Stack.Screen name="admin/fermetures" />
+      </Stack.Protected>
       <Stack.Protected guard={signedIn && profileRequired} redirectTo={fallback}>
         <Stack.Screen name="complete-profile" />
       </Stack.Protected>

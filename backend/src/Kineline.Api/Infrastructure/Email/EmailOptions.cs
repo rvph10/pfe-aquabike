@@ -11,4 +11,7 @@ public class EmailOptions
     public string? Password { get; set; }
     [Required, EmailAddress] public string From { get; set; } = "";
     [Required] public string FromName { get; set; } = "";
+
+    // Address of the app, for links in emails.
+    [Required, Url] public string AppUrl { get; set; } = "";
 }

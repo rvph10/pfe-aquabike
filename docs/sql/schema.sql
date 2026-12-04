@@ -173,11 +173,12 @@ CREATE INDEX ON reservation (seance_id, statut);
 CREATE TABLE inscription_attente (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   client_id uuid NOT NULL REFERENCES client(utilisateur_id),
-  seance_id bigint NOT NULL REFERENCES seance(id),
+  seance_id bigint NOT NULL REFERENCES seance(id) ON DELETE CASCADE,
   inscrit_le timestamptz NOT NULL DEFAULT now(),
   statut statut_attente NOT NULL DEFAULT 'en_attente',
   notifiee_le timestamptz,
-  expire_le timestamptz
+  expire_le timestamptz,
+  jeton_hash varchar(64) UNIQUE
 );
 CREATE UNIQUE INDEX ON inscription_attente (client_id, seance_id) WHERE statut IN ('en_attente', 'notifiee');
 CREATE INDEX ON inscription_attente (seance_id, inscrit_le);

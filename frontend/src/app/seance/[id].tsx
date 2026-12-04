@@ -39,6 +39,7 @@ type Seance = {
   limiteAnnulation: string;
   reservee: boolean;
   credit: Credit | null;
+  positionAttente: number | null;
 };
 
 type Motif = 'prof_malade' | 'chlore' | 'trop_peu_inscrits' | 'autre';
@@ -105,6 +106,21 @@ export default function SeanceScreen() {
     }
   };
 
+  const changeWaitingList = async (method: 'POST' | 'DELETE') => {
+    if (seance === undefined) return;
+    setSending(true);
+    setError(undefined);
+    try {
+      await api(`/seances/${seance.id}/liste-attente`, { method });
+    } catch (failure) {
+      setError((failure as ApiError).message);
+    } finally {
+      setSending(false);
+      // The position, or the places left, changed in any case.
+      setAttempt((count) => count + 1);
+    }
+  };
+
   let body: ReactNode;
   let action: ReactNode;
   if (seance === undefined) {
@@ -139,6 +155,24 @@ export default function SeanceScreen() {
           <LinkButton label="Voir mes réservations" onPress={() => router.push('/mes-reservations')} />
         </>
       );
+    } else if (full && seance.positionAttente !== null) {
+      summary = (
+        <>
+          <Paragraph>
+            Vous êtes {seance.positionAttente === 1 ? '1re personne' : `${seance.positionAttente}e personne`} sur la liste d'attente. Si une
+            place se libère, nous vous écrirons.
+          </Paragraph>
+          <LinkButton label="Me retirer de la liste" onPress={() => !sending && changeWaitingList('DELETE')} />
+        </>
+      );
+    } else if (full && seance.credit !== null) {
+      summary = (
+        <Paragraph>
+          Cette séance est complète. Inscrivez-vous sur la liste d'attente : si une place se libère, nous vous écrirons et elle vous
+          sera gardée jusqu'à 2 heures.
+        </Paragraph>
+      );
+      action = <Button label="M'inscrire sur la liste d'attente" loading={sending} onPress={() => changeWaitingList('POST')} />;
     } else if (full) {
       summary = <Paragraph>Cette séance est complète. Choisissez une autre séance dans le planning.</Paragraph>;
     } else if (seance.credit === null) {

@@ -2,7 +2,10 @@ using System.Security.Claims;
 using Kineline.Api.Common;
 using Kineline.Api.Data;
 using Kineline.Api.Features.Auth;
+using Kineline.Api.Features.ListeAttente;
+using Kineline.Api.Infrastructure.Email;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Kineline.Api.Features.Reservations;
 
@@ -20,7 +23,8 @@ public record SeanceResponse(
     bool Annulee,
     DateTimeOffset LimiteAnnulation,
     bool Reservee,
-    CreditResponse? Credit);
+    CreditResponse? Credit,
+    int? PositionAttente);
 
 public record ReservationRequest(long SeanceId);
 
@@ -62,18 +66,28 @@ public static class ReservationEndpoints
 
         var booked = await BookedClientsAsync(db, seance.Id, ct);
         var clientId = Roles.ClientIdOf(principal);
+        var held = await HeldPlacesAsync(db, seance.Id, clientId, ct);
         var credit = clientId is { } client ? await FindCreditAsync(db, client, seance, Brussels.Today(time), ct) : null;
+        int? position = null;
+        var waiting = await db.InscriptionsAttente
+            .FirstOrDefaultAsync(i => i.SeanceId == seance.Id && i.ClientId == clientId && i.Statut == StatutAttente.EnAttente, ct);
+        if (waiting is not null)
+        {
+            position = await db.InscriptionsAttente.CountAsync(i => i.SeanceId == seance.Id && i.Statut == StatutAttente.EnAttente
+                && (i.InscritLe < waiting.InscritLe || (i.InscritLe == waiting.InscritLe && i.Id <= waiting.Id)), ct);
+        }
         return TypedResults.Ok(new SeanceResponse(
             seance.Id,
             seance.Activite.Nom,
             seance.Debut,
             seance.Fin,
             seance.Capacite,
-            seance.Capacite - booked.Count,
+            seance.Capacite - booked.Count - held,
             seance.Statut == StatutSeance.Annulee,
             seance.LimiteAnnulation,
             clientId is { } c && booked.Contains(c),
-            credit));
+            credit,
+            position));
     }
 
     private static Task<IResult> Book(ReservationRequest request, ClaimsPrincipal principal, AppDbContext db, TimeProvider time, CancellationToken ct) =>
@@ -90,6 +104,7 @@ public static class ReservationEndpoints
 
     // `walkInBy`: the employee adding a client who came without booking (UC18). The session may have started,
     // and the client is marked present.
+    // `offerId`: the client answers a waiting list offer, which must still be open.
     internal static async Task<IResult> BookAsync(
         AppDbContext db,
         Guid clientId,
@@ -97,7 +112,8 @@ public static class ReservationEndpoints
         bool byFrontDesk,
         TimeProvider time,
         CancellationToken ct,
-        Guid? walkInBy = null)
+        Guid? walkInBy = null,
+        long? offerId = null)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
@@ -130,6 +146,11 @@ public static class ReservationEndpoints
         {
             return ApiProblem.Create(StatusCodes.Status409Conflict, ErrorCodes.SessionClosed, "Cette séance est terminée.");
         }
+        if (offerId is not null && !await db.InscriptionsAttente.AnyAsync(i => i.Id == offerId
+                && i.Statut == StatutAttente.Notifiee && i.ExpireLe > time.GetUtcNow(), ct))
+        {
+            return ApiProblem.Create(StatusCodes.Status409Conflict, ErrorCodes.OfferClosed, "Cette offre n'est plus valable.");
+        }
 
         var booked = await BookedClientsAsync(db, seance.Id, ct);
         if (booked.Contains(clientId))
@@ -137,7 +158,7 @@ public static class ReservationEndpoints
             return ApiProblem.Create(StatusCodes.Status409Conflict, ErrorCodes.AlreadyBooked,
                 byFrontDesk ? "Ce client a déjà réservé cette séance." : "Vous avez déjà réservé cette séance.");
         }
-        if (booked.Count >= seance.Capacite)
+        if (booked.Count + await HeldPlacesAsync(db, seance.Id, clientId, ct) >= seance.Capacite)
         {
             return ApiProblem.Create(StatusCodes.Status409Conflict, ErrorCodes.SessionFull, "Cette séance est complète.");
         }
@@ -165,6 +186,11 @@ public static class ReservationEndpoints
         };
         db.Reservations.Add(reservation);
         await db.SaveChangesAsync(ct);
+        // Booked: the client leaves the waiting list, and a place held for them is the one just taken.
+        await db.InscriptionsAttente
+            .Where(i => i.SeanceId == seance.Id && i.ClientId == clientId
+                && (i.Statut == StatutAttente.EnAttente || i.Statut == StatutAttente.Notifiee))
+            .ExecuteUpdateAsync(s => s.SetProperty(i => i.Statut, StatutAttente.Confirmee), ct);
         await db.Abonnements
             .Where(a => a.Id == credit.AbonnementId && a.DateDebut == null)
             .ExecuteUpdateAsync(s => s
@@ -198,21 +224,39 @@ public static class ReservationEndpoints
 
     // UC07: until the deadline the booking is cancelled and its session goes back to the pass,
     // since credits are counted from confirmed bookings. After it, only the front desk can help.
-    private static Task<IResult> Cancel(long id, ClaimsPrincipal principal, AppDbContext db, TimeProvider time, CancellationToken ct) =>
-        CancelAsync(db, Roles.ClientIdOf(principal)!.Value, id, byFrontDesk: false, time, ct);
+    private static Task<IResult> Cancel(
+        long id,
+        ClaimsPrincipal principal,
+        AppDbContext db,
+        EmailQueue emails,
+        IOptions<EmailOptions> options,
+        TimeProvider time,
+        CancellationToken ct) =>
+        CancelAsync(db, emails, options.Value, Roles.ClientIdOf(principal)!.Value, id, byFrontDesk: false, time, ct);
 
     // The front desk may cancel after the deadline, until the session starts.
-    private static Task<IResult> CancelFor(Guid clientId, long id, AppDbContext db, TimeProvider time, CancellationToken ct) =>
-        CancelAsync(db, clientId, id, byFrontDesk: true, time, ct);
+    private static Task<IResult> CancelFor(
+        Guid clientId,
+        long id,
+        AppDbContext db,
+        EmailQueue emails,
+        IOptions<EmailOptions> options,
+        TimeProvider time,
+        CancellationToken ct) =>
+        CancelAsync(db, emails, options.Value, clientId, id, byFrontDesk: true, time, ct);
 
+    // The freed place goes to the first client of the waiting list.
     private static async Task<IResult> CancelAsync(
         AppDbContext db,
+        EmailQueue emails,
+        EmailOptions options,
         Guid clientId,
         long id,
         bool byFrontDesk,
         TimeProvider time,
         CancellationToken ct)
     {
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
         var reservation = await db.Reservations
             .Include(r => r.Seance)
             .FirstOrDefaultAsync(r => r.Id == id && r.ClientId == clientId && r.Statut == StatutReservation.Confirmee, ct);
@@ -236,6 +280,13 @@ public static class ReservationEndpoints
         reservation.PointeeLe = null;
         reservation.PointeePar = null;
         await db.SaveChangesAsync(ct);
+        var offers = await WaitingList.OfferAsync(db, options.AppUrl, [reservation.SeanceId], time.GetUtcNow(), ct);
+        await transaction.CommitAsync(ct);
+
+        foreach (var email in offers)
+        {
+            emails.Enqueue(email);
+        }
         return TypedResults.NoContent();
     }
 
@@ -245,11 +296,16 @@ public static class ReservationEndpoints
             .Select(r => r.ClientId)
             .ToListAsync(ct);
 
+    // Places held for waiting clients until they answer, except the one held for `clientId`.
+    private static Task<int> HeldPlacesAsync(AppDbContext db, long seanceId, Guid? clientId, CancellationToken ct) =>
+        db.InscriptionsAttente.CountAsync(i => i.SeanceId == seanceId && i.Statut == StatutAttente.Notifiee
+            && (clientId == null || i.ClientId != clientId), ct);
+
     // An active pass for the session's activity, valid on its day, with a session left.
     // A pass without dates was never used: its first booking starts it today.
     // A session the centre cancels does not use a credit.
     // When several fit, the one that ends first is used, then the oldest one not started yet (UC29).
-    private static async Task<CreditResponse?> FindCreditAsync(AppDbContext db, Guid clientId, Seance seance, DateOnly today, CancellationToken ct)
+    internal static async Task<CreditResponse?> FindCreditAsync(AppDbContext db, Guid clientId, Seance seance, DateOnly today, CancellationToken ct)
     {
         var day = Brussels.DateOf(seance.Debut);
         var daysAhead = day.DayNumber - today.DayNumber;

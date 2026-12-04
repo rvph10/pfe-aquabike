@@ -9,6 +9,7 @@ using Kineline.Api.Features.Clients;
 using Kineline.Api.Features.Fermetures;
 using Kineline.Api.Features.Formules;
 using Kineline.Api.Features.Health;
+using Kineline.Api.Features.ListeAttente;
 using Kineline.Api.Features.Planning;
 using Kineline.Api.Features.Presences;
 using Kineline.Api.Features.Reservations;
@@ -35,6 +36,7 @@ builder.Services.AddDbContext<AppDbContext>(options => options
         .MapEnum<StatutSeance>("statut_seance")
         .MapEnum<StatutAbonnement>("statut_abonnement")
         .MapEnum<StatutReservation>("statut_reservation")
+        .MapEnum<StatutAttente>("statut_attente")
         .MapEnum<Presence>("presence")
         .MapEnum<StatutSuspension>("statut_suspension")
         .MapEnum<MoyenPaiement>("moyen_paiement")
@@ -56,6 +58,8 @@ builder.Services.AddSingleton<JustificatifPurge>();
 builder.Services.AddHostedService(services => services.GetRequiredService<JustificatifPurge>());
 builder.Services.AddSingleton<AbonnementExpiration>();
 builder.Services.AddHostedService(services => services.GetRequiredService<AbonnementExpiration>());
+builder.Services.AddSingleton<WaitingListExpiration>();
+builder.Services.AddHostedService(services => services.GetRequiredService<WaitingListExpiration>());
 
 builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = ApiProblem.AddCodeIfMissing);
 builder.Services.AddValidation();
@@ -110,6 +114,7 @@ app.MapPlanningEndpoints();
 app.MapPresenceEndpoints();
 app.MapActiviteEndpoints();
 app.MapReservationEndpoints();
+app.MapListeAttenteEndpoints();
 app.MapSeanceEndpoints();
 app.MapFermetureEndpoints();
 app.MapAbonnementEndpoints();

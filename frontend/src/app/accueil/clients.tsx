@@ -11,7 +11,7 @@ import { StaffLayout } from '../../components/StaffLayout';
 import { Tag } from '../../components/Tag';
 import { Title } from '../../components/Title';
 import { colors, fonts, sizes, space } from '../../theme';
-import { dayOf, formatLongDay, formatTime, toLongDate } from '../../utils/dates';
+import { dayOf, formatLongDay, formatTime, toLongDate, today } from '../../utils/dates';
 
 const WIDE = 1100;
 
@@ -229,7 +229,19 @@ function ClientFile({ id }: { id: string }) {
 }
 
 function CardSummary({ card }: { card: Card }) {
-  const status = card.statut === 'actif' ? 'Active' : card.statut === 'en_file' ? 'En attente' : 'À payer';
+  // Nothing marks a pass as over yet: an ended or used-up pass keeps the `actif` status.
+  const ended = card.dateFin !== null && card.dateFin < today();
+  const usedUp = card.seancesRestantes === 0;
+  const status =
+    card.statut === 'actif'
+      ? ended
+        ? 'Terminée'
+        : usedUp
+          ? 'Épuisée'
+          : 'Active'
+      : card.statut === 'en_file'
+        ? 'En attente'
+        : 'À payer';
   const remaining =
     card.seancesRestantes === null
       ? 'Séances illimitées'
@@ -237,7 +249,7 @@ function CardSummary({ card }: { card: Card }) {
 
   return (
     <View style={styles.card}>
-      <Tag label={status} tone={card.statut === 'actif' ? 'accent' : 'neutral'} />
+      <Tag label={status} tone={status === 'Active' ? 'accent' : 'neutral'} />
       <Text style={styles.cardTitle}>
         {card.activite} · {card.formule}
       </Text>

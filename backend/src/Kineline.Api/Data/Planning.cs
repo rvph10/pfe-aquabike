@@ -51,6 +51,13 @@ public enum StatutReservation
     Annulee,
 }
 
+public enum Presence
+{
+    NonPointe,
+    Present,
+    Absent,
+}
+
 public class Reservation
 {
     public long Id { get; set; }
@@ -60,4 +67,7 @@ public class Reservation
     public long AbonnementId { get; set; }
     public StatutReservation Statut { get; set; }
     public DateTimeOffset ReserveeLe { get; set; }
+    public Presence Presence { get; set; }
+    public DateTimeOffset? PointeeLe { get; set; }
+    public Guid? PointeePar { get; set; }
 }

@@ -1,0 +1,61 @@
+using Kineline.Api.Data;
+using Microsoft.EntityFrameworkCore;
+
+namespace Kineline.Api.Features.Activites;
+
+// The generator creates sessions weeks ahead: when the admin changes an activity or a slot, the planned sessions
+// that have not started follow. A session with booked clients is never removed: the admin cancels it (UC22) so
+// they are told.
+public static class ComingSeances
+{
+    private const string MotifArret = "Créneau arrêté";
+
+    public static async Task FollowActiviteAsync(AppDbContext db, Activite activite, DateTimeOffset now, CancellationToken ct)
+    {
+        // The capacity never goes below the clients already booked.
+        await db.Database.ExecuteSqlAsync($"""
+            UPDATE seance s
+            SET capacite = GREATEST({activite.Capacite},
+                    (SELECT count(*) FROM reservation r WHERE r.seance_id = s.id AND r.statut = 'confirmee')),
+                fin = s.debut + make_interval(mins => {(int)activite.DureeMinutes})
+            WHERE s.activite_id = {activite.Id} AND s.debut > {now} AND s.statut = 'planifiee'
+            """, ct);
+        if (!activite.Actif)
+        {
+            await RemoveUnbookedAsync(db, activiteId: activite.Id, creneauId: null, now, ct);
+        }
+    }
+
+    public static async Task FollowCreneauAsync(AppDbContext db, Creneau creneau, DateTimeOffset now, CancellationToken ct)
+    {
+        // Same local-time computation as the generator, so summer and winter time are both right.
+        await db.Database.ExecuteSqlAsync($"""
+            UPDATE seance
+            SET limite_annulation = (((debut AT TIME ZONE 'Europe/Brussels')::date - {(int)creneau.JoursAvantLimite})
+                    + {creneau.HeureLimite}) AT TIME ZONE 'Europe/Brussels'
+            WHERE creneau_id = {creneau.Id} AND debut > {now} AND statut = 'planifiee'
+            """, ct);
+        if (!creneau.Actif)
+        {
+            await RemoveUnbookedAsync(db, activiteId: null, creneauId: creneau.Id, now, ct);
+        }
+    }
+
+    // A session nobody ever booked is deleted. One with only cancelled bookings keeps its rows and is cancelled.
+    private static async Task RemoveUnbookedAsync(AppDbContext db, long? activiteId, long? creneauId, DateTimeOffset now, CancellationToken ct)
+    {
+        await db.Database.ExecuteSqlAsync($"""
+            DELETE FROM seance s
+            WHERE (s.activite_id = {activiteId} OR s.creneau_id = {creneauId})
+              AND s.debut > {now} AND s.statut = 'planifiee'
+              AND NOT EXISTS (SELECT 1 FROM reservation r WHERE r.seance_id = s.id)
+            """, ct);
+        await db.Database.ExecuteSqlAsync($"""
+            UPDATE seance s
+            SET statut = 'annulee', motif_annulation = {MotifArret}
+            WHERE (s.activite_id = {activiteId} OR s.creneau_id = {creneauId})
+              AND s.debut > {now} AND s.statut = 'planifiee'
+              AND NOT EXISTS (SELECT 1 FROM reservation r WHERE r.seance_id = s.id AND r.statut = 'confirmee')
+            """, ct);
+    }
+}

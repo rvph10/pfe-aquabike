@@ -23,6 +23,7 @@ namespace Kineline.Api.Data.Migrations
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "moyen_paiement", new[] { "en_ligne", "especes", "qr_code", "virement" });
+            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "presence", new[] { "absent", "non_pointe", "present" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "role_employe", new[] { "accueil", "admin", "coach" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "statut_abonnement", new[] { "actif", "en_attente_paiement", "en_file", "epuise", "expire", "rembourse", "suspendu" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "statut_paiement", new[] { "annule", "en_attente", "valide" });
@@ -348,6 +349,18 @@ namespace Kineline.Api.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("client_id");
 
+                    b.Property<DateTimeOffset?>("PointeeLe")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("pointee_le");
+
+                    b.Property<Guid?>("PointeePar")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pointee_par");
+
+                    b.Property<Presence>("Presence")
+                        .HasColumnType("presence")
+                        .HasColumnName("presence");
+
                     b.Property<DateTimeOffset>("ReserveeLe")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("reservee_le");
@@ -366,6 +379,9 @@ namespace Kineline.Api.Data.Migrations
                     b.HasIndex("AbonnementId")
                         .HasDatabaseName("ix_reservation_abonnement_id");
 
+                    b.HasIndex("PointeePar")
+                        .HasDatabaseName("ix_reservation_pointee_par");
+
                     b.HasIndex("ClientId", "SeanceId")
                         .IsUnique()
                         .HasDatabaseName("ix_reservation_client_id_seance_id")
@@ -374,7 +390,10 @@ namespace Kineline.Api.Data.Migrations
                     b.HasIndex("SeanceId", "Statut")
                         .HasDatabaseName("ix_reservation_seance_id_statut");
 
-                    b.ToTable("reservation", (string)null);
+                    b.ToTable("reservation", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_reservation_presence", "statut = 'confirmee' OR presence = 'non_pointe'");
+                        });
                 });
 
             modelBuilder.Entity("Kineline.Api.Data.Seance", b =>
@@ -915,6 +934,12 @@ namespace Kineline.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_reservation_client_client_id");
+
+                    b.HasOne("Kineline.Api.Data.Employe", null)
+                        .WithMany()
+                        .HasForeignKey("PointeePar")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_reservation_employe_pointee_par");
 
                     b.HasOne("Kineline.Api.Data.Seance", "Seance")
                         .WithMany()

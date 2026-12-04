@@ -14,6 +14,7 @@ const groups = [
     label: 'Accueil',
     adminOnly: false,
     links: [
+      { key: 'aujourdhui', label: "Aujourd'hui", href: '/accueil/aujourdhui' },
       { key: 'clients', label: 'Clients', href: '/accueil/clients' },
       { key: 'vente', label: 'Vente', href: '/accueil/vente' },
     ],
@@ -21,7 +22,11 @@ const groups = [
   {
     label: 'Admin',
     adminOnly: true,
-    links: [{ key: 'fermetures', label: 'Fermetures', href: '/admin/fermetures' }],
+    links: [
+      { key: 'activites', label: 'Activités', href: '/admin/activites' },
+      { key: 'formules', label: 'Formules', href: '/admin/formules' },
+      { key: 'fermetures', label: 'Fermetures', href: '/admin/fermetures' },
+    ],
   },
 ] as const;
 

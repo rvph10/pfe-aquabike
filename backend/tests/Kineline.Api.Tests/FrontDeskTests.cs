@@ -199,6 +199,7 @@ public class FrontDeskTests(ApiFactory factory)
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var sale = (await response.Content.ReadFromJsonAsync<VenteResponse>())!;
+        Assert.Equal("actif", sale.Statut);
 
         var card = Assert.Single((await http.GetFromJsonAsync<ClientDetail>($"/clients/{client.Id}"))!.Abonnements);
         Assert.Equal("actif", card.Statut);
@@ -212,6 +213,22 @@ public class FrontDeskTests(ApiFactory factory)
         var paiement = await db.Paiements.SingleAsync(p => p.AbonnementId == sale.AbonnementId);
         Assert.Equal(StatutPaiement.Valide, paiement.Statut);
         Assert.NotNull(paiement.EncaissePar);
+    }
+
+    [Fact]
+    public async Task Second_pass_sold_for_an_activity_waits_its_turn()
+    {
+        var http = await NewFrontDeskAsync();
+        var client = await CreateAsync(http, NewClient("Lambert"));
+        var formule = (await FormulesAsync(http)).First(f => f.NbSeances == 10);
+        var sale = new { clientId = client.Id, formuleId = formule.Id, moyen = "especes" };
+        Assert.Equal(HttpStatusCode.OK, (await http.PostAsJsonAsync("/ventes", sale)).StatusCode);
+
+        var second = await http.PostAsJsonAsync("/ventes", sale);
+
+        Assert.Equal("en_file", (await second.Content.ReadFromJsonAsync<VenteResponse>())!.Statut);
+        var cards = (await http.GetFromJsonAsync<ClientDetail>($"/clients/{client.Id}"))!.Abonnements;
+        Assert.Equal(["actif", "en_file"], cards.Select(c => c.Statut));
     }
 
     [Fact]

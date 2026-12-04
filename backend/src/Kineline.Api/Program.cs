@@ -47,6 +47,8 @@ builder.Services.AddAuth(builder.Configuration);
 builder.Services.AddStripe(builder.Configuration);
 builder.Services.AddSingleton<SeanceGenerator>();
 builder.Services.AddHostedService(services => services.GetRequiredService<SeanceGenerator>());
+builder.Services.AddSingleton<AbonnementExpiration>();
+builder.Services.AddHostedService(services => services.GetRequiredService<AbonnementExpiration>());
 
 builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = ApiProblem.AddCodeIfMissing);
 builder.Services.AddValidation();

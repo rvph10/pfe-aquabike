@@ -1,6 +1,6 @@
 import { usePathname, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
-import { HostInstance, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { HostInstance, Modal, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View, ViewStyle } from 'react-native';
 
 import { isStaff, useAuth } from '../auth/AuthProvider';
 import { useCart } from '../cart/CartProvider';
@@ -9,6 +9,9 @@ import { Button } from './Button';
 import { Logo } from './Logo';
 
 const WIDE = 900;
+
+// CSS transitions only exist on the web; React Native's style types do not know them.
+const transition = (Platform.OS === 'web' ? { transitionProperty: 'transform', transitionDuration: '180ms' } : {}) as ViewStyle;
 const MAX_WIDTH = 1200;
 
 const publicTabs = [
@@ -66,7 +69,7 @@ export function AppHeader() {
           accessibilityRole="link"
           accessibilityLabel="Accueil"
           onPress={() => router.navigate('/')}
-          style={(state) => isHovered(state) && styles.logoHovered}
+          style={(state) => [transition, isHovered(state) && styles.logoHovered]}
         >
           <Logo height={wide ? 32 : 24} />
         </Pressable>
@@ -274,7 +277,7 @@ const styles = StyleSheet.create({
     textDecorationLine: 'underline',
   },
   logoHovered: {
-    opacity: 0.75,
+    transform: [{ scale: 1.04 }],
   },
   menu: {
     position: 'absolute',

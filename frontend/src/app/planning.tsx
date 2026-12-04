@@ -144,7 +144,11 @@ export default function PlanningScreen() {
                         accessibilityLabel={`${formatLongDay(date)}, ${summary.toLowerCase()}`}
                         disabled={isClosed}
                         onPress={() => setDay(date)}
-                        style={[styles.day, isClosed && styles.dayClosed, isSelected && styles.daySelected]}
+                        style={(state) => [
+                          styles.day,
+                          isClosed && styles.dayClosed,
+                          isSelected ? styles.daySelected : !isClosed && isActive(state) && styles.dayActive,
+                        ]}
                       >
                         <Text style={[styles.dayName, isClosed && styles.dayTextClosed, isSelected && styles.dayTextSelected]}>
                           {formatWeekday(date)}
@@ -200,6 +204,11 @@ export default function PlanningScreen() {
   );
 }
 
+// Hovered on a computer, pressed on a phone. `hovered` only exists on web.
+function isActive(state: { pressed: boolean; hovered?: boolean }): boolean {
+  return state.pressed || state.hovered === true;
+}
+
 function ActivityPicker({
   activities,
   value,
@@ -224,7 +233,7 @@ function ActivityPicker({
           accessibilityLabel="Activité"
           accessibilityState={{ expanded }}
           onPress={() => setExpanded(!expanded)}
-          style={[styles.field, styles.picker, expanded && styles.fieldFocused]}
+          style={(state) => [styles.field, styles.picker, (expanded || isActive(state)) && styles.fieldFocused]}
         >
           <Text style={styles.fieldText}>{value ?? 'Toutes les activités'}</Text>
           <View style={[styles.chevron, expanded && styles.chevronUp]} />
@@ -242,7 +251,7 @@ function ActivityPicker({
                     onChange(option.value);
                     setExpanded(false);
                   }}
-                  style={(state) => [styles.option, (state as { hovered?: boolean }).hovered === true && styles.optionHovered]}
+                  style={(state) => [styles.option, isActive(state) && styles.optionHovered]}
                 >
                   <Text style={[styles.optionLabel, isSelected && styles.optionLabelSelected]}>{option.label}</Text>
                 </Pressable>
@@ -263,9 +272,11 @@ function RangeButton({ label, glyph, target, onPress }: { label: string; glyph: 
       accessibilityState={{ disabled: target === null }}
       disabled={target === null}
       onPress={() => target !== null && onPress(target)}
-      style={[styles.rangeButton, target === null && styles.rangeButtonDisabled]}
+      style={(state) => [styles.rangeButton, target === null ? styles.rangeButtonDisabled : isActive(state) && styles.rangeButtonActive]}
     >
-      <Text style={[styles.rangeGlyph, target === null && styles.dayTextClosed]}>{glyph}</Text>
+      {(state) => (
+        <Text style={[styles.rangeGlyph, target === null ? styles.dayTextClosed : isActive(state) && styles.rangeGlyphActive]}>{glyph}</Text>
+      )}
     </Pressable>
   );
 }
@@ -280,8 +291,7 @@ function Slot({ seance, open, signedIn, onPress }: { seance: PlanningSeance; ope
       style={[styles.slot, !open && styles.slotClosed]}
     >
       {(state) => {
-        // `hovered` only exists on web.
-        const active = state.pressed || (state as { hovered?: boolean }).hovered === true;
+        const active = isActive(state);
         return (
           <>
             <View style={styles.time}>
@@ -454,11 +464,17 @@ const styles = StyleSheet.create({
   rangeButtonDisabled: {
     borderColor: colors.border,
   },
+  rangeButtonActive: {
+    backgroundColor: colors.primary,
+  },
   rangeGlyph: {
     fontFamily: fonts.bold,
     fontSize: 24,
     lineHeight: 28,
     color: colors.primary,
+  },
+  rangeGlyphActive: {
+    color: colors.accent,
   },
   days: {
     flexDirection: 'row',
@@ -479,6 +495,10 @@ const styles = StyleSheet.create({
   daySelected: {
     borderColor: colors.primary,
     backgroundColor: colors.primary,
+  },
+  dayActive: {
+    borderColor: colors.primary,
+    backgroundColor: colors.surfaceAlt,
   },
   dayName: {
     fontFamily: fonts.bold,

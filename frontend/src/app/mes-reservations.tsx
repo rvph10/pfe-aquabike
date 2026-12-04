@@ -183,7 +183,16 @@ export default function MyReservations() {
 
 function TabButton({ label, selected, onPress }: { label: string; selected: boolean; onPress: () => void }) {
   return (
-    <Pressable role="tab" accessibilityState={{ selected }} onPress={onPress} style={[styles.tab, selected && styles.tabSelected]}>
+    <Pressable
+      role="tab"
+      accessibilityState={{ selected }}
+      onPress={onPress}
+      // `hovered` only exists on web.
+      style={(state) => [
+        styles.tab,
+        selected ? styles.tabSelected : (state.pressed || (state as { hovered?: boolean }).hovered === true) && styles.tabActive,
+      ]}
+    >
       <Text style={[styles.tabLabel, selected && styles.tabLabelSelected]}>{label}</Text>
     </Pressable>
   );
@@ -281,6 +290,9 @@ const styles = StyleSheet.create({
   },
   tabSelected: {
     backgroundColor: colors.primary,
+  },
+  tabActive: {
+    backgroundColor: colors.surfaceAlt,
   },
   tabLabel: {
     fontFamily: fonts.semibold,

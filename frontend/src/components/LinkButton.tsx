@@ -12,12 +12,16 @@ export function LinkButton({ label, onPress }: Props) {
     <Pressable
       accessibilityRole="button"
       onPress={onPress}
-      // `hovered` only exists on web.
-      style={(state) => [styles.base, (state.pressed || (state as { hovered?: boolean }).hovered === true) && styles.active]}
+      style={(state) => [styles.base, isActive(state) && styles.active]}
     >
-      <Text style={styles.label}>{label}</Text>
+      {(state) => <Text style={[styles.label, isActive(state) && styles.activeLabel]}>{label}</Text>}
     </Pressable>
   );
+}
+
+// `hovered` only exists on web.
+function isActive(state: { pressed: boolean; hovered?: boolean }): boolean {
+  return state.pressed || state.hovered === true;
 }
 
 const styles = StyleSheet.create({
@@ -26,16 +30,20 @@ const styles = StyleSheet.create({
     minHeight: sizes.touch,
     justifyContent: 'center',
     alignSelf: 'flex-start',
-    paddingHorizontal: space.xs,
-    marginHorizontal: -space.xs,
+    paddingHorizontal: space.s,
+    marginHorizontal: -space.s,
   },
+  // Inverted like the main button, so the action stands out before the click.
   active: {
-    backgroundColor: colors.surfaceAlt,
+    backgroundColor: colors.primary,
   },
   label: {
     fontFamily: fonts.semibold,
     fontSize: 14,
     color: colors.primary,
     textDecorationLine: 'underline',
+  },
+  activeLabel: {
+    color: colors.surface,
   },
 });

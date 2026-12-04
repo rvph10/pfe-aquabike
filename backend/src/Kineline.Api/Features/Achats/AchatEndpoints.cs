@@ -45,6 +45,11 @@ public static class AchatEndpoints
         CancellationToken ct)
     {
         var clientId = Roles.ClientIdOf(principal)!.Value;
+        if (!await db.Clients.AnyAsync(c => c.UtilisateurId == clientId && c.Actif, ct))
+        {
+            return ApiProblem.Create(StatusCodes.Status403Forbidden, ErrorCodes.AccountDisabled,
+                "Votre compte est désactivé. Contactez l'accueil.");
+        }
         var today = Brussels.Today(time);
         var ids = request.FormuleIds.Distinct().ToArray();
         var formules = await db.Formules

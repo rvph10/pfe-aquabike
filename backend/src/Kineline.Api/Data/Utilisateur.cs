@@ -19,6 +19,7 @@ public class Client
     public DateOnly DateNaissance { get; set; }
     public string Adresse { get; set; } = "";
     public DateOnly DateInscription { get; set; }
+    public bool Actif { get; set; } = true;
 }
 
 public enum RoleEmploye

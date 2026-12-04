@@ -41,8 +41,11 @@ public static class Roles
         return [.. roles];
     }
 
-    public static Task<bool> IsDisabledAsync(AppDbContext db, Guid userId, CancellationToken ct = default) =>
-        db.Employes.AnyAsync(e => e.UtilisateurId == userId && !e.Actif, ct);
+    // A deactivated employee or client cannot sign in, unless they still have another active role.
+    public static async Task<bool> IsDisabledAsync(AppDbContext db, Guid userId, CancellationToken ct = default) =>
+        !await db.Employes.AnyAsync(e => e.UtilisateurId == userId && e.Actif, ct)
+        && (await db.Employes.AnyAsync(e => e.UtilisateurId == userId && !e.Actif, ct)
+            || await db.Clients.AnyAsync(c => c.UtilisateurId == userId && !c.Actif, ct));
 }
 
 public static class Policies

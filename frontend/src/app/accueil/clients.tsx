@@ -3,15 +3,18 @@ import { useCallback, useState } from 'react';
 import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { api, ApiError } from '../../api/client';
+import { useAuth } from '../../auth/AuthProvider';
 import { Button } from '../../components/Button';
 import { ClientSearch } from '../../components/ClientSearch';
+import { DateField } from '../../components/DateField';
 import { LinkButton } from '../../components/LinkButton';
 import { Paragraph } from '../../components/Paragraph';
 import { StaffLayout } from '../../components/StaffLayout';
 import { Tag } from '../../components/Tag';
+import { TextField } from '../../components/TextField';
 import { Title } from '../../components/Title';
 import { colors, fonts, sizes, space } from '../../theme';
-import { dayOf, formatLongDay, formatTime, toLongDate, today } from '../../utils/dates';
+import { addDays, dayOf, formatLongDay, formatTime, toLongDate, today } from '../../utils/dates';
 
 const WIDE = 1100;
 
@@ -40,6 +43,7 @@ type ClientDetail = {
   dateNaissance: string;
   adresse: string;
   dateInscription: string;
+  actif: boolean;
   abonnements: Card[];
   reservations: Booking[];
 };
@@ -82,7 +86,9 @@ export default function Clients() {
 
 function ClientFile({ id }: { id: string }) {
   const router = useRouter();
+  const { roles } = useAuth();
   const [client, setClient] = useState<ClientDetail>();
+  const [editing, setEditing] = useState(false);
   const [loadError, setLoadError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
   const [cancelling, setCancelling] = useState<number | null>(null);
@@ -148,19 +154,28 @@ function ClientFile({ id }: { id: string }) {
           <Text style={styles.overline}>Fiche client</Text>
           <Title>{`${client.prenom} ${client.nom}`}</Title>
         </View>
-        <View style={styles.headerButtons}>
-          <View style={styles.headerButton}>
-            <Button label="Vendre une formule" onPress={() => router.push({ pathname: '/accueil/vente', params: { client: client.id } })} />
+        {client.actif && (
+          <View style={styles.headerButtons}>
+            <View style={styles.headerButton}>
+              <Button label="Vendre une formule" onPress={() => router.push({ pathname: '/accueil/vente', params: { client: client.id } })} />
+            </View>
+            <View style={styles.headerButton}>
+              <Button
+                label="Réserver une séance"
+                variant="secondary"
+                onPress={() => router.push({ pathname: '/accueil/reservation', params: { client: client.id } })}
+              />
+            </View>
           </View>
-          <View style={styles.headerButton}>
-            <Button
-              label="Réserver une séance"
-              variant="secondary"
-              onPress={() => router.push({ pathname: '/accueil/reservation', params: { client: client.id } })}
-            />
-          </View>
-        </View>
+        )}
       </View>
+
+      {!client.actif && (
+        <View style={styles.notice}>
+          <Tag label="Désactivé" tone="neutral" />
+          <Text style={styles.noticeText}>Ce client ne peut plus se connecter, réserver ni acheter.</Text>
+        </View>
+      )}
 
       {client.email === null && (
         <View style={styles.notice}>
@@ -169,14 +184,32 @@ function ClientFile({ id }: { id: string }) {
         </View>
       )}
 
-      <View style={styles.details}>
-        {details.map((detail) => (
-          <View key={detail.label} style={styles.detail}>
-            <Text style={styles.detailLabel}>{detail.label}</Text>
-            <Text style={styles.detailValue}>{detail.value}</Text>
-          </View>
-        ))}
-      </View>
+      {editing ? (
+        <EditDetails
+          client={client}
+          onCancel={() => setEditing(false)}
+          onSaved={() => {
+            setEditing(false);
+            setAttempt((count) => count + 1);
+          }}
+        />
+      ) : (
+        <View style={styles.details}>
+          {details.map((detail) => (
+            <View key={detail.label} style={styles.detail}>
+              <Text style={styles.detailLabel}>{detail.label}</Text>
+              <Text style={styles.detailValue}>{detail.value}</Text>
+            </View>
+          ))}
+        </View>
+      )}
+      {roles.includes('admin') && !editing && (
+        <AdminActions
+          client={client}
+          onEdit={() => setEditing(true)}
+          onChanged={() => setAttempt((count) => count + 1)}
+        />
+      )}
 
       <Text role="heading" style={styles.subtitle}>
         Abonnements
@@ -228,6 +261,154 @@ function ClientFile({ id }: { id: string }) {
   );
 }
 
+// UC19: only an admin changes the details or deactivates the client.
+function AdminActions({ client, onEdit, onChanged }: { client: ClientDetail; onEdit: () => void; onChanged: () => void }) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const coming = client.reservations.filter((booking) => !booking.seanceAnnulee && new Date(booking.debut) > new Date()).length;
+
+  async function setActif(actif: boolean) {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await api(`/clients/${client.id}/actif`, { method: 'PUT', body: { actif } });
+      setConfirming(false);
+      onChanged();
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Une erreur est survenue. Réessayez.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <View style={styles.adminActions}>
+      {confirming ? (
+        <View style={styles.confirm}>
+          <Paragraph>
+            {coming === 0
+              ? 'Le client ne pourra plus se connecter, réserver ni acheter.'
+              : `Le client ne pourra plus se connecter, réserver ni acheter. ${coming === 1 ? 'Sa séance à venir sera annulée' : `Ses ${coming} séances à venir seront annulées`} pour libérer les places.`}
+          </Paragraph>
+          <View style={styles.formRow}>
+            <View style={styles.formCell}>
+              <Button label="Confirmer la désactivation" variant="secondary" loading={busy} onPress={() => setActif(false)} />
+            </View>
+            <View style={[styles.formCell, styles.formCancel]}>
+              <LinkButton label="Garder le client actif" onPress={() => setConfirming(false)} />
+            </View>
+          </View>
+        </View>
+      ) : (
+        <View style={styles.bookingActions}>
+          <LinkButton label="Modifier les coordonnées" onPress={onEdit} />
+          {client.actif ? (
+            <LinkButton label="Désactiver le client" onPress={() => setConfirming(true)} />
+          ) : (
+            <LinkButton label="Réactiver le client" onPress={() => setActif(true)} />
+          )}
+        </View>
+      )}
+      {error !== undefined && (
+        <Text role="alert" style={styles.error}>
+          {error}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+function EditDetails({ client, onCancel, onSaved }: { client: ClientDetail; onCancel: () => void; onSaved: () => void }) {
+  const [prenom, setPrenom] = useState(client.prenom);
+  const [nom, setNom] = useState(client.nom);
+  const [dateNaissance, setDateNaissance] = useState<string | null>(client.dateNaissance);
+  const [telephone, setTelephone] = useState(client.telephone ?? '');
+  const [adresse, setAdresse] = useState(client.adresse);
+  const [email, setEmail] = useState(client.email ?? '');
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState<string>();
+  const [sending, setSending] = useState(false);
+
+  async function save() {
+    const found: Record<string, string> = {};
+    if (prenom.trim() === '') found.prenom = 'Indiquez le prénom.';
+    if (nom.trim() === '') found.nom = 'Indiquez le nom.';
+    if (dateNaissance === null) found.dateNaissance = 'Indiquez la date de naissance.';
+    if (adresse.trim() === '') found.adresse = "Indiquez l'adresse.";
+    if (client.email !== null && email.trim() === '') found.email = "L'email sert à se connecter : il peut être corrigé, pas retiré.";
+    else if (email.trim() !== '' && !/^\S+@\S+\.\S+$/.test(email.trim())) found.email = 'Indiquez une adresse email valide.';
+    setErrors(found);
+    setFormError(undefined);
+    if (Object.keys(found).length > 0) return;
+
+    setSending(true);
+    try {
+      await api(`/clients/${client.id}`, {
+        method: 'PUT',
+        body: { prenom: prenom.trim(), nom: nom.trim(), dateNaissance, telephone: telephone.trim(), adresse: adresse.trim(), email: email.trim() === '' ? null : email.trim() },
+      });
+      onSaved();
+    } catch (e) {
+      const failure = e as ApiError;
+      if (failure.code === 'email_taken') setErrors({ email: failure.message });
+      else setFormError(failure.message);
+      setSending(false);
+    }
+  }
+
+  return (
+    <View style={styles.form}>
+      <View style={styles.formRow}>
+        <View style={styles.formCell}>
+          <TextField label="Prénom" value={prenom} onChangeText={setPrenom} maxLength={80} error={errors.prenom} />
+        </View>
+        <View style={styles.formCell}>
+          <TextField label="Nom" value={nom} onChangeText={setNom} maxLength={80} error={errors.nom} />
+        </View>
+      </View>
+      <View style={styles.formRow}>
+        <View style={styles.formCell}>
+          <DateField
+            label="Date de naissance"
+            value={dateNaissance}
+            onChange={setDateNaissance}
+            maximumDate={addDays(today(), -1)}
+            initialDate={client.dateNaissance}
+            error={errors.dateNaissance}
+          />
+        </View>
+        <View style={styles.formCell}>
+          <TextField label="Téléphone (facultatif)" value={telephone} onChangeText={setTelephone} keyboardType="phone-pad" maxLength={20} />
+        </View>
+      </View>
+      <TextField label="Adresse" value={adresse} onChangeText={setAdresse} maxLength={200} error={errors.adresse} />
+      <TextField
+        label={client.email === null ? 'Email (facultatif)' : 'Email'}
+        value={email}
+        onChangeText={setEmail}
+        keyboardType="email-address"
+        autoCapitalize="none"
+        maxLength={256}
+        error={errors.email}
+      />
+      {formError !== undefined && (
+        <Text role="alert" style={styles.error}>
+          {formError}
+        </Text>
+      )}
+      <View style={styles.formRow}>
+        <View style={styles.formCell}>
+          <Button label="Enregistrer" loading={sending} onPress={save} />
+        </View>
+        <View style={[styles.formCell, styles.formCancel]}>
+          <LinkButton label="Annuler" onPress={onCancel} />
+        </View>
+      </View>
+    </View>
+  );
+}
+
 function CardSummary({ card }: { card: Card }) {
   // A used-up pass stays `actif`: a cancelled booking gives it a session back.
   // An ended pass becomes `expire` within the hour.
@@ -271,6 +452,31 @@ function CardSummary({ card }: { card: Card }) {
 }
 
 const styles = StyleSheet.create({
+  adminActions: {
+    gap: space.s,
+  },
+  confirm: {
+    gap: space.m,
+    padding: space.l,
+    backgroundColor: colors.surfaceAlt,
+  },
+  form: {
+    gap: space.l,
+    padding: space.l,
+    backgroundColor: colors.surfaceAlt,
+  },
+  formRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.l,
+  },
+  formCell: {
+    flexGrow: 1,
+    flexBasis: 220,
+  },
+  formCancel: {
+    justifyContent: 'center',
+  },
   layout: {
     gap: space.xxl,
   },

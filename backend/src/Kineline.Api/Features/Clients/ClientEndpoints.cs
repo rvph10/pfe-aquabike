@@ -11,7 +11,7 @@ using Microsoft.EntityFrameworkCore;
 namespace Kineline.Api.Features.Clients;
 
 // `SansCompte`: no email, so the client cannot sign in and the front desk books for them.
-public record ClientSummary(Guid Id, string Nom, string Prenom, DateOnly DateNaissance, bool SansCompte);
+public record ClientSummary(Guid Id, string Nom, string Prenom, DateOnly DateNaissance, bool SansCompte, bool Actif);
 
 public record ClientPayment(decimal Montant, string Moyen, DateTimeOffset? PayeLe);
 
@@ -38,6 +38,7 @@ public record ClientDetail(
     DateOnly DateNaissance,
     string Adresse,
     DateOnly DateInscription,
+    bool Actif,
     ClientCard[] Abonnements,
     ClientBooking[] Reservations);
 
@@ -50,6 +51,19 @@ public record NewClientRequest(
     [EmailAddress, MaxLength(256)] string? Email,
     bool Consentement);
 
+// The email is the sign-in address: it can be added or corrected, not removed.
+public record ClientUpdate(
+    [Required, MaxLength(80)] string Nom,
+    [Required, MaxLength(80)] string Prenom,
+    [Required] DateOnly DateNaissance,
+    [MaxLength(20)] string? Telephone,
+    [Required, MaxLength(200)] string Adresse,
+    [EmailAddress, MaxLength(256)] string? Email);
+
+public record ClientActif(bool Actif);
+
+public record ClientActifResponse(int ReservationsAnnulees);
+
 public static class ClientEndpoints
 {
     private const int SearchLimit = 20;
@@ -60,6 +74,9 @@ public static class ClientEndpoints
         clients.MapGet("/", Search);
         clients.MapGet("/{id:guid}", GetDetail);
         clients.MapPost("/", Create);
+        // UC19: only an admin changes or deactivates a record.
+        clients.MapPut("/{id:guid}", Update).RequireAuthorization(Policies.Admin);
+        clients.MapPut("/{id:guid}/actif", SetActif).RequireAuthorization(Policies.Admin);
     }
 
     // By name ("lamb", "jeanine lambert", "helene" for "Hélène") or by birth date ("02/05/1951").
@@ -89,7 +106,7 @@ public static class ClientEndpoints
         var found = await users
             .OrderBy(u => u.Nom).ThenBy(u => u.Prenom)
             .Take(SearchLimit)
-            .Select(u => new ClientSummary(u.Id, u.Nom!, u.Prenom!, u.Client!.DateNaissance, u.Email == null))
+            .Select(u => new ClientSummary(u.Id, u.Nom!, u.Prenom!, u.Client!.DateNaissance, u.Email == null, u.Client.Actif))
             .ToListAsync(ct);
         return TypedResults.Ok(found);
     }
@@ -148,6 +165,7 @@ public static class ClientEndpoints
             user.Client!.DateNaissance,
             user.Client.Adresse,
             user.Client.DateInscription,
+            user.Client.Actif,
             [.. cards.Select(a => new ClientCard(
                 a.Id,
                 a.Activite,
@@ -166,6 +184,83 @@ public static class ClientEndpoints
                 a.DateFin,
                 a.Paiement is null ? null : new ClientPayment(a.Paiement.Montant, MoyenName(a.Paiement.Moyen), a.Paiement.PayeLe)))],
             [.. bookings]));
+    }
+
+    private static async Task<IResult> Update(
+        Guid id,
+        ClientUpdate request,
+        UserManager<Utilisateur> users,
+        AppDbContext db,
+        TimeProvider time,
+        CancellationToken ct)
+    {
+        var user = await db.Users.Include(u => u.Client).FirstOrDefaultAsync(u => u.Id == id && u.Client != null, ct);
+        if (user is null)
+        {
+            return ApiProblem.Create(StatusCodes.Status404NotFound, ErrorCodes.NotFound, "Client introuvable.");
+        }
+        var today = Brussels.Today(time);
+        if (request.DateNaissance >= today || request.DateNaissance < today.AddYears(-120))
+        {
+            return ApiProblem.Create(StatusCodes.Status400BadRequest, ErrorCodes.ValidationFailed, "Date de naissance invalide.");
+        }
+        var email = string.IsNullOrWhiteSpace(request.Email) ? null : LoginCodeService.Normalize(request.Email);
+        if (email is null && user.Email is not null)
+        {
+            return ApiProblem.Create(StatusCodes.Status400BadRequest, ErrorCodes.ValidationFailed,
+                "L'email sert à se connecter : il peut être corrigé, pas retiré.");
+        }
+        var normalizedEmail = users.NormalizeEmail(email);
+        if (email is not null && await db.Users.AnyAsync(u => u.Id != id && u.NormalizedEmail == normalizedEmail, ct))
+        {
+            return ApiProblem.Create(StatusCodes.Status409Conflict, ErrorCodes.EmailTaken, "Cette adresse email est déjà utilisée.");
+        }
+
+        user.Nom = request.Nom.Trim();
+        user.Prenom = request.Prenom.Trim();
+        user.PhoneNumber = string.IsNullOrWhiteSpace(request.Telephone) ? null : request.Telephone.Trim();
+        user.Client!.DateNaissance = request.DateNaissance;
+        user.Client.Adresse = request.Adresse.Trim();
+        if (email is not null && email != user.Email)
+        {
+            user.Email = email;
+            user.UserName = email;
+            user.EmailConfirmed = true;
+        }
+        var result = await users.UpdateAsync(user);
+        if (result.Errors.Any(e => e.Code is "DuplicateEmail" or "DuplicateUserName"))
+        {
+            return ApiProblem.Create(StatusCodes.Status409Conflict, ErrorCodes.EmailTaken, "Cette adresse email est déjà utilisée.");
+        }
+        if (!result.Succeeded)
+        {
+            // Codes only: Identity's descriptions contain the email.
+            throw new InvalidOperationException($"Client could not be updated: {string.Join(", ", result.Errors.Select(e => e.Code))}.");
+        }
+        return TypedResults.NoContent();
+    }
+
+    // A deactivated client can no longer sign in, book or buy. Their coming bookings are cancelled to free the
+    // places; their passes and history stay.
+    private static async Task<IResult> SetActif(Guid id, ClientActif request, AppDbContext db, TimeProvider time, CancellationToken ct)
+    {
+        var client = await db.Clients.FirstOrDefaultAsync(c => c.UtilisateurId == id, ct);
+        if (client is null)
+        {
+            return ApiProblem.Create(StatusCodes.Status404NotFound, ErrorCodes.NotFound, "Client introuvable.");
+        }
+
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        // Same lock as a booking, so none slips in between.
+        await db.Database.ExecuteSqlAsync($"SELECT 1 FROM client WHERE utilisateur_id = {id} FOR UPDATE", ct);
+        client.Actif = request.Actif;
+        await db.SaveChangesAsync(ct);
+        var now = time.GetUtcNow();
+        var annulees = request.Actif ? 0 : await db.Reservations
+            .Where(r => r.ClientId == id && r.Statut == StatutReservation.Confirmee && r.Seance.Debut > now)
+            .ExecuteUpdateAsync(s => s.SetProperty(r => r.Statut, StatutReservation.Annulee), ct);
+        await transaction.CommitAsync(ct);
+        return TypedResults.Ok(new ClientActifResponse(annulees));
     }
 
     // With an email, the client can later sign in with a code and finds this record.
@@ -238,7 +333,7 @@ public static class ClientEndpoints
         }
 
         return TypedResults.Created($"/clients/{user.Id}",
-            new ClientSummary(user.Id, user.Nom, user.Prenom, request.DateNaissance, email is null));
+            new ClientSummary(user.Id, user.Nom, user.Prenom, request.DateNaissance, email is null, true));
     }
 
     private static string MoyenName(MoyenPaiement moyen) => moyen switch

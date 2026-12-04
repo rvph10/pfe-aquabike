@@ -22,7 +22,7 @@ type Method = 'especes' | 'qr_code';
 
 type Sale = { abonnementId: number };
 
-type ClientDetail = { id: string; nom: string; prenom: string; dateNaissance: string; email: string | null };
+type ClientDetail = { id: string; nom: string; prenom: string; dateNaissance: string; email: string | null; actif: boolean };
 
 const methods: { key: Method; label: string }[] = [
   { key: 'especes', label: 'Espèces' },
@@ -77,7 +77,7 @@ export default function SaleScreen() {
     const controller = new AbortController();
     api<ClientDetail>(`/clients/${params.client}`, { signal: controller.signal }).then(
       (data) => {
-        setClient({ id: data.id, nom: data.nom, prenom: data.prenom, dateNaissance: data.dateNaissance, sansCompte: data.email === null });
+        setClient({ id: data.id, nom: data.nom, prenom: data.prenom, dateNaissance: data.dateNaissance, sansCompte: data.email === null, actif: data.actif });
         setClientError(undefined);
       },
       (failure: ApiError) => {

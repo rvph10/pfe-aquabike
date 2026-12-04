@@ -145,6 +145,12 @@ namespace Kineline.Api.Data.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("utilisateur_id");
 
+                    b.Property<bool>("Actif")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("actif");
+
                     b.Property<string>("Adresse")
                         .IsRequired()
                         .HasMaxLength(200)

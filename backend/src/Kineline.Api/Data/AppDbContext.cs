@@ -51,6 +51,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             client.ToTable("client");
             client.HasKey(c => c.UtilisateurId);
             client.Property(c => c.Adresse).HasMaxLength(200);
+            client.Property(c => c.Actif).HasDefaultValue(true);
         });
 
         builder.Entity<Employe>(employe =>

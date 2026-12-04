@@ -63,7 +63,8 @@ export function AppHeader() {
         </Pressable>
         {wide && nav}
         <View style={[styles.actions, !wide && styles.actionsNarrow]}>
-          <CartButton />
+          {/* Front desk accounts sell from the Vente screen: online orders are for clients. */}
+          {!(signedIn && isStaff(roles) && !roles.includes('client')) && <CartButton />}
           {signedIn ? (
             <AccountMenu />
           ) : (

@@ -1,6 +1,7 @@
 using Kineline.Api.Common;
 using Kineline.Api.Data;
 using Kineline.Api.Features.Abonnements;
+using Kineline.Api.Features.Activites;
 using Kineline.Api.Features.Achats;
 using Kineline.Api.Features.Account;
 using Kineline.Api.Features.Auth;
@@ -107,6 +108,7 @@ app.MapAccountEndpoints();
 app.MapSuspensionEndpoints();
 app.MapPlanningEndpoints();
 app.MapPresenceEndpoints();
+app.MapActiviteEndpoints();
 app.MapReservationEndpoints();
 app.MapSeanceEndpoints();
 app.MapFermetureEndpoints();

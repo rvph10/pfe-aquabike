@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Globalization;
 using Kineline.Api.Common;
 using Kineline.Api.Data;
+using Kineline.Api.Features.Abonnements;
 using Kineline.Api.Features.Achats;
 using Kineline.Api.Features.Auth;
 using Microsoft.AspNetCore.Identity;
@@ -14,7 +15,7 @@ public record ClientSummary(Guid Id, string Nom, string Prenom, DateOnly DateNai
 
 public record ClientPayment(decimal Montant, string Moyen, DateTimeOffset? PayeLe);
 
-// Same statuses as /abonnements. `SeancesRestantes` is null for unlimited passes.
+// Same statuses as /abonnements, plus "expire" for a pass that is over. `SeancesRestantes` is null for unlimited passes.
 public record ClientCard(
     long Id,
     string Activite,
@@ -101,13 +102,16 @@ public static class ClientEndpoints
             return ApiProblem.Create(StatusCodes.Status404NotFound, ErrorCodes.NotFound, "Client introuvable.");
         }
 
+        var queued = await AbonnementQueue.QueuedIds(db, id, Brussels.Today(time)).ToListAsync(ct);
         var cards = await db.Abonnements
             .Where(a => a.ClientId == id
                 && (a.Statut == StatutAbonnement.Actif
                     || a.Statut == StatutAbonnement.EnFile
-                    || a.Statut == StatutAbonnement.EnAttentePaiement)
+                    || a.Statut == StatutAbonnement.EnAttentePaiement
+                    || a.Statut == StatutAbonnement.Expire)
                 && !db.Paiements.Any(p => p.AbonnementId == a.Id && p.Statut == StatutPaiement.Annule))
-            .OrderBy(a => a.Statut != StatutAbonnement.Actif)
+            .OrderBy(a => a.Statut == StatutAbonnement.Expire)
+            .ThenBy(a => a.Statut != StatutAbonnement.Actif)
             .ThenBy(a => a.Formule.Activite.Nom)
             .ThenBy(a => a.AcheteLe)
             .Select(a => new
@@ -150,8 +154,10 @@ public static class ClientEndpoints
                 a.Formule,
                 a.Statut switch
                 {
+                    StatutAbonnement.Actif when queued.Contains(a.Id) => "en_file",
                     StatutAbonnement.Actif => "actif",
                     StatutAbonnement.EnFile => "en_file",
+                    StatutAbonnement.Expire => "expire",
                     _ => "en_attente_paiement",
                 },
                 a.NbSeances,

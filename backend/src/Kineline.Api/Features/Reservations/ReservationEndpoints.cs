@@ -228,7 +228,7 @@ public static class ReservationEndpoints
     // An active pass for the session's activity, valid on its day, with a session left.
     // A pass without dates was never used: its first booking starts it today.
     // A session the centre cancels does not use a credit.
-    // When several fit, the one that ends first is used.
+    // When several fit, the one that ends first is used, then the oldest one not started yet (UC29).
     private static async Task<CreditResponse?> FindCreditAsync(AppDbContext db, Guid clientId, Seance seance, DateOnly today, CancellationToken ct)
     {
         var day = Brussels.DateOf(seance.Debut);
@@ -246,11 +246,15 @@ public static class ReservationEndpoints
                 a.NbSeances,
                 a.DateFin,
                 a.Formule.ValiditeSemaines,
+                a.AcheteLe,
                 Utilisees = db.Reservations.Count(r => r.AbonnementId == a.Id && r.Statut == StatutReservation.Confirmee
                     && r.Seance.Statut != StatutSeance.Annulee),
             })
             .Where(a => a.NbSeances == null || a.Utilisees < a.NbSeances)
-            .OrderBy(a => a.DateFin)
+            .OrderBy(a => a.DateFin == null)
+            .ThenBy(a => a.DateFin)
+            .ThenBy(a => a.AcheteLe)
+            .ThenBy(a => a.Id)
             .FirstOrDefaultAsync(ct);
         return credit is null
             ? null

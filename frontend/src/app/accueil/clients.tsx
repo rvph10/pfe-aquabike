@@ -21,7 +21,7 @@ type Card = {
   id: number;
   activite: string;
   formule: string;
-  statut: 'actif' | 'en_file' | 'en_attente_paiement';
+  statut: 'actif' | 'en_file' | 'en_attente_paiement' | 'expire';
   nbSeances: number | null;
   seancesRestantes: number | null;
   dateDebut: string | null;
@@ -229,11 +229,12 @@ function ClientFile({ id }: { id: string }) {
 }
 
 function CardSummary({ card }: { card: Card }) {
-  // Nothing marks a pass as over yet: an ended or used-up pass keeps the `actif` status.
-  const ended = card.dateFin !== null && card.dateFin < today();
+  // A used-up pass stays `actif`: a cancelled booking gives it a session back.
+  // An ended pass becomes `expire` within the hour.
+  const ended = card.statut === 'expire' || (card.dateFin !== null && card.dateFin < today());
   const usedUp = card.seancesRestantes === 0;
   const status =
-    card.statut === 'actif'
+    card.statut === 'actif' || card.statut === 'expire'
       ? ended
         ? 'Terminée'
         : usedUp

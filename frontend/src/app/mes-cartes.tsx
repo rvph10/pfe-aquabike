@@ -140,7 +140,9 @@ function ActiveCard({ card }: { card: Card }) {
         </>
       )}
 
-      {card.dateFin !== null && <Text style={[styles.onPrimary, styles.validity]}>Valable jusqu'au {toLongDate(card.dateFin)}</Text>}
+      <Text style={[styles.onPrimary, styles.validity]}>
+        {card.dateFin !== null ? `Valable jusqu'au ${toLongDate(card.dateFin)}` : 'Démarre à votre première réservation'}
+      </Text>
     </View>
   );
 }

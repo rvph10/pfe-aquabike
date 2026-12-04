@@ -5,14 +5,16 @@ using Microsoft.EntityFrameworkCore;
 namespace Kineline.Api.Data;
 
 // Development only, on an empty database: the centre's activities, weekly slots and prices
-// (docs/sql/seed.sql), plus a demo client with passes, until the admin and sale screens exist.
+// (docs/sql/seed.sql), a demo client with passes and a front desk account.
 public static class DevSeed
 {
     public const string DemoEmail = "client@kineline.test";
+    public const string FrontDeskEmail = "accueil@kineline.test";
 
     public static async Task RunAsync(IServiceProvider services, CancellationToken ct = default)
     {
         var db = services.GetRequiredService<AppDbContext>();
+        await AddFrontDeskAsync(services, ct);
         if (await db.Activites.AnyAsync(ct))
         {
             return;
@@ -100,5 +102,27 @@ public static class DevSeed
         };
         db.Abonnements.AddRange(Active(aquabike10), Active(aquapower10));
         await db.SaveChangesAsync(ct);
+    }
+
+    // Checked on its own so databases seeded before this account existed get it too.
+    private static async Task AddFrontDeskAsync(IServiceProvider services, CancellationToken ct)
+    {
+        var users = services.GetRequiredService<UserManager<Utilisateur>>();
+        if (await users.FindByEmailAsync(FrontDeskEmail) is not null)
+        {
+            return;
+        }
+
+        var time = services.GetRequiredService<TimeProvider>();
+        await users.CreateAsync(new Utilisateur
+        {
+            UserName = FrontDeskEmail,
+            Email = FrontDeskEmail,
+            EmailConfirmed = true,
+            Nom = "Accueil",
+            Prenom = "Lucas",
+            CreeLe = time.GetUtcNow(),
+            Employe = new Employe { Role = RoleEmploye.Accueil },
+        });
     }
 }

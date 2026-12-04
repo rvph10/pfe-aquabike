@@ -4,11 +4,13 @@ using Kineline.Api.Features.Abonnements;
 using Kineline.Api.Features.Achats;
 using Kineline.Api.Features.Account;
 using Kineline.Api.Features.Auth;
+using Kineline.Api.Features.Clients;
 using Kineline.Api.Features.Formules;
 using Kineline.Api.Features.Health;
 using Kineline.Api.Features.Planning;
 using Kineline.Api.Features.Reservations;
 using Kineline.Api.Features.Suspensions;
+using Kineline.Api.Features.Ventes;
 using Kineline.Api.Infrastructure;
 using Kineline.Api.Infrastructure.Email;
 using Microsoft.AspNetCore.DataProtection;
@@ -101,6 +103,8 @@ app.MapAbonnementEndpoints();
 app.MapFormuleEndpoints();
 app.MapAchatEndpoints();
 app.MapStripeWebhookEndpoints();
+app.MapClientEndpoints();
+app.MapVenteEndpoints();
 
 await app.RunAsync();
 

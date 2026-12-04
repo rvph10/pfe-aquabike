@@ -49,7 +49,7 @@ public class SuspensionTests(ApiFactory factory)
         return ((await users.FindByEmailAsync(email))!.Id, next.AccessToken);
     }
 
-    private async Task<long> AddCard(Guid clientId, StatutAbonnement statut = StatutAbonnement.Actif)
+    private async Task<long> AddCard(Guid clientId, StatutAbonnement statut = StatutAbonnement.Actif, bool started = true)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -66,8 +66,8 @@ public class SuspensionTests(ApiFactory factory)
                 ValableDes = new DateOnly(2026, 1, 1),
             },
             AcheteLe = factory.Clock.GetUtcNow(),
-            DateDebut = new DateOnly(2026, 11, 2),
-            DateFin = new DateOnly(2027, 1, 8),
+            DateDebut = started ? new DateOnly(2026, 11, 2) : null,
+            DateFin = started ? new DateOnly(2027, 1, 8) : null,
             NbSeances = 7,
             PrixPaye = 135,
             Statut = statut,
@@ -115,6 +115,7 @@ public class SuspensionTests(ApiFactory factory)
         var (otherId, _) = await SignInAsClient();
         var active = await AddCard(userId);
         await AddCard(userId, StatutAbonnement.Expire);
+        await AddCard(userId, started: false);
         await AddCard(otherId);
 
         var request = new HttpRequestMessage(HttpMethod.Get, "/suspensions/cards");

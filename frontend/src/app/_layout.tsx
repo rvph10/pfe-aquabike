@@ -5,7 +5,7 @@ import { Poppins_800ExtraBold } from '@expo-google-fonts/poppins/800ExtraBold';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 
-import { AuthProvider, useAuth } from '../auth/AuthProvider';
+import { AuthProvider, isStaff, useAuth } from '../auth/AuthProvider';
 import { CartProvider } from '../cart/CartProvider';
 import { CartDrawer } from '../components/CartDrawer';
 
@@ -30,7 +30,7 @@ export default function RootLayout() {
 }
 
 function Screens() {
-  const { status, profileRequired } = useAuth();
+  const { status, roles, profileRequired } = useAuth();
   if (status === 'loading') return null;
 
   const signedIn = status === 'signedIn';
@@ -53,6 +53,12 @@ function Screens() {
         <Stack.Screen name="seance/[id]" />
         <Stack.Screen name="mes-reservations" />
         <Stack.Screen name="mes-cartes" />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && isStaff(roles)} redirectTo={fallback}>
+        <Stack.Screen name="accueil/clients" />
+        <Stack.Screen name="accueil/nouveau-client" />
+        <Stack.Screen name="accueil/vente" />
+        <Stack.Screen name="accueil/reservation" />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && profileRequired} redirectTo={fallback}>
         <Stack.Screen name="complete-profile" />

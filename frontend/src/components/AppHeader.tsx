@@ -2,7 +2,7 @@ import { usePathname, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { HostInstance, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import { useAuth } from '../auth/AuthProvider';
+import { isStaff, useAuth } from '../auth/AuthProvider';
 import { useCart } from '../cart/CartProvider';
 import { colors, fonts, sizes, space } from '../theme';
 import { Button } from './Button';
@@ -30,7 +30,11 @@ export function AppHeader() {
   const { status, roles } = useAuth();
   const { width } = useWindowDimensions();
   const wide = width >= WIDE;
-  const tabs = status === 'signedIn' && roles.includes('client') ? clientTabs : publicTabs;
+  const signedIn = status === 'signedIn';
+  const tabs: readonly { label: string; href: string }[] = [
+    ...(signedIn && roles.includes('client') ? clientTabs : publicTabs),
+    ...(signedIn && isStaff(roles) ? [{ label: 'Accueil', href: '/accueil/clients' }] : []),
+  ];
 
   const nav = (
     <View role="navigation" style={[styles.nav, !wide && styles.navNarrow]}>
@@ -59,8 +63,9 @@ export function AppHeader() {
         </Pressable>
         {wide && nav}
         <View style={[styles.actions, !wide && styles.actionsNarrow]}>
-          <CartButton />
-          {status === 'signedIn' ? (
+          {/* Front desk accounts sell from the Vente screen: online orders are for clients. */}
+          {!(signedIn && isStaff(roles) && !roles.includes('client')) && <CartButton />}
+          {signedIn ? (
             <AccountMenu />
           ) : (
             <View style={styles.signIn}>

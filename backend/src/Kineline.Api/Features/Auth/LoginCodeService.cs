@@ -59,6 +59,7 @@ public class LoginCodeService(AppDbContext db, TimeProvider time, EmailQueue ema
         var current = await db.CodesConnexion
             .Where(c => c.Email == email && c.UtiliseLe == null)
             .OrderByDescending(c => c.CreeLe)
+            .ThenByDescending(c => c.Id)
             .Select(c => new { c.Id, c.CodeHash })
             .FirstOrDefaultAsync(ct);
         if (current is null)

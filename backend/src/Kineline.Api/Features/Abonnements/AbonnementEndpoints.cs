@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Kineline.Api.Common;
 using Kineline.Api.Data;
 using Kineline.Api.Features.Achats;
 using Kineline.Api.Features.Auth;
@@ -6,7 +7,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kineline.Api.Features.Abonnements;
 
-// `Statut`: "actif", or "en_file" / "en_attente_paiement" for a pass that has not started.
+// `Statut`: "actif", or "en_file" / "en_attente_paiement" for a pass that has not started (see AbonnementQueue).
 // `SeancesRestantes` is null for unlimited passes.
 public record AbonnementResponse(
     long Id,
@@ -26,9 +27,10 @@ public static class AbonnementEndpoints
     }
 
     // UC08: the client's current passes, then the ones waiting to start.
-    private static async Task<IResult> GetMine(ClaimsPrincipal principal, AppDbContext db, CancellationToken ct)
+    private static async Task<IResult> GetMine(ClaimsPrincipal principal, AppDbContext db, TimeProvider time, CancellationToken ct)
     {
         var clientId = Roles.ClientIdOf(principal)!.Value;
+        var queued = await AbonnementQueue.QueuedIds(db, clientId, Brussels.Today(time)).ToListAsync(ct);
         var abonnements = await db.Abonnements
             .Where(a => a.ClientId == clientId
                 && (a.Statut == StatutAbonnement.Actif
@@ -59,6 +61,7 @@ public static class AbonnementEndpoints
             a.Formule,
             a.Statut switch
             {
+                StatutAbonnement.Actif when queued.Contains(a.Id) => "en_file",
                 StatutAbonnement.Actif => "actif",
                 StatutAbonnement.EnFile => "en_file",
                 _ => "en_attente_paiement",

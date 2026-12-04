@@ -154,10 +154,10 @@ export default function DeskBooking() {
                     </Text>
                     <Text style={styles.small}>{placesLabel(seance.placesLibres, seance.capacite)}</Text>
                   </View>
-                  {booked.has(seance.id) ? (
-                    <Tag label="Réservée" />
-                  ) : seance.annulee ? (
+                  {seance.annulee ? (
                     <Tag label="Annulée" tone="neutral" />
+                  ) : booked.has(seance.id) ? (
+                    <Tag label="Réservée" />
                   ) : seance.placesLibres <= 0 ? (
                     <Tag label="Complet" tone="neutral" />
                   ) : (

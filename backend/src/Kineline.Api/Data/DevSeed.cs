@@ -28,17 +28,17 @@ public static class DevSeed
         db.Activites.AddRange(aquabike, aquagym, aquapower);
 
         // Evening classes: cancel before noon the same day. Morning and lunch classes: before 20:00 the day before.
-        Creneau Slot(Activite activite, short jour, string heure)
+        Creneau Slot(Activite activite, short day, string time)
         {
-            var debut = TimeOnly.Parse(heure);
-            var soir = debut.Hour >= 17;
+            var start = TimeOnly.Parse(time);
+            var evening = start.Hour >= 17;
             return new Creneau
             {
                 Activite = activite,
-                JourSemaine = jour,
-                HeureDebut = debut,
-                JoursAvantLimite = (short)(soir ? 0 : 1),
-                HeureLimite = soir ? new TimeOnly(12, 0) : new TimeOnly(20, 0),
+                JourSemaine = day,
+                HeureDebut = start,
+                JoursAvantLimite = (short)(evening ? 0 : 1),
+                HeureLimite = evening ? new TimeOnly(12, 0) : new TimeOnly(20, 0),
             };
         }
         db.Creneaux.AddRange(

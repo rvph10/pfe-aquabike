@@ -41,8 +41,8 @@ export default function DeclareIllness() {
   const [cards, setCards] = useState<Card[]>();
   const [loadError, setLoadError] = useState<string>();
   const [cardIds, setCardIds] = useState<number[]>([]);
-  const [debut, setDebut] = useState<Day | null>(null);
-  const [fin, setFin] = useState<Day | null>(null);
+  const [start, setStart] = useState<Day | null>(null);
+  const [end, setEnd] = useState<Day | null>(null);
   const [file, setFile] = useState<DocumentPicker.DocumentPickerAsset>();
   const [consent, setConsent] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
@@ -71,20 +71,20 @@ export default function DeclareIllness() {
   async function submit() {
     const next: Record<string, string> = {};
     if (cardIds.length === 0) next.cards = 'Choisissez au moins une carte.';
-    if (debut === null) next.debut = "Indiquez le premier jour d'absence.";
-    if (fin === null) next.fin = "Indiquez le dernier jour d'absence.";
-    else if (debut !== null && fin < debut) next.fin = 'La date de fin doit suivre la date de début.';
+    if (start === null) next.start = "Indiquez le premier jour d'absence.";
+    if (end === null) next.end = "Indiquez le dernier jour d'absence.";
+    else if (start !== null && end < start) next.end = 'La date de fin doit suivre la date de début.';
     if (file === undefined) next.file = 'Ajoutez votre certificat médical.';
     else if (file.size !== undefined && file.size > MAX_FILE_BYTES) next.file = 'Le fichier dépasse 10 Mo.';
     if (!consent) next.consent = 'Cochez la case pour envoyer le certificat.';
     setErrors(next);
     setFormError(undefined);
-    if (Object.keys(next).length > 0 || file === undefined || debut === null || fin === null) return;
+    if (Object.keys(next).length > 0 || file === undefined || start === null || end === null) return;
 
     const form = new FormData();
     cardIds.forEach((id) => form.append('abonnementIds', String(id)));
-    form.append('dateDebut', debut);
-    form.append('dateFin', fin);
+    form.append('dateDebut', start);
+    form.append('dateFin', end);
     form.append('consentement', 'true');
     // The web gives a File; React Native uploads the file behind `uri`.
     form.append('certificat', file.file ?? ({ uri: file.uri, name: file.name, type: file.mimeType } as unknown as Blob));
@@ -178,10 +178,10 @@ export default function DeclareIllness() {
 
               <View style={styles.dates}>
                 <View style={styles.date}>
-                  <DateField label="Du" value={debut} onChange={setDebut} initialDate={today()} error={errors.debut} />
+                  <DateField label="Du" value={start} onChange={setStart} initialDate={today()} error={errors.start} />
                 </View>
                 <View style={styles.date}>
-                  <DateField label="Au" value={fin} onChange={setFin} minimumDate={debut ?? undefined} initialDate={debut ?? today()} error={errors.fin} />
+                  <DateField label="Au" value={end} onChange={setEnd} minimumDate={start ?? undefined} initialDate={start ?? today()} error={errors.end} />
                 </View>
               </View>
 

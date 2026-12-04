@@ -1,11 +1,12 @@
 using Kineline.Api.Common;
+using Kineline.Api.Features.Achats;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kineline.Api.Data;
 
 // Development only, on an empty database: the centre's activities, weekly slots and prices
-// (docs/sql/seed.sql), a demo client with passes, a front desk account and an admin account.
+// (docs/sql/seed.sql), a demo client with passes paid at the front desk, a front desk account and an admin account.
 public static class DevSeed
 {
     public const string DemoEmail = "client@kineline.test";
@@ -102,7 +103,19 @@ public static class DevSeed
             PrixPaye = formule.Prix,
             Statut = StatutAbonnement.Actif,
         };
-        db.Abonnements.AddRange(Active(aquabike10), Active(aquapower10));
+        var frontDesk = (await users.FindByEmailAsync(FrontDeskEmail))!;
+        Paiement PaidAtDesk(Abonnement abonnement, MoyenPaiement moyen) => new()
+        {
+            Abonnement = abonnement,
+            Montant = abonnement.PrixPaye,
+            Moyen = moyen,
+            Statut = StatutPaiement.Valide,
+            EncaissePar = frontDesk.Id,
+            PayeLe = abonnement.AcheteLe,
+        };
+        db.Paiements.AddRange(
+            PaidAtDesk(Active(aquabike10), MoyenPaiement.Especes),
+            PaidAtDesk(Active(aquapower10), MoyenPaiement.QrCode));
         await db.SaveChangesAsync(ct);
     }
 

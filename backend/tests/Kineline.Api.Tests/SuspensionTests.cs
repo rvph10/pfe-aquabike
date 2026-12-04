@@ -153,6 +153,37 @@ public class SuspensionTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Certificate_past_its_date_is_deleted_and_the_suspension_kept()
+    {
+        var (userId, token) = await SignInAsClient();
+        var expired = Assert.Single((await (await Send(token, [await AddCard(userId)])).Content.ReadFromJsonAsync<SuspensionCreated>())!.Cartes);
+        var kept = Assert.Single((await (await Send(token, [await AddCard(userId)])).Content.ReadFromJsonAsync<SuspensionCreated>())!.Cartes);
+        string expiredFile, keptFile;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var yesterday = Brussels.Today(factory.Clock).AddDays(-1);
+            await db.JustificatifsMedicaux.Where(j => j.SuspensionId == expired.SuspensionId)
+                .ExecuteUpdateAsync(set => set.SetProperty(j => j.SupprimerApres, yesterday));
+            expiredFile = await db.JustificatifsMedicaux.Where(j => j.SuspensionId == expired.SuspensionId).Select(j => j.CheminFichier).SingleAsync();
+            keptFile = await db.JustificatifsMedicaux.Where(j => j.SuspensionId == kept.SuspensionId).Select(j => j.CheminFichier).SingleAsync();
+        }
+
+        Assert.True(await factory.Services.GetRequiredService<JustificatifPurge>().PurgeAsync(CancellationToken.None) >= 1);
+
+        Assert.False(File.Exists(Path.Combine(factory.StoragePath, expiredFile)));
+        Assert.True(File.Exists(Path.Combine(factory.StoragePath, keptFile)));
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var suspension = await db.Suspensions.Include(s => s.Justificatif).SingleAsync(s => s.Id == expired.SuspensionId);
+            Assert.Null(suspension.Justificatif);
+            Assert.Equal(StatutSuspension.Acceptee, suspension.Statut);
+            Assert.True(await db.JustificatifsMedicaux.AnyAsync(j => j.SuspensionId == kept.SuspensionId));
+        }
+    }
+
+    [Fact]
     public async Task Part_of_a_week_counts_as_a_whole_week()
     {
         var (userId, token) = await SignInAsClient();

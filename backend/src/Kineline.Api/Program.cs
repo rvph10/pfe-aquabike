@@ -9,6 +9,7 @@ using Kineline.Api.Features.Fermetures;
 using Kineline.Api.Features.Formules;
 using Kineline.Api.Features.Health;
 using Kineline.Api.Features.Planning;
+using Kineline.Api.Features.Presences;
 using Kineline.Api.Features.Reservations;
 using Kineline.Api.Features.Seances;
 using Kineline.Api.Features.Suspensions;
@@ -33,6 +34,7 @@ builder.Services.AddDbContext<AppDbContext>(options => options
         .MapEnum<StatutSeance>("statut_seance")
         .MapEnum<StatutAbonnement>("statut_abonnement")
         .MapEnum<StatutReservation>("statut_reservation")
+        .MapEnum<Presence>("presence")
         .MapEnum<StatutSuspension>("statut_suspension")
         .MapEnum<MoyenPaiement>("moyen_paiement")
         .MapEnum<StatutPaiement>("statut_paiement"))
@@ -104,6 +106,7 @@ app.MapAuthEndpoints();
 app.MapAccountEndpoints();
 app.MapSuspensionEndpoints();
 app.MapPlanningEndpoints();
+app.MapPresenceEndpoints();
 app.MapReservationEndpoints();
 app.MapSeanceEndpoints();
 app.MapFermetureEndpoints();

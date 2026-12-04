@@ -33,7 +33,7 @@ export function AppHeader() {
   const signedIn = status === 'signedIn';
   const tabs: readonly { label: string; href: string }[] = [
     ...(signedIn && roles.includes('client') ? clientTabs : publicTabs),
-    ...(signedIn && isStaff(roles) ? [{ label: 'Accueil', href: '/accueil/clients' }] : []),
+    ...(signedIn && isStaff(roles) ? [{ label: 'Accueil', href: '/accueil/aujourdhui' }] : []),
   ];
 
   const nav = (

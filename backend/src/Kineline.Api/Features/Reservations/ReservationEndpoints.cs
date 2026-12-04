@@ -88,13 +88,16 @@ public static class ReservationEndpoints
         return await BookAsync(db, clientId, request.SeanceId, byFrontDesk: true, time, ct);
     }
 
-    private static async Task<IResult> BookAsync(
+    // `walkInBy`: the employee adding a client who came without booking (UC18). The session may have started,
+    // and the client is marked present.
+    internal static async Task<IResult> BookAsync(
         AppDbContext db,
         Guid clientId,
         long seanceId,
         bool byFrontDesk,
         TimeProvider time,
-        CancellationToken ct)
+        CancellationToken ct,
+        Guid? walkInBy = null)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
@@ -113,9 +116,13 @@ public static class ReservationEndpoints
         {
             return ApiProblem.Create(StatusCodes.Status409Conflict, ErrorCodes.SessionClosed, "Cette séance est annulée.");
         }
-        if (seance.Debut <= time.GetUtcNow())
+        if (walkInBy is null && seance.Debut <= time.GetUtcNow())
         {
             return ApiProblem.Create(StatusCodes.Status409Conflict, ErrorCodes.SessionClosed, "Cette séance a déjà commencé.");
+        }
+        if (walkInBy is not null && seance.Fin <= time.GetUtcNow())
+        {
+            return ApiProblem.Create(StatusCodes.Status409Conflict, ErrorCodes.SessionClosed, "Cette séance est terminée.");
         }
 
         var booked = await BookedClientsAsync(db, seance.Id, ct);
@@ -146,6 +153,9 @@ public static class ReservationEndpoints
             AbonnementId = credit.AbonnementId,
             Statut = StatutReservation.Confirmee,
             ReserveeLe = time.GetUtcNow(),
+            Presence = walkInBy is null ? Presence.NonPointe : Presence.Present,
+            PointeeLe = walkInBy is null ? null : time.GetUtcNow(),
+            PointeePar = walkInBy,
         };
         db.Reservations.Add(reservation);
         await db.SaveChangesAsync(ct);

@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kineline.Api.Features.Fermetures;
 
-public record FermetureRequest(DateOnly DateDebut, DateOnly DateFin, [Required, MaxLength(200)] string Motif);
+public record FermetureRequest(DateOnly DateDebut, DateOnly DateFin, [Required, MaxLength(120)] string Motif);
 
 public record FermetureResponse(long Id, DateOnly DateDebut, DateOnly DateFin, string? Motif);
 

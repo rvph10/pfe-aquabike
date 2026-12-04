@@ -13,12 +13,13 @@ public record FormuleResponse(long Id, string Nom, short? NbSeances, short Valid
 public record ActiviteFormules(long Id, string Nom, string? Description, FormuleResponse[] Formules);
 
 // `NbSeances` null = unlimited. `ValableDes` null = on sale from today.
+// `Prix`: 0.50 at least, the smallest card payment Stripe accepts in euros.
 public record FormuleRequest(
     long ActiviteId,
     [Required, MaxLength(80)] string Nom,
     [Range(1, 500)] short? NbSeances,
     [Range(1, 156)] short ValiditeSemaines,
-    [Range(0, 10000)] decimal Prix,
+    [Range(0.5, 10000)] decimal Prix,
     bool EstEssai,
     DateOnly? ValableDes);
 

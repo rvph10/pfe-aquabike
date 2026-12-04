@@ -147,7 +147,7 @@ public class FormuleTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task Formula_needs_an_activity_and_a_coming_sale_date()
+    public async Task Formula_needs_an_activity_a_price_and_a_coming_sale_date()
     {
         var admin = await NewEmployeeAsync(RoleEmploye.Admin);
         var activiteId = await NewActiviteAsync();
@@ -156,8 +156,9 @@ public class FormuleTests(ApiFactory factory)
         var past = await admin.PostAsJsonAsync("/formules",
             new { activiteId, nom = "Passé", nbSeances = 10, validiteSemaines = 16, prix = 120, estEssai = false, valableDes = Today.AddDays(-1) });
         var zero = await admin.PostAsJsonAsync("/formules", Formule(activiteId, nbSeances: 0));
+        var free = await admin.PostAsJsonAsync("/formules", Formule(activiteId, prix: 0.49m));
 
-        foreach (var response in new[] { noActivity, past, zero })
+        foreach (var response in new[] { noActivity, past, zero, free })
         {
             Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
             Assert.Equal(ErrorCodes.ValidationFailed, await Code(response));

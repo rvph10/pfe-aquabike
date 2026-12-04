@@ -217,7 +217,7 @@ function FormuleForm({
     if (illimite === 0 && (!Number.isInteger(seances) || seances < 1 || seances > 500))
       found.nbSeances = 'Entre 1 et 500 séances.';
     if (!Number.isInteger(semaines) || semaines < 1 || semaines > 156) found.validite = 'Entre 1 et 156 semaines.';
-    if (prix.trim() === '' || Number.isNaN(euros) || euros < 0 || euros > 10000) found.prix = 'Indiquez un prix en euros, par exemple 120 ou 12,50.';
+    if (prix.trim() === '' || Number.isNaN(euros) || euros < 0.5 || euros > 10000) found.prix = 'Indiquez un prix d\'au moins 0,50 €, par exemple 120 ou 12,50.';
     setErrors(found);
     setFormError(undefined);
     if (Object.keys(found).length > 0) return;

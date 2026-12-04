@@ -257,6 +257,10 @@ function CancelSeance({ seance, onCancelled }: { seance: Seance; onCancelled: ()
       setError('Choisissez un motif.');
       return;
     }
+    if (motif === 'autre' && precision.trim() === '') {
+      setError('Précisez le motif.');
+      return;
+    }
     setSending(true);
     setError(undefined);
     try {
@@ -285,7 +289,10 @@ function CancelSeance({ seance, onCancelled }: { seance: Seance; onCancelled: ()
               key={item.key}
               accessibilityRole="radio"
               aria-checked={checked}
-              onPress={() => setMotif(item.key)}
+              onPress={() => {
+                setMotif(item.key);
+                setError(undefined);
+              }}
               style={[styles.motif, checked && styles.motifChecked]}
             >
               <Text style={[styles.motifLabel, checked && styles.motifLabelChecked]}>{item.label}</Text>
@@ -297,7 +304,9 @@ function CancelSeance({ seance, onCancelled }: { seance: Seance; onCancelled: ()
       <Paragraph>
         {inscrits === 0
           ? "Personne n'est inscrit à cette séance."
-          : `${inscrits} ${inscrits === 1 ? 'inscrit sera prévenu' : 'inscrits seront prévenus'} par email. La séance leur est rendue sur leur carte.`}
+          : inscrits === 1
+            ? "1 inscrit sera prévenu par email. La séance lui est rendue sur sa carte."
+            : `${inscrits} inscrits seront prévenus par email. La séance leur est rendue sur leur carte.`}
       </Paragraph>
       {error !== undefined && (
         <Text role="alert" style={styles.error}>

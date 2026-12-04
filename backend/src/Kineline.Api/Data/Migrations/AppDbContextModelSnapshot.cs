@@ -29,6 +29,7 @@ namespace Kineline.Api.Data.Migrations
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "statut_reservation", new[] { "annulee", "confirmee" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "statut_seance", new[] { "annulee", "planifiee" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "statut_suspension", new[] { "acceptee", "demandee", "refusee" });
+            NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "unaccent");
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
             modelBuilder.Entity("Kineline.Api.Data.Abonnement", b =>

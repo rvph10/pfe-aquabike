@@ -120,6 +120,20 @@ public class FrontDeskTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Search_ignores_accents()
+    {
+        var http = await NewFrontDeskAsync();
+        var suffix = Guid.NewGuid().ToString("N")[..10];
+        var created = await CreateAsync(http, NewClient($"Lemaître{suffix}"));
+
+        var plain = (await http.GetFromJsonAsync<ClientSummary[]>($"/clients?q=lemaitre{suffix}"))!;
+        var accented = (await http.GetFromJsonAsync<ClientSummary[]>($"/clients?q=LÉMAÎTRE{suffix} jéanine"))!;
+
+        Assert.Equal(created.Id, Assert.Single(plain).Id);
+        Assert.Equal(created.Id, Assert.Single(accented).Id);
+    }
+
+    [Fact]
     public async Task Client_created_with_an_email_signs_in_with_the_client_role()
     {
         var http = await NewFrontDeskAsync();

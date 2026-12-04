@@ -61,7 +61,7 @@ public static class ClientEndpoints
         clients.MapPost("/", Create);
     }
 
-    // By name ("lamb", "jeanine lambert") or by birth date ("02/05/1951").
+    // By name ("lamb", "jeanine lambert", "helene" for "Hélène") or by birth date ("02/05/1951").
     private static async Task<IResult> Search(string? q, AppDbContext db, CancellationToken ct)
     {
         var query = q?.Trim() ?? "";
@@ -80,7 +80,8 @@ public static class ClientEndpoints
             foreach (var term in query.Split(' ', StringSplitOptions.RemoveEmptyEntries))
             {
                 var pattern = "%" + term.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
-                users = users.Where(u => EF.Functions.ILike(u.Nom!, pattern) || EF.Functions.ILike(u.Prenom!, pattern));
+                users = users.Where(u => EF.Functions.ILike(EF.Functions.Unaccent(u.Nom!), EF.Functions.Unaccent(pattern))
+                    || EF.Functions.ILike(EF.Functions.Unaccent(u.Prenom!), EF.Functions.Unaccent(pattern)));
             }
         }
 

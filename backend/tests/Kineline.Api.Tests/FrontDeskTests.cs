@@ -199,6 +199,7 @@ public class FrontDeskTests(ApiFactory factory)
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var sale = (await response.Content.ReadFromJsonAsync<VenteResponse>())!;
+        Assert.Equal("actif", sale.Statut);
 
         var card = Assert.Single((await http.GetFromJsonAsync<ClientDetail>($"/clients/{client.Id}"))!.Abonnements);
         Assert.Equal("actif", card.Statut);
@@ -223,8 +224,9 @@ public class FrontDeskTests(ApiFactory factory)
         var sale = new { clientId = client.Id, formuleId = formule.Id, moyen = "especes" };
         Assert.Equal(HttpStatusCode.OK, (await http.PostAsJsonAsync("/ventes", sale)).StatusCode);
 
-        Assert.Equal(HttpStatusCode.OK, (await http.PostAsJsonAsync("/ventes", sale)).StatusCode);
+        var second = await http.PostAsJsonAsync("/ventes", sale);
 
+        Assert.Equal("en_file", (await second.Content.ReadFromJsonAsync<VenteResponse>())!.Statut);
         var cards = (await http.GetFromJsonAsync<ClientDetail>($"/clients/{client.Id}"))!.Abonnements;
         Assert.Equal(["actif", "en_file"], cards.Select(c => c.Statut));
     }

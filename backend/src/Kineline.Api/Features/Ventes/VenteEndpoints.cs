@@ -12,7 +12,8 @@ namespace Kineline.Api.Features.Ventes;
 // `Moyen`: "especes" or "qr_code", the two ways to pay at the front desk.
 public record VenteRequest(Guid ClientId, long FormuleId, [Required] string Moyen);
 
-public record VenteResponse(long AbonnementId);
+// `Statut`: "actif", or "en_file" when the client already has a pass for this activity.
+public record VenteResponse(long AbonnementId, string Statut);
 
 public static class VenteEndpoints
 {
@@ -90,6 +91,6 @@ public static class VenteEndpoints
         }
         await db.SaveChangesAsync(ct);
 
-        return TypedResults.Ok(new VenteResponse(abonnement.Id));
+        return TypedResults.Ok(new VenteResponse(abonnement.Id, busy ? "en_file" : "actif"));
     }
 }

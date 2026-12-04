@@ -20,7 +20,8 @@ type Formule = FormuleOnSale & { activite: string };
 
 type Method = 'especes' | 'qr_code';
 
-type Sale = { abonnementId: number };
+// `en_file`: the client already has a pass for this activity, this one starts after it.
+type Sale = { abonnementId: number; statut: 'actif' | 'en_file' };
 
 type ClientDetail = { id: string; nom: string; prenom: string; dateNaissance: string; email: string | null };
 
@@ -120,10 +121,13 @@ export default function SaleScreen() {
     return (
       <StaffLayout active="vente">
         <View style={styles.done}>
-          <Tag label="Formule active" />
+          {sale.statut === 'en_file' ? <Tag label="En attente" tone="neutral" /> : <Tag label="Formule active" />}
           <Title>Vente enregistrée</Title>
           <Paragraph>
-            {formule.activite} · {formule.nom} pour {client.prenom} {client.nom}. {validity(formule)}.
+            {formule.activite} · {formule.nom} pour {client.prenom} {client.nom}.{' '}
+            {sale.statut === 'en_file'
+              ? `Elle démarre quand sa carte ${formule.activite.toLowerCase()} actuelle est épuisée ou expirée.`
+              : `${validity(formule)}.`}
           </Paragraph>
           <View style={styles.doneButtons}>
             <View style={styles.cell}>
@@ -295,7 +299,7 @@ export default function SaleScreen() {
             loading={busy}
             disabled={client === null || formule === null || missingCash}
           />
-          <Text style={styles.small}>La formule est active dès l'encaissement et apparaît sur la fiche client.</Text>
+          <Text style={styles.small}>La formule apparaît sur la fiche client. Si le client a déjà une carte de cette activité, elle démarre après celle-ci.</Text>
         </View>
       </View>
     </StaffLayout>

@@ -1,3 +1,4 @@
+import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Linking, ScrollView, ScrollViewInstance, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
@@ -30,6 +31,7 @@ type Me = { prenom: string | null };
 
 // Same page for everyone: visitors and clients fill the cart, the cart asks to sign in before ordering.
 export default function Home() {
+  const router = useRouter();
   const { status } = useAuth();
   const cart = useCart();
   const signedIn = status === 'signedIn';
@@ -98,8 +100,13 @@ export default function Home() {
             <Paragraph style={styles.heroParagraph}>
               Aquabike, aquagym senior et aquapower dans un bassin chauffé. Réservez votre place en ligne, annulez si besoin, prenez la place libérée.
             </Paragraph>
-            <View style={styles.heroButton}>
-              <Button label="Voir les tarifs" onPress={() => scroll.current?.scrollTo({ y: pricesY.current })} />
+            <View style={styles.heroButtons}>
+              <View style={styles.heroButton}>
+                <Button label="Voir les tarifs" onPress={() => scroll.current?.scrollTo({ y: pricesY.current })} />
+              </View>
+              <View style={styles.heroButton}>
+                <Button label="Voir le planning" variant="secondary" onPress={() => router.navigate('/planning')} />
+              </View>
             </View>
           </View>
           <View style={[styles.heroPhoto, wide && styles.heroPhotoWide]}>
@@ -235,6 +242,11 @@ const styles = StyleSheet.create({
   heroParagraph: {
     maxWidth: 520,
     color: colors.surface,
+  },
+  heroButtons: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.m,
   },
   heroButton: {
     width: 200,

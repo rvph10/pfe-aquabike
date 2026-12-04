@@ -205,6 +205,24 @@ public class AchatTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task History_lists_bought_cards_with_their_payment()
+    {
+        var (http, _) = await NewClientAsync();
+        var (_, formules) = await NewActiviteAsync(Pass(105), Pass(250));
+        var paid = await BoughtAsync(http, formules[0].Id);
+        var cancelled = await BoughtAsync(http, formules[1].Id);
+
+        await SendWebhook("checkout.session.completed", paid.Reference);
+        await SendWebhook("checkout.session.expired", cancelled.Reference, paymentStatus: "unpaid");
+
+        var card = Assert.Single((await http.GetFromJsonAsync<HistoriqueResponse[]>("/abonnements/historique"))!);
+        Assert.Equal(formules[0].Nom, card.Formule);
+        Assert.Equal("actif", card.Statut);
+        Assert.Equal("en_ligne", card.Moyen);
+        Assert.Equal(105, card.Montant);
+    }
+
+    [Fact]
     public async Task Webhook_with_a_wrong_signature_is_rejected()
     {
         var (http, _) = await NewClientAsync();

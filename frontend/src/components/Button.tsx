@@ -28,13 +28,12 @@ export function Button({ label, onPress, loading = false, disabled = false, vari
     >
       {(state) =>
         loading ? (
-          <ActivityIndicator color={isActive(state) ? (secondary ? colors.surface : colors.accent) : colors.primary} />
+          <ActivityIndicator color={isActive(state) ? colors.accent : colors.primary} />
         ) : (
           <Text
             style={[
               styles.label,
-              secondary && styles.secondaryLabel,
-              isActive(state) && (secondary ? styles.secondaryActiveLabel : styles.activeLabel),
+              isActive(state) && styles.activeLabel,
             ]}
           >
             {label}
@@ -51,10 +50,13 @@ function isActive(state: { pressed: boolean; hovered?: boolean }) {
 }
 
 const styles = StyleSheet.create({
+  // The border is there from the start, so the hover outline does not move the label.
   base: {
     height: sizes.control,
     alignItems: 'center',
     justifyContent: 'center',
+    borderWidth: 2,
+    borderColor: 'transparent',
     backgroundColor: colors.accent,
   },
   // Outlined, for actions next to a primary button or on their own in a card.
@@ -63,8 +65,11 @@ const styles = StyleSheet.create({
     borderColor: colors.primary,
     backgroundColor: colors.surface,
   },
+  // Dark with a lemon outline, so the button stays visible on the teal sections too.
   active: {
-    backgroundColor: colors.primary,
+    borderWidth: 2,
+    borderColor: colors.accent,
+    backgroundColor: colors.primaryDark,
   },
   disabled: {
     opacity: 0.5,
@@ -78,13 +83,5 @@ const styles = StyleSheet.create({
   },
   activeLabel: {
     color: colors.accent,
-  },
-  secondaryLabel: {
-    fontFamily: fonts.bold,
-    letterSpacing: 0,
-    textTransform: 'none',
-  },
-  secondaryActiveLabel: {
-    color: colors.surface,
   },
 });

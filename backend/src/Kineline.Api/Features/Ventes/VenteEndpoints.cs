@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using System.Security.Claims;
 using Kineline.Api.Common;
 using Kineline.Api.Data;
+using Kineline.Api.Features.Abonnements;
 using Kineline.Api.Features.Achats;
 using Kineline.Api.Features.Auth;
 using Microsoft.AspNetCore.Identity;
@@ -12,7 +13,8 @@ namespace Kineline.Api.Features.Ventes;
 // `Moyen`: "especes" or "qr_code", the two ways to pay at the front desk.
 public record VenteRequest(Guid ClientId, long FormuleId, [Required] string Moyen);
 
-public record VenteResponse(long AbonnementId);
+// `Statut`: "actif", or "en_file" when the pass waits behind another one of the same activity (see AbonnementQueue).
+public record VenteResponse(long AbonnementId, string Statut);
 
 public static class VenteEndpoints
 {
@@ -92,6 +94,7 @@ public static class VenteEndpoints
         }
         await db.SaveChangesAsync(ct);
 
-        return TypedResults.Ok(new VenteResponse(abonnement.Id));
+        var queued = await AbonnementQueue.QueuedIds(db, request.ClientId, today).ContainsAsync(abonnement.Id, ct);
+        return TypedResults.Ok(new VenteResponse(abonnement.Id, queued ? "en_file" : "actif"));
     }
 }

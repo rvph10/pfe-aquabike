@@ -1,6 +1,6 @@
 import { usePathname, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
-import { HostInstance, Modal, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { HostInstance, Modal, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View, ViewStyle } from 'react-native';
 
 import { isStaff, useAuth } from '../auth/AuthProvider';
 import { useCart } from '../cart/CartProvider';
@@ -9,6 +9,9 @@ import { Button } from './Button';
 import { Logo } from './Logo';
 
 const WIDE = 900;
+
+// CSS transitions only exist on the web; React Native's style types do not know them.
+const transition = (Platform.OS === 'web' ? { transitionProperty: 'transform', transitionDuration: '180ms' } : {}) as ViewStyle;
 const MAX_WIDTH = 1200;
 
 const publicTabs = [
@@ -46,9 +49,13 @@ export function AppHeader() {
             accessibilityRole="link"
             accessibilityState={{ selected: active }}
             onPress={() => router.navigate(tab.href)}
-            style={[styles.tab, active && styles.tabActive]}
+            style={(state) => [styles.tab, active ? styles.tabActive : isHovered(state) && styles.tabHovered]}
           >
-            <Text style={[styles.tabLabel, active && styles.tabLabelActive]}>{tab.label}</Text>
+            {(state) => (
+              <Text style={[styles.tabLabel, isHovered(state) && styles.tabLabelHovered, active && styles.tabLabelActive]}>
+                {tab.label}
+              </Text>
+            )}
           </Pressable>
         );
       })}
@@ -58,7 +65,12 @@ export function AppHeader() {
   return (
     <View style={[styles.header, wide && styles.headerWide]}>
       <View style={[styles.inner, !wide && styles.innerNarrow]}>
-        <Pressable accessibilityRole="link" accessibilityLabel="Accueil" onPress={() => router.navigate('/')}>
+        <Pressable
+          accessibilityRole="link"
+          accessibilityLabel="Accueil"
+          onPress={() => router.navigate('/')}
+          style={(state) => [transition, isHovered(state) && styles.logoHovered]}
+        >
           <Logo height={wide ? 32 : 24} />
         </Pressable>
         {wide && nav}
@@ -89,8 +101,12 @@ function CartButton() {
       onPress={open}
       style={styles.cartButton}
     >
-      <Text style={styles.accountLabel}>Panier</Text>
-      {count > 0 && <Text style={styles.badge}>{count}</Text>}
+      {(state) => (
+        <>
+          <Text style={[styles.accountLabel, isHovered(state) && styles.accountLabelHovered]}>Panier</Text>
+          {count > 0 && <Text style={styles.badge}>{count}</Text>}
+        </>
+      )}
     </Pressable>
   );
 }
@@ -121,7 +137,11 @@ function AccountMenu() {
         onPress={open}
         style={styles.accountButton}
       >
-        <Text style={styles.accountLabel}>Mon compte {anchor === null ? '▾' : '▴'}</Text>
+        {(state) => (
+          <Text style={[styles.accountLabel, isHovered(state) && styles.accountLabelHovered]}>
+            Mon compte {anchor === null ? '▾' : '▴'}
+          </Text>
+        )}
       </Pressable>
 
       <Modal transparent visible={anchor !== null} animationType="none" onRequestClose={close}>
@@ -138,14 +158,18 @@ function AccountMenu() {
   );
 }
 
+// Hovered on a computer, pressed on a phone. `hovered` only exists on web.
+function isHovered(state: { pressed: boolean; hovered?: boolean }): boolean {
+  return state.pressed || state.hovered === true;
+}
+
 function MenuItem({ label, onPress }: { label: string; onPress: () => void }) {
   return (
     <Pressable
       role="menuitem"
       accessibilityLabel={label}
       onPress={onPress}
-      // `hovered` only exists on web.
-      style={(state) => [styles.item, (state.pressed || (state as { hovered?: boolean }).hovered === true) && styles.itemActive]}
+      style={(state) => [styles.item, isHovered(state) && styles.itemActive]}
     >
       <Text style={styles.itemLabel}>{label}</Text>
     </Pressable>
@@ -197,10 +221,16 @@ const styles = StyleSheet.create({
   tabActive: {
     borderBottomColor: colors.primary,
   },
+  tabHovered: {
+    borderBottomColor: colors.primarySoft,
+  },
   tabLabel: {
     fontFamily: fonts.semibold,
     fontSize: 16,
     color: colors.muted,
+  },
+  tabLabelHovered: {
+    color: colors.primary,
   },
   tabLabelActive: {
     fontFamily: fonts.extrabold,
@@ -242,6 +272,12 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: 15,
     color: colors.primary,
+  },
+  accountLabelHovered: {
+    textDecorationLine: 'underline',
+  },
+  logoHovered: {
+    transform: [{ scale: 1.04 }],
   },
   menu: {
     position: 'absolute',

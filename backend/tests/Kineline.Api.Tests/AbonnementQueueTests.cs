@@ -184,4 +184,25 @@ public class AbonnementQueueTests(ApiFactory factory)
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         Assert.Equal(StatutAbonnement.Expire, await db.Abonnements.Where(a => a.Id == ended).Select(a => a.Statut).SingleAsync());
     }
+
+    [Fact]
+    public async Task History_shows_the_queue_and_the_sessions_left()
+    {
+        var (http, id) = await NewClientAsync();
+        var activite = await NewActiviteAsync();
+        var current = await AddPassAsync(id, activite.Id, seances: 1, endsInDays: 20, boughtDaysAgo: 30);
+        var next = await AddPassAsync(id, activite.Id, seances: 10, endsInDays: null, boughtDaysAgo: 1);
+
+        var before = (await http.GetFromJsonAsync<HistoriqueResponse[]>("/abonnements/historique"))!;
+        Assert.Equal([next, current], before.Select(a => a.Id));
+        Assert.Equal("en_file", before[0].Statut);
+
+        await BookAsync(http, await NewSeanceAsync(activite.Id, 2));
+
+        var after = (await http.GetFromJsonAsync<HistoriqueResponse[]>("/abonnements/historique"))!;
+        Assert.Equal("actif", after.Single(a => a.Id == next).Statut);
+        var usedUp = after.Single(a => a.Id == current);
+        Assert.Equal("actif", usedUp.Statut);
+        Assert.Equal(0, usedUp.SeancesRestantes);
+    }
 }

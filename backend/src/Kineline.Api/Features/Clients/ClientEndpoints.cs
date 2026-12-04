@@ -340,7 +340,7 @@ public static class ClientEndpoints
             new ClientSummary(user.Id, user.Nom, user.Prenom, request.DateNaissance, email is null, true));
     }
 
-    private static string MoyenName(MoyenPaiement moyen) => moyen switch
+    internal static string MoyenName(MoyenPaiement moyen) => moyen switch
     {
         MoyenPaiement.EnLigne => "en_ligne",
         MoyenPaiement.Virement => "virement",

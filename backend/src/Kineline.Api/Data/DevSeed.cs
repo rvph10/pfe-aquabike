@@ -5,16 +5,18 @@ using Microsoft.EntityFrameworkCore;
 namespace Kineline.Api.Data;
 
 // Development only, on an empty database: the centre's activities, weekly slots and prices
-// (docs/sql/seed.sql), a demo client with passes and a front desk account.
+// (docs/sql/seed.sql), a demo client with passes, a front desk account and an admin account.
 public static class DevSeed
 {
     public const string DemoEmail = "client@kineline.test";
     public const string FrontDeskEmail = "accueil@kineline.test";
+    public const string AdminEmail = "admin@kineline.test";
 
     public static async Task RunAsync(IServiceProvider services, CancellationToken ct = default)
     {
         var db = services.GetRequiredService<AppDbContext>();
-        await AddFrontDeskAsync(services, ct);
+        await AddEmployeeAsync(services, FrontDeskEmail, "Accueil", "Lucas", RoleEmploye.Accueil);
+        await AddEmployeeAsync(services, AdminEmail, "Admin", "Sophie", RoleEmploye.Admin);
         if (await db.Activites.AnyAsync(ct))
         {
             return;
@@ -105,10 +107,10 @@ public static class DevSeed
     }
 
     // Checked on its own so databases seeded before this account existed get it too.
-    private static async Task AddFrontDeskAsync(IServiceProvider services, CancellationToken ct)
+    private static async Task AddEmployeeAsync(IServiceProvider services, string email, string nom, string prenom, RoleEmploye role)
     {
         var users = services.GetRequiredService<UserManager<Utilisateur>>();
-        if (await users.FindByEmailAsync(FrontDeskEmail) is not null)
+        if (await users.FindByEmailAsync(email) is not null)
         {
             return;
         }
@@ -116,13 +118,13 @@ public static class DevSeed
         var time = services.GetRequiredService<TimeProvider>();
         await users.CreateAsync(new Utilisateur
         {
-            UserName = FrontDeskEmail,
-            Email = FrontDeskEmail,
+            UserName = email,
+            Email = email,
             EmailConfirmed = true,
-            Nom = "Accueil",
-            Prenom = "Lucas",
+            Nom = nom,
+            Prenom = prenom,
             CreeLe = time.GetUtcNow(),
-            Employe = new Employe { Role = RoleEmploye.Accueil },
+            Employe = new Employe { Role = role },
         });
     }
 }

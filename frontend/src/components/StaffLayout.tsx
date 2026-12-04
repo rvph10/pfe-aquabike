@@ -21,7 +21,10 @@ const groups = [
   {
     label: 'Admin',
     adminOnly: true,
-    links: [{ key: 'fermetures', label: 'Fermetures', href: '/admin/fermetures' }],
+    links: [
+      { key: 'activites', label: 'Activités', href: '/admin/activites' },
+      { key: 'fermetures', label: 'Fermetures', href: '/admin/fermetures' },
+    ],
   },
 ] as const;
 

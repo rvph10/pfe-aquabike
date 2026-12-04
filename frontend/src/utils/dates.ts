@@ -60,6 +60,11 @@ export function formatLongDay(day: Day): string {
   return capitalize(formatDayWith(day, { weekday: 'long', day: 'numeric', month: 'long' }));
 }
 
+// "27 nov. 2026".
+export function formatShortDate(day: Day): string {
+  return formatDayWith(day, { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
 // "mer. 9 déc. à 12h00".
 export function formatDeadline(instant: string): string {
   return `${formatDayWith(dayOf(instant), { weekday: 'short', day: 'numeric', month: 'short' })} à ${formatTime(instant)}`;

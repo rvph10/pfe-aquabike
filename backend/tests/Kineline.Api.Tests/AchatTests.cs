@@ -213,9 +213,9 @@ public class AchatTests(ApiFactory factory)
 
         await SendWebhook("checkout.session.completed", achat.Reference);
 
-        var cartes = (await http.GetFromJsonAsync<AbonnementResponse[]>("/abonnements"))!;
-        Assert.Equal("actif", cartes.Single(c => c.Formule == formules[0].Nom).Statut);
-        Assert.Equal("en_file", cartes.Single(c => c.Formule == formules[1].Nom).Statut);
+        var cards = (await http.GetFromJsonAsync<AbonnementResponse[]>("/abonnements"))!;
+        Assert.Equal("actif", cards.Single(c => c.Formule == formules[0].Nom).Statut);
+        Assert.Equal("en_file", cards.Single(c => c.Formule == formules[1].Nom).Statut);
     }
 
     [Fact]
@@ -229,11 +229,11 @@ public class AchatTests(ApiFactory factory)
         await SendWebhook("checkout.session.completed", paid.Reference);
         await SendWebhook("checkout.session.expired", cancelled.Reference, paymentStatus: "unpaid");
 
-        var carte = Assert.Single((await http.GetFromJsonAsync<HistoriqueResponse[]>("/abonnements/historique"))!);
-        Assert.Equal(formules[0].Nom, carte.Formule);
-        Assert.Equal("actif", carte.Statut);
-        Assert.Equal("en_ligne", carte.Moyen);
-        Assert.Equal(105, carte.Montant);
+        var card = Assert.Single((await http.GetFromJsonAsync<HistoriqueResponse[]>("/abonnements/historique"))!);
+        Assert.Equal(formules[0].Nom, card.Formule);
+        Assert.Equal("actif", card.Statut);
+        Assert.Equal("en_ligne", card.Moyen);
+        Assert.Equal(105, card.Montant);
     }
 
     [Fact]

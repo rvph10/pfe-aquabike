@@ -65,24 +65,58 @@ public class ReservationTests(ApiFactory factory)
         return seance;
     }
 
-    private async Task AddPassAsync(Guid clientId, long activiteId, short? seances = 10, int endsInDays = 30)
+    // A pass that has not started has no dates, like one bought online.
+    private async Task<long> AddPassAsync(
+        Guid clientId,
+        long activiteId,
+        short? seances = 10,
+        int endsInDays = 30,
+        StatutAbonnement statut = StatutAbonnement.Actif,
+        bool started = true,
+        int boughtDaysAgo = 7)
     {
         var today = Brussels.Today(factory.Clock);
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        db.Abonnements.Add(new Abonnement
+        var pass = new Abonnement
         {
             ClientId = clientId,
             Formule = new Formule { ActiviteId = activiteId, Nom = "10 séances – 5 semaines", NbSeances = seances, ValiditeSemaines = 5, Prix = 105, ValableDes = today },
-            AcheteLe = factory.Clock.GetUtcNow(),
-            DateDebut = today.AddDays(-7),
-            DateFin = today.AddDays(endsInDays),
+            AcheteLe = factory.Clock.GetUtcNow().AddDays(-boughtDaysAgo),
+            DateDebut = started ? today.AddDays(-7) : null,
+            DateFin = started ? today.AddDays(endsInDays) : null,
             NbSeances = seances,
             PrixPaye = 105,
-            Statut = StatutAbonnement.Actif,
+            Statut = statut,
+        };
+        db.Abonnements.Add(pass);
+        await db.SaveChangesAsync();
+        return pass.Id;
+    }
+
+    // Written directly: the API refuses a session that has started.
+    private async Task AddBookingAsync(Guid clientId, long passId, Seance seance)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.Reservations.Add(new Reservation
+        {
+            ClientId = clientId,
+            SeanceId = seance.Id,
+            AbonnementId = passId,
+            Statut = StatutReservation.Confirmee,
+            ReserveeLe = factory.Clock.GetUtcNow().AddDays(-3),
         });
         await db.SaveChangesAsync();
     }
+
+    private async Task<Abonnement> PassAsync(long id)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        return await scope.ServiceProvider.GetRequiredService<AppDbContext>().Abonnements.AsNoTracking().SingleAsync(a => a.Id == id);
+    }
+
+    private Task UpdateCardsAsync() => factory.Services.GetRequiredService<CardStatusUpdater>().UpdateAsync(CancellationToken.None);
 
     private static Task<HttpResponseMessage> Book(HttpClient http, long seanceId) =>
         http.PostAsJsonAsync("/reservations", new { seanceId });
@@ -271,5 +305,77 @@ public class ReservationTests(ApiFactory factory)
         var (other, _) = await NewClientAsync();
 
         Assert.Equal(HttpStatusCode.NotFound, (await other.DeleteAsync($"/reservations/{booked.Id}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Booking_starts_a_pass_bought_online()
+    {
+        var (http, id) = await NewClientAsync();
+        var seance = await NewSeanceAsync();
+        var passId = await AddPassAsync(id, seance.ActiviteId, started: false);
+        var today = Brussels.Today(factory.Clock);
+
+        var response = await Book(http, seance.Id);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var reservation = (await response.Content.ReadFromJsonAsync<ReservationResponse>())!;
+        Assert.Equal(today.AddDays(35), reservation.Credit.DateFin);
+        var pass = await PassAsync(passId);
+        Assert.Equal(today, pass.DateDebut);
+        Assert.Equal(today.AddDays(35), pass.DateFin);
+    }
+
+    [Fact]
+    public async Task Booking_starts_the_waiting_pass_when_the_current_one_is_used_up()
+    {
+        var (http, id) = await NewClientAsync();
+        var first = await NewSeanceAsync();
+        var second = await NewSeanceAsync(inDays: 3, activiteId: first.ActiviteId);
+        var current = await AddPassAsync(id, first.ActiviteId, seances: 1);
+        var waiting = await AddPassAsync(id, first.ActiviteId, statut: StatutAbonnement.EnFile, started: false, boughtDaysAgo: 1);
+        await Book(http, first.Id);
+
+        var response = await Book(http, second.Id);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(waiting, (await response.Content.ReadFromJsonAsync<ReservationResponse>())!.Credit.AbonnementId);
+        Assert.Equal(StatutAbonnement.Actif, (await PassAsync(waiting)).Statut);
+        Assert.Equal(StatutAbonnement.Actif, (await PassAsync(current)).Statut);
+    }
+
+    [Fact]
+    public async Task Expired_pass_ends_and_the_waiting_one_starts()
+    {
+        var (_, id) = await NewClientAsync();
+        var seance = await NewSeanceAsync();
+        var expired = await AddPassAsync(id, seance.ActiviteId, endsInDays: -1);
+        var next = await AddPassAsync(id, seance.ActiviteId, statut: StatutAbonnement.EnFile, started: false, boughtDaysAgo: 2);
+        var later = await AddPassAsync(id, seance.ActiviteId, statut: StatutAbonnement.EnFile, started: false, boughtDaysAgo: 1);
+
+        await UpdateCardsAsync();
+
+        Assert.Equal(StatutAbonnement.Expire, (await PassAsync(expired)).Statut);
+        var started = await PassAsync(next);
+        Assert.Equal(StatutAbonnement.Actif, started.Statut);
+        Assert.Null(started.DateDebut);
+        Assert.Equal(StatutAbonnement.EnFile, (await PassAsync(later)).Statut);
+    }
+
+    [Fact]
+    public async Task Pass_is_used_up_once_its_last_session_has_started()
+    {
+        var (_, id) = await NewClientAsync();
+        var past = await NewSeanceAsync(inDays: -1);
+        var coming = await NewSeanceAsync(activiteId: past.ActiviteId);
+        var usedUp = await AddPassAsync(id, past.ActiviteId, seances: 1);
+        await AddBookingAsync(id, usedUp, past);
+        var (_, otherId) = await NewClientAsync();
+        var stillCancellable = await AddPassAsync(otherId, past.ActiviteId, seances: 1);
+        await AddBookingAsync(otherId, stillCancellable, coming);
+
+        await UpdateCardsAsync();
+
+        Assert.Equal(StatutAbonnement.Epuise, (await PassAsync(usedUp)).Statut);
+        Assert.Equal(StatutAbonnement.Actif, (await PassAsync(stillCancellable)).Statut);
     }
 }

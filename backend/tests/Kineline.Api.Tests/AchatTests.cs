@@ -205,6 +205,20 @@ public class AchatTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Second_paid_card_of_an_activity_waits_its_turn()
+    {
+        var (http, _) = await NewClientAsync();
+        var (_, formules) = await NewActiviteAsync(Pass(105), Pass(250));
+        var achat = await BoughtAsync(http, formules[0].Id, formules[1].Id);
+
+        await SendWebhook("checkout.session.completed", achat.Reference);
+
+        var cartes = (await http.GetFromJsonAsync<AbonnementResponse[]>("/abonnements"))!;
+        Assert.Equal("actif", cartes.Single(c => c.Formule == formules[0].Nom).Statut);
+        Assert.Equal("en_file", cartes.Single(c => c.Formule == formules[1].Nom).Statut);
+    }
+
+    [Fact]
     public async Task History_lists_bought_cards_with_their_payment()
     {
         var (http, _) = await NewClientAsync();

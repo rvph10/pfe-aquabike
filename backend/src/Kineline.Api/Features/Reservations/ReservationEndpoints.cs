@@ -46,7 +46,7 @@ public static class ReservationEndpoints
     }
 
     // What the client sees before confirming: places left and the pass that would be used (UC06).
-    private static async Task<IResult> GetSeance(long id, ClaimsPrincipal principal, AppDbContext db, CancellationToken ct)
+    private static async Task<IResult> GetSeance(long id, ClaimsPrincipal principal, AppDbContext db, TimeProvider time, CancellationToken ct)
     {
         var seance = await db.Seances.Include(s => s.Activite).FirstOrDefaultAsync(s => s.Id == id, ct);
         if (seance is null)
@@ -56,7 +56,7 @@ public static class ReservationEndpoints
 
         var booked = await BookedClientsAsync(db, seance.Id, ct);
         var clientId = Roles.ClientIdOf(principal);
-        var credit = clientId is { } client ? await FindCreditAsync(db, client, seance, ct) : null;
+        var credit = clientId is { } client ? await FindCreditAsync(db, client, seance, Brussels.Today(time), ct) : null;
         return TypedResults.Ok(new SeanceResponse(
             seance.Id,
             seance.Activite.Nom,
@@ -110,12 +110,21 @@ public static class ReservationEndpoints
             return ApiProblem.Create(StatusCodes.Status409Conflict, ErrorCodes.SessionFull, "Cette séance est complète.");
         }
 
-        var credit = await FindCreditAsync(db, clientId, seance, ct);
+        var today = Brussels.Today(time);
+        var credit = await FindCreditAsync(db, clientId, seance, today, ct);
         if (credit is null)
         {
             var activite = await db.Activites.Where(a => a.Id == seance.ActiviteId).Select(a => a.Nom).FirstAsync(ct);
             return ApiProblem.Create(StatusCodes.Status409Conflict, ErrorCodes.NoCredit,
                 $"Vous n'avez pas de séance disponible en {activite.ToLowerInvariant()} à cette date. Achetez une formule pour réserver.");
+        }
+
+        var card = await db.Abonnements.FirstAsync(a => a.Id == credit.AbonnementId, ct);
+        card.Statut = StatutAbonnement.Actif;
+        if (card.DateDebut is null)
+        {
+            card.DateDebut = today;
+            card.DateFin = credit.DateFin;
         }
 
         var reservation = new Reservation
@@ -183,30 +192,41 @@ public static class ReservationEndpoints
             .Select(r => r.ClientId)
             .ToListAsync(ct);
 
-    // An active pass for the session's activity, valid on its day, with a session left.
-    // A session the centre cancels does not use a credit.
-    // When several fit, the one that ends first is used.
-    private static Task<CreditResponse?> FindCreditAsync(AppDbContext db, Guid clientId, Seance seance, CancellationToken ct)
+    // A pass for the session's activity, valid on its day, with a session left. A session the centre cancels
+    // does not use a credit. The passes in use come first, the one that ends first; then the oldest pass waiting
+    // its turn.
+    private static async Task<CreditResponse?> FindCreditAsync(AppDbContext db, Guid clientId, Seance seance, DateOnly today, CancellationToken ct)
     {
         var day = Brussels.DateOf(seance.Debut);
-        return db.Abonnements
+        var passes = await db.Abonnements
             .Where(a => a.ClientId == clientId
-                && a.Statut == StatutAbonnement.Actif
                 && a.Formule.ActiviteId == seance.ActiviteId
-                && a.DateDebut <= day
-                && a.DateFin >= day)
+                && (a.Statut == StatutAbonnement.Actif || a.Statut == StatutAbonnement.EnFile))
             .Select(a => new
             {
                 a.Id,
+                a.Statut,
+                a.AcheteLe,
                 a.Formule.Nom,
+                a.Formule.ValiditeSemaines,
                 a.NbSeances,
+                a.DateDebut,
                 a.DateFin,
                 Utilisees = db.Reservations.Count(r => r.AbonnementId == a.Id && r.Statut == StatutReservation.Confirmee
                     && r.Seance.Statut != StatutSeance.Annulee),
             })
-            .Where(a => a.NbSeances == null || a.Utilisees < a.NbSeances)
-            .OrderBy(a => a.DateFin)
-            .Select(a => new CreditResponse(a.Id, a.Nom, a.NbSeances - a.Utilisees, a.DateFin!.Value))
-            .FirstOrDefaultAsync(ct);
+            .ToListAsync(ct);
+
+        var usable = passes
+            // A pass without dates starts with this booking: it would be valid from today.
+            .Select(a => (Pass: a, DateDebut: a.DateDebut ?? today, DateFin: a.DateFin ?? today.AddDays(7 * a.ValiditeSemaines)))
+            .Where(a => a.DateDebut <= day && a.DateFin >= day && (a.Pass.NbSeances == null || a.Pass.Utilisees < a.Pass.NbSeances))
+            .ToList();
+        var chosen = usable.Where(a => a.Pass.Statut == StatutAbonnement.Actif).OrderBy(a => a.DateFin)
+            .Concat(usable.Where(a => a.Pass.Statut == StatutAbonnement.EnFile).OrderBy(a => a.Pass.AcheteLe).ThenBy(a => a.Pass.Id))
+            .FirstOrDefault();
+        return chosen.Pass is null
+            ? null
+            : new CreditResponse(chosen.Pass.Id, chosen.Pass.Nom, chosen.Pass.NbSeances - chosen.Pass.Utilisees, chosen.DateFin);
     }
 }

@@ -54,7 +54,15 @@ public static class StripeWebhookEndpoints
         var paiements = await db.Paiements
             .Include(p => p.Abonnement).ThenInclude(a => a.Formule).ThenInclude(f => f.Activite)
             .Where(p => p.Reference == session.Id && p.Statut == StatutPaiement.EnAttente)
+            .OrderBy(p => p.AbonnementId)
             .ToListAsync(ct);
+        // A card waits its turn behind the client's card of the same activity, in use or already waiting.
+        var clientId = paiements.FirstOrDefault()?.Abonnement.ClientId;
+        var busy = (await db.Abonnements
+                .Where(a => a.ClientId == clientId && (a.Statut == StatutAbonnement.Actif || a.Statut == StatutAbonnement.EnFile))
+                .Select(a => a.Formule.ActiviteId)
+                .ToListAsync(ct))
+            .ToHashSet();
         foreach (var paiement in paiements)
         {
             if (paid)
@@ -62,7 +70,9 @@ public static class StripeWebhookEndpoints
                 paiement.Statut = StatutPaiement.Valide;
                 paiement.PayeLe = time.GetUtcNow();
                 // Dates stay empty: the card starts at the first booking.
-                paiement.Abonnement.Statut = StatutAbonnement.Actif;
+                paiement.Abonnement.Statut = busy.Add(paiement.Abonnement.Formule.ActiviteId)
+                    ? StatutAbonnement.Actif
+                    : StatutAbonnement.EnFile;
             }
             else
             {
@@ -74,7 +84,6 @@ public static class StripeWebhookEndpoints
         // Only when this event changed the order: a repeated event finds nothing pending and sends nothing.
         if (paid && paiements.Count > 0)
         {
-            var clientId = paiements[0].Abonnement.ClientId;
             var client = await db.Users.Where(u => u.Id == clientId)
                 .Select(u => new { u.Email, u.Prenom, u.Nom, Adresse = u.Client!.Adresse })
                 .FirstAsync(ct);

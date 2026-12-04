@@ -63,6 +63,7 @@ function Screens() {
       <Stack.Protected guard={signedIn && roles.includes('admin')} redirectTo={fallback}>
         <Stack.Screen name="admin/activites" />
         <Stack.Screen name="admin/fermetures" />
+        <Stack.Screen name="admin/formules" />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && profileRequired} redirectTo={fallback}>
         <Stack.Screen name="complete-profile" />

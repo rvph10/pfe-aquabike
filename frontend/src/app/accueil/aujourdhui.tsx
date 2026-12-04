@@ -1,0 +1,458 @@
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
+
+import { api, ApiError } from '../../api/client';
+import { Button } from '../../components/Button';
+import { ClientSearch } from '../../components/ClientSearch';
+import { LinkButton } from '../../components/LinkButton';
+import { Paragraph } from '../../components/Paragraph';
+import { StaffLayout } from '../../components/StaffLayout';
+import { Tag } from '../../components/Tag';
+import { Title } from '../../components/Title';
+import { colors, fonts, sizes, space } from '../../theme';
+import { addDays, Day, dayOf, formatLongDay, formatTime, today, toLongDate } from '../../utils/dates';
+
+type SeanceDuJour = {
+  id: number;
+  activite: string;
+  debut: string;
+  fin: string;
+  capacite: number;
+  inscrits: number;
+  pointes: number;
+  annulee: boolean;
+};
+
+type Jour = { jour: Day; seances: SeanceDuJour[] };
+
+type Presence = 'non_pointe' | 'present' | 'absent';
+
+type Inscrit = {
+  reservationId: number;
+  clientId: string;
+  nom: string;
+  prenom: string;
+  presence: Presence;
+  seancesRestantes: number | null;
+  dateFin: string | null;
+  finProche: boolean;
+};
+
+type SeancePresences = {
+  id: number;
+  activite: string;
+  debut: string;
+  fin: string;
+  capacite: number;
+  annulee: boolean;
+  inscrits: Inscrit[];
+};
+
+function isNow(seance: { debut: string; fin: string }): boolean {
+  const now = Date.now();
+  return new Date(seance.debut).getTime() <= now && now < new Date(seance.fin).getTime();
+}
+
+// The session to open first: the one going on, else the next one, else the last one of the day.
+function defaultSeance(seances: SeanceDuJour[]): number | undefined {
+  const open = seances.filter((seance) => !seance.annulee);
+  const now = Date.now();
+  return (
+    open.find(isNow)?.id ??
+    open.find((seance) => new Date(seance.debut).getTime() > now)?.id ??
+    open[open.length - 1]?.id
+  );
+}
+
+function creditLabel(inscrit: Inscrit): string {
+  const seances =
+    inscrit.seancesRestantes === null
+      ? 'Séances illimitées'
+      : `${inscrit.seancesRestantes} ${inscrit.seancesRestantes === 1 ? 'séance restante' : 'séances restantes'}`;
+  return inscrit.dateFin === null ? seances : `${seances} · jusqu'au ${toLongDate(inscrit.dateFin)}`;
+}
+
+// B1 and B2 (UC18): the day's sessions, and the attendance of the chosen one, in place of the paper sheet.
+export default function Aujourdhui() {
+  const [day, setDay] = useState<Day>(today());
+  const [jour, setJour] = useState<Jour>();
+  const [selected, setSelected] = useState<number>();
+  const [loadError, setLoadError] = useState<string>();
+  const [attempt, setAttempt] = useState(0);
+  const reload = () => setAttempt((count) => count + 1);
+
+  useFocusEffect(
+    useCallback(() => {
+      const controller = new AbortController();
+      api<Jour>(`/presences?jour=${day}`, { signal: controller.signal }).then(
+        (data) => {
+          setJour(data);
+          setLoadError(undefined);
+          setSelected((current) =>
+            current !== undefined && data.seances.some((seance) => seance.id === current) ? current : defaultSeance(data.seances),
+          );
+        },
+        (failure: ApiError) => {
+          if (!controller.signal.aborted) setLoadError(failure.message);
+        },
+      );
+      return () => controller.abort();
+    }, [day, attempt]),
+  );
+
+  const showDay = (next: Day) => {
+    setJour(undefined);
+    setSelected(undefined);
+    setDay(next);
+  };
+
+  return (
+    <StaffLayout active="aujourdhui">
+      <View style={styles.heading}>
+        <Title>{day === today() ? "Aujourd'hui" : formatLongDay(day)}</Title>
+        {day === today() && <Paragraph>{formatLongDay(day)}</Paragraph>}
+        <View style={styles.dayNav}>
+          <LinkButton label="Jour précédent" onPress={() => showDay(addDays(day, -1))} />
+          {day !== today() && <LinkButton label="Revenir à aujourd'hui" onPress={() => showDay(today())} />}
+          <LinkButton label="Jour suivant" onPress={() => showDay(addDays(day, 1))} />
+        </View>
+      </View>
+
+      {jour === undefined ? (
+        loadError === undefined ? (
+          <Paragraph>Chargement…</Paragraph>
+        ) : (
+          <Text role="alert" style={styles.error}>
+            {loadError}
+          </Text>
+        )
+      ) : jour.seances.length === 0 ? (
+        <Paragraph>Aucune séance ce jour-là.</Paragraph>
+      ) : (
+        <View style={styles.columns}>
+          <View role="list" style={styles.list}>
+            {jour.seances.map((seance) => {
+              const current = isNow(seance) && !seance.annulee;
+              const chosen = seance.id === selected;
+              return (
+                <Pressable
+                  key={seance.id}
+                  role="listitem"
+                  accessibilityRole="button"
+                  aria-selected={chosen}
+                  disabled={seance.annulee}
+                  onPress={() => setSelected(seance.id)}
+                  style={[styles.seance, current && styles.seanceNow, chosen && styles.seanceChosen]}
+                >
+                  <View style={styles.seanceTop}>
+                    <Text style={[styles.seanceTime, chosen && styles.onDark]}>
+                      {formatTime(seance.debut)} – {formatTime(seance.fin)}
+                    </Text>
+                    {current && <Tag label="En cours" />}
+                    {seance.annulee && <Tag label="Annulée" tone="neutral" />}
+                  </View>
+                  <Text style={[styles.seanceName, chosen && styles.onDark]}>{seance.activite}</Text>
+                  {!seance.annulee && (
+                    <Text style={[styles.small, chosen && styles.onDark]}>
+                      {seance.inscrits}/{seance.capacite} inscrits · {seance.pointes} pointés
+                    </Text>
+                  )}
+                </Pressable>
+              );
+            })}
+          </View>
+          {selected !== undefined && <Attendance key={selected} seanceId={selected} onChanged={reload} />}
+        </View>
+      )}
+    </StaffLayout>
+  );
+}
+
+function Attendance({ seanceId, onChanged }: { seanceId: number; onChanged: () => void }) {
+  const [seance, setSeance] = useState<SeancePresences>();
+  const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const isFuture = seance !== undefined && dayOf(seance.debut) > today();
+
+  useFocusEffect(
+    useCallback(() => {
+      const controller = new AbortController();
+      api<SeancePresences>(`/presences/seances/${seanceId}`, { signal: controller.signal }).then(
+        (data) => {
+          setSeance(data);
+          setError(undefined);
+        },
+        (failure: ApiError) => {
+          if (!controller.signal.aborted) setError(failure.message);
+        },
+      );
+      return () => controller.abort();
+    }, [seanceId, attempt]),
+  );
+
+  const refresh = () => {
+    setAttempt((count) => count + 1);
+    onChanged();
+  };
+
+  const run = async (call: () => Promise<unknown>) => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await call();
+      refresh();
+    } catch (failure) {
+      setError((failure as ApiError).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const mark = (inscrit: Inscrit, presence: Presence) =>
+    run(() =>
+      api(`/presences/reservations/${inscrit.reservationId}`, {
+        method: 'PUT',
+        body: { presence: inscrit.presence === presence ? 'non_pointe' : presence },
+      }),
+    );
+
+  if (seance === undefined) {
+    return error === undefined ? (
+      <Paragraph>Chargement…</Paragraph>
+    ) : (
+      <Text role="alert" style={styles.error}>
+        {error}
+      </Text>
+    );
+  }
+
+  const unmarked = seance.inscrits.filter((inscrit) => inscrit.presence === 'non_pointe').length;
+  const placesLeft = seance.capacite - seance.inscrits.length;
+
+  return (
+    <View style={styles.sheet}>
+      <View style={styles.sheetHeading}>
+        <Text role="heading" style={styles.sheetTitle}>
+          {seance.activite} · {formatTime(seance.debut)}
+        </Text>
+        <Text style={styles.small}>
+          {seance.inscrits.length}/{seance.capacite} inscrits
+          {unmarked > 0 && ` · ${unmarked} à pointer`}
+        </Text>
+      </View>
+
+      {isFuture && <Paragraph>Les présences se prennent à partir du jour de la séance.</Paragraph>}
+      {seance.inscrits.length === 0 && <Paragraph>Personne n'est inscrit à cette séance.</Paragraph>}
+
+      {seance.inscrits.map((inscrit) => (
+        <View key={inscrit.reservationId} style={styles.client}>
+          <View style={styles.clientText}>
+            <Text style={styles.clientName}>
+              {inscrit.nom} {inscrit.prenom}
+            </Text>
+            <Text style={styles.small}>{creditLabel(inscrit)}</Text>
+            {inscrit.finProche && <Tag label="Fin de carte proche" tone="soft" />}
+          </View>
+          <View role="radiogroup" accessibilityLabel={`Présence de ${inscrit.prenom} ${inscrit.nom}`} style={styles.choices}>
+            {(['present', 'absent'] as const).map((presence) => {
+              const checked = inscrit.presence === presence;
+              return (
+                <Pressable
+                  key={presence}
+                  accessibilityRole="radio"
+                  aria-checked={checked}
+                  disabled={busy || isFuture}
+                  onPress={() => mark(inscrit, presence)}
+                  style={[styles.choice, checked && styles.choiceChecked]}
+                >
+                  <Text style={[styles.choiceLabel, checked && styles.choiceLabelChecked]}>
+                    {presence === 'present' ? 'Présent' : 'Absent'}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        </View>
+      ))}
+
+      {error !== undefined && (
+        <Text role="alert" style={styles.error}>
+          {error}
+        </Text>
+      )}
+
+      {!isFuture && unmarked > 0 && (
+        <View style={styles.action}>
+          <Button
+            label="Tous présents"
+            loading={busy}
+            onPress={() => run(() => api(`/presences/seances/${seanceId}/tous-presents`, { method: 'POST' }))}
+          />
+        </View>
+      )}
+
+      {dayOf(seance.debut) === today() &&
+        new Date(seance.fin).getTime() > Date.now() &&
+        (placesLeft <= 0 ? (
+          <Paragraph>Séance complète : impossible d'ajouter un client sans réservation.</Paragraph>
+        ) : adding ? (
+          <View style={styles.walkIn}>
+            <Text style={styles.label}>Client venu sans réservation</Text>
+            <ClientSearch
+              onSelect={(client) =>
+                run(async () => {
+                  await api(`/presences/seances/${seanceId}/sans-reservation`, { method: 'POST', body: { clientId: client.id } });
+                  setAdding(false);
+                })
+              }
+            />
+            <LinkButton label="Annuler" onPress={() => setAdding(false)} />
+          </View>
+        ) : (
+          <LinkButton label="Ajouter un client sans réservation" onPress={() => setAdding(true)} />
+        ))}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  heading: {
+    gap: space.s,
+  },
+  dayNav: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    columnGap: space.xl,
+  },
+  columns: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'flex-start',
+    gap: space.xl,
+  },
+  list: {
+    flexGrow: 1,
+    flexBasis: 260,
+    maxWidth: 360,
+    gap: space.s,
+  },
+  seance: {
+    gap: space.xs,
+    padding: space.l,
+    borderWidth: sizes.border,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  seanceNow: {
+    borderColor: colors.primary,
+    borderWidth: 2,
+  },
+  seanceChosen: {
+    backgroundColor: colors.primary,
+    borderColor: colors.primary,
+  },
+  seanceTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.s,
+  },
+  seanceTime: {
+    fontFamily: fonts.extrabold,
+    fontSize: 16,
+    color: colors.primary,
+  },
+  seanceName: {
+    fontFamily: fonts.semibold,
+    fontSize: 16,
+    color: colors.text,
+  },
+  onDark: {
+    color: colors.surface,
+  },
+  small: {
+    fontFamily: fonts.regular,
+    fontSize: 14,
+    color: colors.muted,
+  },
+  sheet: {
+    flexGrow: 2,
+    flexBasis: 420,
+    maxWidth: 720,
+    gap: space.l,
+  },
+  sheetHeading: {
+    gap: space.xs,
+  },
+  sheetTitle: {
+    fontFamily: fonts.extrabold,
+    fontSize: 22,
+    textTransform: 'uppercase',
+    color: colors.primary,
+  },
+  client: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: space.m,
+    paddingVertical: space.m,
+    borderBottomWidth: sizes.border,
+    borderBottomColor: colors.border,
+  },
+  clientText: {
+    flexGrow: 1,
+    flexBasis: 220,
+    gap: space.xs,
+  },
+  clientName: {
+    fontFamily: fonts.semibold,
+    fontSize: 17,
+    color: colors.text,
+  },
+  choices: {
+    flexDirection: 'row',
+    gap: space.s,
+  },
+  choice: {
+    minHeight: sizes.touch,
+    minWidth: 96,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: space.l,
+    borderWidth: sizes.border,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  choiceChecked: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primary,
+  },
+  choiceLabel: {
+    fontFamily: fonts.semibold,
+    fontSize: 15,
+    color: colors.primary,
+  },
+  choiceLabelChecked: {
+    color: colors.surface,
+  },
+  action: {
+    width: '100%',
+    maxWidth: 340,
+  },
+  walkIn: {
+    gap: space.m,
+  },
+  label: {
+    fontFamily: fonts.semibold,
+    fontSize: 14,
+    color: colors.primary,
+  },
+  error: {
+    fontFamily: fonts.regular,
+    fontSize: 14,
+    color: colors.error,
+  },
+});

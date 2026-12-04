@@ -156,7 +156,9 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 
         builder.Entity<Reservation>(reservation =>
         {
-            reservation.ToTable("reservation");
+            reservation.ToTable("reservation", t =>
+                t.HasCheckConstraint("ck_reservation_presence", "statut = 'confirmee' OR presence = 'non_pointe'"));
+            reservation.HasOne<Employe>().WithMany().HasForeignKey(r => r.PointeePar).OnDelete(DeleteBehavior.Restrict);
             reservation.HasOne<Client>().WithMany().HasForeignKey(r => r.ClientId).OnDelete(DeleteBehavior.Restrict);
             reservation.HasOne(r => r.Seance).WithMany().OnDelete(DeleteBehavior.Restrict);
             reservation.HasOne<Abonnement>().WithMany().HasForeignKey(r => r.AbonnementId).OnDelete(DeleteBehavior.Restrict);

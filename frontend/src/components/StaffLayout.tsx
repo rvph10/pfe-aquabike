@@ -14,6 +14,7 @@ const groups = [
     label: 'Accueil',
     adminOnly: false,
     links: [
+      { key: 'aujourdhui', label: "Aujourd'hui", href: '/accueil/aujourdhui' },
       { key: 'clients', label: 'Clients', href: '/accueil/clients' },
       { key: 'vente', label: 'Vente', href: '/accueil/vente' },
     ],

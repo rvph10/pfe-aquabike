@@ -55,6 +55,7 @@ function Screens() {
         <Stack.Screen name="mes-cartes" />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && isStaff(roles)} redirectTo={fallback}>
+        <Stack.Screen name="accueil/aujourdhui" />
         <Stack.Screen name="accueil/clients" />
         <Stack.Screen name="accueil/nouveau-client" />
         <Stack.Screen name="accueil/vente" />

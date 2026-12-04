@@ -152,6 +152,24 @@ public class PresenceTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Cancelling_a_marked_booking_clears_its_attendance()
+    {
+        var (desk, _) = await NewEmployeeAsync(RoleEmploye.Accueil);
+        var seance = await NewSeanceAsync(startedMinutesAgo: -5);
+        var (clientId, reservationId) = await NewClientAsync(seance, "Dupont");
+        await desk.PutAsJsonAsync($"/presences/reservations/{reservationId}", new { presence = "present" });
+
+        var response = await desk.DeleteAsync($"/clients/{clientId}/reservations/{reservationId}");
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        var reservation = await ReservationAsync(reservationId!.Value);
+        Assert.Equal(StatutReservation.Annulee, reservation.Statut);
+        Assert.Equal(Presence.NonPointe, reservation.Presence);
+        Assert.Null(reservation.PointeeLe);
+        Assert.Null(reservation.PointeePar);
+    }
+
+    [Fact]
     public async Task All_present_marks_only_the_unmarked_clients()
     {
         var (desk, _) = await NewEmployeeAsync(RoleEmploye.Accueil);

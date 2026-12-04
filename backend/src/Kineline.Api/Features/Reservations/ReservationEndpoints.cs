@@ -224,7 +224,11 @@ public static class ReservationEndpoints
                 "Le délai d'annulation est dépassé. Contactez l'accueil au 02 355 33 24.");
         }
 
+        // Attendance can be taken in the morning for an evening session that is still open to cancellation.
         reservation.Statut = StatutReservation.Annulee;
+        reservation.Presence = Presence.NonPointe;
+        reservation.PointeeLe = null;
+        reservation.PointeePar = null;
         await db.SaveChangesAsync(ct);
         return TypedResults.NoContent();
     }

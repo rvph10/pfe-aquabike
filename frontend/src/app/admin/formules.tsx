@@ -13,7 +13,6 @@ import { Title } from '../../components/Title';
 import { colors, fonts, sizes, space } from '../../theme';
 import { formatPrice } from '../../utils/prices';
 
-
 type Tarifs = { activites: ActiviteChoix[]; formules: Formule[] };
 
 function plural(count: number, one: string, many: string): string {

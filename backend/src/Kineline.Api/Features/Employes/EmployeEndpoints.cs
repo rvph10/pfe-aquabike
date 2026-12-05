@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kineline.Api.Features.Employes;
 
-// `Role`: "admin" or "accueil" ("coach" exists in the database but cannot be given yet; a coach can keep it).
+// `Role`: "admin" or "accueil".
 // `Moi`: the signed-in admin, who cannot deactivate themself or change their own role.
 public record EmployeSummary(Guid Id, string Prenom, string Nom, string Email, string Role, bool Actif, bool Moi);
 
@@ -115,19 +115,17 @@ public static class EmployeEndpoints
         AppDbContext db,
         CancellationToken ct)
     {
+        if (ParseRole(request.Role) is not { } role)
+        {
+            return ApiProblem.Create(StatusCodes.Status400BadRequest, ErrorCodes.ValidationFailed, "Choisissez le rôle.");
+        }
         var user = await db.Users.Include(u => u.Employe).FirstOrDefaultAsync(u => u.Id == id && u.Employe != null, ct);
         if (user is null)
         {
             return ApiProblem.Create(StatusCodes.Status404NotFound, ErrorCodes.NotFound, "Employé introuvable.");
         }
-        // A coach keeps their role when only the name or email changes.
-        var current = user.Employe!.Role;
-        if ((request.Role == RoleName(current) ? current : ParseRole(request.Role)) is not { } role)
-        {
-            return ApiProblem.Create(StatusCodes.Status400BadRequest, ErrorCodes.ValidationFailed, "Choisissez le rôle.");
-        }
         // Otherwise the last admin could lock everyone out of this screen.
-        if (IsSelf(users, principal, id) && role != current)
+        if (IsSelf(users, principal, id) && role != user.Employe!.Role)
         {
             return ApiProblem.Create(StatusCodes.Status400BadRequest, ErrorCodes.ValidationFailed,
                 "Vous ne pouvez pas changer votre propre rôle.");
@@ -204,7 +202,6 @@ public static class EmployeEndpoints
     {
         RoleEmploye.Admin => Roles.Admin,
         RoleEmploye.Accueil => Roles.Accueil,
-        RoleEmploye.Coach => Roles.Coach,
         _ => throw new InvalidOperationException($"Unknown role {role}"),
     };
 }

@@ -12,7 +12,7 @@ import { TextField } from '../../components/TextField';
 import { Title } from '../../components/Title';
 import { colors, fonts, sizes, space } from '../../theme';
 
-type Role = 'admin' | 'accueil' | 'coach';
+type Role = 'admin' | 'accueil';
 
 type Employe = {
   id: string;
@@ -27,7 +27,6 @@ type Employe = {
 const roleLabels: Record<Role, string> = {
   admin: 'Administrateur',
   accueil: "Étudiant à l'accueil",
-  coach: 'Coach',
 };
 
 const roleChoices: { key: Role; label: string }[] = [
@@ -244,7 +243,7 @@ function EmployeForm({
         <View style={styles.field}>
           <Text style={styles.label}>Rôle</Text>
           <View role="radiogroup" accessibilityLabel="Rôle" style={styles.choices}>
-            {(employe?.role === 'coach' ? [...roleChoices, { key: 'coach' as const, label: roleLabels.coach }] : roleChoices).map((choice) => {
+            {roleChoices.map((choice) => {
               const checked = choice.key === role;
               return (
                 <Pressable

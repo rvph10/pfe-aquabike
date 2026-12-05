@@ -26,7 +26,6 @@ public enum RoleEmploye
 {
     Admin,
     Accueil,
-    Coach,
 }
 
 public class Employe

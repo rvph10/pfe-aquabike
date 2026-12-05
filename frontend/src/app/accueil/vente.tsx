@@ -12,6 +12,7 @@ import { Tag } from '../../components/Tag';
 import { TextField } from '../../components/TextField';
 import { Title } from '../../components/Title';
 import type { ActiviteFormules, Formule as FormuleOnSale } from '../../data/formules';
+import { isActive } from '../../components/isActive';
 import { colors, fonts, sizes, space } from '../../theme';
 import { formatPrice } from '../../utils/prices';
 
@@ -192,7 +193,7 @@ export default function SaleScreen() {
                         setActivity(name);
                         setFormule(null);
                       }}
-                      style={[styles.chip, checked && styles.chipChecked]}
+                      style={(state) => [styles.chip, checked ? styles.chipChecked : isActive(state) && styles.chipHovered]}
                     >
                       <Text style={[styles.chipLabel, checked && styles.chipLabelChecked]}>{name}</Text>
                     </Pressable>
@@ -208,7 +209,7 @@ export default function SaleScreen() {
                       accessibilityRole="radio"
                       aria-checked={checked}
                       onPress={() => setFormule(choice)}
-                      style={[styles.option, checked && styles.optionChecked]}
+                      style={(state) => [styles.option, checked ? styles.optionChecked : isActive(state) && styles.optionHovered]}
                     >
                       <View style={styles.check}>{checked && <View style={styles.checkMark} />}</View>
                       <View style={styles.optionText}>
@@ -233,7 +234,7 @@ export default function SaleScreen() {
                   accessibilityRole="radio"
                   aria-checked={checked}
                   onPress={() => setMethod(item.key)}
-                  style={[styles.method, checked && styles.chipChecked]}
+                  style={(state) => [styles.method, checked ? styles.chipChecked : isActive(state) && styles.chipHovered]}
                 >
                   <Text style={[styles.methodLabel, checked && styles.chipLabelChecked]}>{item.label}</Text>
                 </Pressable>
@@ -395,6 +396,10 @@ const styles = StyleSheet.create({
     borderColor: colors.primary,
     backgroundColor: colors.primary,
   },
+  chipHovered: {
+    borderColor: colors.primary,
+    backgroundColor: colors.surfaceAlt,
+  },
   chipLabel: {
     fontFamily: fonts.semibold,
     fontSize: 14,
@@ -421,6 +426,9 @@ const styles = StyleSheet.create({
   },
   optionChecked: {
     borderColor: colors.primary,
+    backgroundColor: colors.surfaceAlt,
+  },
+  optionHovered: {
     backgroundColor: colors.surfaceAlt,
   },
   check: {

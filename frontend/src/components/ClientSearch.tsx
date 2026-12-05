@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { api, ApiError } from '../api/client';
+import { isActive } from './isActive';
 import { colors, fonts, sizes, space } from '../theme';
 import { toLongDate } from '../utils/dates';
 import { TextField } from './TextField';
@@ -76,7 +77,7 @@ export function ClientSearch({ selectedId, onSelect }: { selectedId?: string; on
                     accessibilityRole="button"
                     aria-selected={selected}
                     onPress={() => onSelect(client)}
-                    style={[styles.item, selected && styles.itemSelected]}
+                    style={(state) => [styles.item, selected ? styles.itemSelected : isActive(state) && styles.itemHovered]}
                   >
                     <Text style={[styles.name, selected && styles.selectedText]}>
                       {client.prenom} {client.nom}
@@ -116,6 +117,9 @@ const styles = StyleSheet.create({
   },
   itemSelected: {
     backgroundColor: colors.primary,
+  },
+  itemHovered: {
+    backgroundColor: colors.surfaceAlt,
   },
   name: {
     fontFamily: fonts.bold,

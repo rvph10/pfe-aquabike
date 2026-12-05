@@ -13,38 +13,22 @@ INSERT INTO activite (id, nom, description, capacite, duree_minutes, actif) OVER
   (3, 'Aquapower',        'Cours aquatique intensif',                            16, 45, true),
   (4, 'Pilates reformer', 'Projet futur : séances sur machines Reformer',        10, 45, false);
 
--- ---------- Employés : 2 admins, 1 étudiant à l'accueil, 6 coachs (fictifs) ----------
+-- ---------- Employés : 2 admins, 1 étudiant à l'accueil (fictifs) ----------
 -- Connexion par code envoyé par email (ASP.NET Core Identity) : pas de mot de passe en base.
 INSERT INTO utilisateur (id, nom, prenom, email, telephone) VALUES
   ('e0000000-0000-0000-0000-000000000001', 'Admin',    'Démo 1',  'admin1@example.com',          NULL),
   ('e0000000-0000-0000-0000-000000000002', 'Admin',    'Démo 2',  'admin2@example.com',          NULL),
-  ('e0000000-0000-0000-0000-000000000003', 'Accueil',  'Démo',    'accueil@example.com',         NULL),
-  ('e0000000-0000-0000-0000-000000000004', 'Lambert',  'Julie',   'julie.lambert@example.com',   '0470 00 00 01'),
-  ('e0000000-0000-0000-0000-000000000005', 'Renard',   'Thomas',  'thomas.renard@example.com',   '0470 00 00 02'),
-  ('e0000000-0000-0000-0000-000000000006', 'Michel',   'Sarah',   NULL,                          '0470 00 00 03'),  -- pas de compte en ligne
-  ('e0000000-0000-0000-0000-000000000007', 'Dumont',   'Kevin',   'kevin.dumont@example.com',    '0470 00 00 04'),
-  ('e0000000-0000-0000-0000-000000000008', 'Lefèvre',  'Laura',   'laura.lefevre@example.com',   '0470 00 00 05'),
-  ('e0000000-0000-0000-0000-000000000009', 'Mertens',  'Nicolas', 'nicolas.mertens@example.com', '0470 00 00 06');
+  ('e0000000-0000-0000-0000-000000000003', 'Accueil',  'Démo',    'accueil@example.com',         NULL);
 INSERT INTO employe (utilisateur_id, role) VALUES
   ('e0000000-0000-0000-0000-000000000001', 'admin'),
   ('e0000000-0000-0000-0000-000000000002', 'admin'),
-  ('e0000000-0000-0000-0000-000000000003', 'accueil'),
-  ('e0000000-0000-0000-0000-000000000004', 'coach'),
-  ('e0000000-0000-0000-0000-000000000005', 'coach'),
-  ('e0000000-0000-0000-0000-000000000006', 'coach'),
-  ('e0000000-0000-0000-0000-000000000007', 'coach'),
-  ('e0000000-0000-0000-0000-000000000008', 'coach'),
-  ('e0000000-0000-0000-0000-000000000009', 'coach');
+  ('e0000000-0000-0000-0000-000000000003', 'accueil');
 
 -- ---------- Créneaux hebdomadaires (21 cours) ----------
 -- Limite d'annulation : cours du soir -> le jour même à 12:00 ; cours du matin et de midi -> la veille à 20:00.
--- Coach habituel : coachs 1 à 3 en Aquabike, 4 et 5 en Aquagym, 6 en Aquapower.
-INSERT INTO creneau (activite_id, coach_id, jour_semaine, heure_debut, jours_avant_limite, heure_limite)
-SELECT v.act,
-       ('e0000000-0000-0000-0000-' || lpad((3 + CASE v.act WHEN 1 THEN 1 + v.n % 3
-                                                         WHEN 2 THEN 4 + v.n % 2 ELSE 6 END)::text, 12, '0'))::uuid,
-       v.j, v.h::time, v.ja, v.hl::time
-FROM (SELECT t.*, row_number() OVER () AS n FROM (VALUES
+INSERT INTO creneau (activite_id, jour_semaine, heure_debut, jours_avant_limite, heure_limite)
+SELECT v.act, v.j, v.h::time, v.ja, v.hl::time
+FROM (SELECT t.* FROM (VALUES
   (1, 1, '18:30', 0, '12:00'), (1, 1, '19:30', 0, '12:00'), (1, 1, '20:15', 0, '12:00'),
   (1, 3, '17:45', 0, '12:00'), (1, 3, '18:30', 0, '12:00'), (1, 3, '19:30', 0, '12:00'), (1, 3, '20:15', 0, '12:00'),
   (1, 5, '12:30', 1, '20:00'),
@@ -94,8 +78,8 @@ INSERT INTO fermeture (id, date_debut, date_fin, motif) OVERRIDING SYSTEM VALUE 
   (1, '2026-12-24', '2027-01-01', 'Vacances de Noël');
 
 -- ---------- Séances : générées depuis les créneaux, du 16/11/2026 au 10/01/2027, hors fermetures ----------
-INSERT INTO seance (activite_id, creneau_id, coach_id, debut, fin, capacite, limite_annulation)
-SELECT c.activite_id, c.id, c.coach_id,
+INSERT INTO seance (activite_id, creneau_id, debut, fin, capacite, limite_annulation)
+SELECT c.activite_id, c.id,
        (x.d + c.heure_debut) AT TIME ZONE 'Europe/Brussels',
        (x.d + c.heure_debut + make_interval(mins => a.duree_minutes)) AT TIME ZONE 'Europe/Brussels',
        a.capacite,

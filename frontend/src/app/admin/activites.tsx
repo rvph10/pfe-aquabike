@@ -1,9 +1,11 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { api, ApiError } from '../../api/client';
 import { Button } from '../../components/Button';
+import { Choices } from '../../components/Choices';
+import { FormuleForm } from '../../components/FormuleForm';
 import { LinkButton } from '../../components/LinkButton';
 import { Paragraph } from '../../components/Paragraph';
 import { StaffLayout } from '../../components/StaffLayout';
@@ -28,6 +30,7 @@ type Activite = {
   capacite: number;
   dureeMinutes: number;
   actif: boolean;
+  formulesEnVente: number;
   creneaux: Creneau[];
 };
 
@@ -94,14 +97,20 @@ export default function Activites() {
       </View>
 
       {creating ? (
-        <ActiviteForm
-          title="Nouvelle activité"
-          onCancel={() => setCreating(false)}
-          onSaved={() => {
-            setCreating(false);
-            reload();
-          }}
-        />
+        <View style={styles.creating}>
+          <Paragraph>
+            L'activité reste hors ligne pendant sa préparation. Ajoutez ensuite ses formules et ses créneaux, puis mettez-la
+            en ligne.
+          </Paragraph>
+          <ActiviteForm
+            title="Étape 1 · Nouvelle activité"
+            onCancel={() => setCreating(false)}
+            onSaved={() => {
+              setCreating(false);
+              reload();
+            }}
+          />
+        </View>
       ) : (
         <View style={styles.newButton}>
           <Button label="Nouvelle activité" variant="secondary" onPress={() => setCreating(true)} />
@@ -117,7 +126,10 @@ export default function Activites() {
           </Text>
         )
       ) : (
-        activites.map((activite) => <ActiviteCard key={activite.id} activite={activite} onChanged={reload} />)
+        // Activities in preparation first: they still need the admin.
+        [...activites]
+          .sort((a, b) => Number(a.actif) - Number(b.actif))
+          .map((activite) => <ActiviteCard key={activite.id} activite={activite} onChanged={reload} />)
       )}
     </StaffLayout>
   );
@@ -126,15 +138,21 @@ export default function Activites() {
 function ActiviteCard({ activite, onChanged }: { activite: Activite; onChanged: () => void }) {
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [addingFormule, setAddingFormule] = useState(false);
   const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
+  const ready = activite.formulesEnVente > 0 && activite.creneaux.some((creneau) => creneau.actif);
 
   const toggle = async () => {
     setError(undefined);
+    setBusy(true);
     try {
       await api(`/activites/${activite.id}`, { method: 'PUT', body: { ...activite, actif: !activite.actif } });
       onChanged();
     } catch (failure) {
       setError((failure as ApiError).message);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -152,7 +170,7 @@ function ActiviteCard({ activite, onChanged }: { activite: Activite; onChanged: 
         />
       ) : (
         <View style={styles.cardHeading}>
-          <Tag label={activite.actif ? 'Active' : 'Arrêtée'} tone={activite.actif ? 'accent' : 'neutral'} />
+          <Tag label={activite.actif ? 'En ligne' : 'Hors ligne'} tone={activite.actif ? 'accent' : 'neutral'} />
           <Text role="heading" style={styles.cardTitle}>
             {activite.nom}
           </Text>
@@ -162,9 +180,9 @@ function ActiviteCard({ activite, onChanged }: { activite: Activite; onChanged: 
           </Text>
           <View style={styles.actions}>
             <LinkButton label="Modifier l'activité" onPress={() => setEditing(true)} />
-            <LinkButton label={activite.actif ? "Arrêter l'activité" : "Reprendre l'activité"} onPress={toggle} />
+            {activite.actif && <LinkButton label="Mettre hors ligne" onPress={toggle} />}
           </View>
-          {error !== undefined && (
+          {activite.actif && error !== undefined && (
             <Text role="alert" style={styles.error}>
               {error}
             </Text>
@@ -172,8 +190,32 @@ function ActiviteCard({ activite, onChanged }: { activite: Activite; onChanged: 
         </View>
       )}
 
+      {!activite.actif && (
+        <View style={styles.slots}>
+          <Text style={styles.slotsTitle}>Étape 2 · Formules en vente</Text>
+          <Paragraph>
+            {activite.formulesEnVente === 0
+              ? 'Aucune formule en vente.'
+              : `${activite.formulesEnVente} ${activite.formulesEnVente === 1 ? 'formule' : 'formules'} en vente. Les formules se modifient dans l'écran Formules.`}
+          </Paragraph>
+          {addingFormule ? (
+            <FormuleForm
+              title="Nouvelle formule"
+              activite={activite}
+              onCancel={() => setAddingFormule(false)}
+              onSaved={() => {
+                setAddingFormule(false);
+                onChanged();
+              }}
+            />
+          ) : (
+            <LinkButton label="Ajouter une formule" onPress={() => setAddingFormule(true)} />
+          )}
+        </View>
+      )}
+
       <View style={styles.slots}>
-        <Text style={styles.slotsTitle}>Créneaux de la semaine</Text>
+        <Text style={styles.slotsTitle}>{activite.actif ? 'Créneaux de la semaine' : 'Étape 3 · Créneaux de la semaine'}</Text>
         {activite.creneaux.length === 0 && <Paragraph>Aucun créneau.</Paragraph>}
         {activite.creneaux.map((creneau) => (
           <CreneauRow key={creneau.id} creneau={creneau} onChanged={onChanged} />
@@ -191,6 +233,24 @@ function ActiviteCard({ activite, onChanged }: { activite: Activite; onChanged: 
           <LinkButton label="Ajouter un créneau" onPress={() => setAdding(true)} />
         )}
       </View>
+
+      {!activite.actif && (
+        <View style={styles.slots}>
+          <Paragraph>
+            {ready
+              ? 'Une fois en ligne, les séances sont planifiées et les clients peuvent réserver.'
+              : 'Pour mettre l\'activité en ligne, il faut au moins une formule en vente et un créneau.'}
+          </Paragraph>
+          <View style={styles.online}>
+            <Button label="Mettre en ligne" disabled={!ready} loading={busy} onPress={toggle} />
+          </View>
+          {error !== undefined && (
+            <Text role="alert" style={styles.error}>
+              {error}
+            </Text>
+          )}
+        </View>
+      )}
     </View>
   );
 }
@@ -424,48 +484,15 @@ function CreneauForm({ activiteId, onCancel, onSaved }: { activiteId: number; on
   );
 }
 
-function Choices({
-  label,
-  choices,
-  value,
-  onChange,
-  error,
-}: {
-  label: string;
-  choices: { key: number; label: string }[];
-  value: number | undefined;
-  onChange: (value: number) => void;
-  error?: string;
-}) {
-  return (
-    <View style={styles.field}>
-      <Text style={styles.label}>{label}</Text>
-      <View role="radiogroup" accessibilityLabel={label} style={styles.choices}>
-        {choices.map((choice) => {
-          const checked = choice.key === value;
-          return (
-            <Pressable
-              key={choice.key}
-              accessibilityRole="radio"
-              aria-checked={checked}
-              onPress={() => onChange(choice.key)}
-              style={[styles.choice, checked && styles.choiceChecked]}
-            >
-              <Text style={[styles.choiceLabel, checked && styles.choiceLabelChecked]}>{choice.label}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-      {error !== undefined && (
-        <Text role="alert" style={styles.error}>
-          {error}
-        </Text>
-      )}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
+  creating: {
+    maxWidth: 720,
+    gap: space.l,
+  },
+  online: {
+    width: '100%',
+    maxWidth: 340,
+  },
   heading: {
     maxWidth: 720,
     gap: space.m,
@@ -557,39 +584,6 @@ const styles = StyleSheet.create({
   },
   cancel: {
     justifyContent: 'center',
-  },
-  field: {
-    gap: space.s,
-  },
-  label: {
-    fontFamily: fonts.semibold,
-    fontSize: 14,
-    color: colors.primary,
-  },
-  choices: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: space.s,
-  },
-  choice: {
-    minHeight: sizes.touch,
-    justifyContent: 'center',
-    paddingHorizontal: space.l,
-    borderWidth: sizes.border,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-  choiceChecked: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primary,
-  },
-  choiceLabel: {
-    fontFamily: fonts.semibold,
-    fontSize: 14,
-    color: colors.primary,
-  },
-  choiceLabelChecked: {
-    color: colors.surface,
   },
   error: {
     fontFamily: fonts.regular,

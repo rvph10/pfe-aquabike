@@ -2,6 +2,7 @@ using System.ComponentModel.DataAnnotations;
 using Kineline.Api.Common;
 using Kineline.Api.Data;
 using Kineline.Api.Features.Auth;
+using Kineline.Api.Features.Planning;
 using Kineline.Api.Features.Seances;
 using Kineline.Api.Infrastructure.Email;
 using Microsoft.EntityFrameworkCore;
@@ -14,6 +15,8 @@ public record FermetureResponse(long Id, DateOnly DateDebut, DateOnly DateFin, s
 
 public record NouvelleFermetureResponse(long Id, int SeancesAnnulees, int InscritsPrevenus);
 
+public record SuppressionFermetureResponse(int SeancesRetablies);
+
 public static class FermetureEndpoints
 {
     public static void MapFermetureEndpoints(this IEndpointRouteBuilder app)
@@ -21,7 +24,10 @@ public static class FermetureEndpoints
         var fermetures = app.MapGroup("/fermetures").RequireAuthorization(Policies.Admin);
         fermetures.MapGet("/", GetComing);
         fermetures.MapPost("/", Create);
+        fermetures.MapDelete("/{id:long}", Delete);
     }
+
+    private static string CancellationMotif(string? motif) => $"Fermeture du centre : {motif}";
 
     private static async Task<IResult> GetComing(AppDbContext db, TimeProvider time, CancellationToken ct)
     {
@@ -69,7 +75,7 @@ public static class FermetureEndpoints
 
         var fermeture = new Fermeture { DateDebut = request.DateDebut, DateFin = request.DateFin, Motif = motif };
         db.Fermetures.Add(fermeture);
-        var cancelled = await SeanceCancellation.CancelAsync(db, seances, $"Fermeture du centre : {motif}", ct);
+        var cancelled = await SeanceCancellation.CancelAsync(db, seances, CancellationMotif(motif), ct);
         await transaction.CommitAsync(ct);
 
         foreach (var email in cancelled.Emails)
@@ -77,5 +83,53 @@ public static class FermetureEndpoints
             emails.Enqueue(email);
         }
         return TypedResults.Ok(new NouvelleFermetureResponse(fermeture.Id, seances.Count, cancelled.Inscrits));
+    }
+
+    // A closure entered by mistake. The sessions it cancelled open again, unless another closure, a stopped slot or
+    // activity would have kept them out of the planning. Their clients were told the session was cancelled and got
+    // their credit back: their bookings end there, and they book again if they want to come.
+    private static async Task<IResult> Delete(long id, AppDbContext db, SeanceGenerator generator, TimeProvider time, CancellationToken ct)
+    {
+        var fermeture = await db.Fermetures.FindAsync([id], ct);
+        if (fermeture is null)
+        {
+            return ApiProblem.Create(StatusCodes.Status404NotFound, ErrorCodes.NotFound, "Fermeture introuvable.");
+        }
+        if (fermeture.DateDebut <= Brussels.Today(time))
+        {
+            return ApiProblem.Create(StatusCodes.Status409Conflict, ErrorCodes.ClosureStarted,
+                "Cette fermeture a déjà commencé : elle ne se supprime plus.");
+        }
+
+        var from = Brussels.StartOf(fermeture.DateDebut);
+        var to = Brussels.StartOf(fermeture.DateFin.AddDays(1));
+        var motif = CancellationMotif(fermeture.Motif);
+        var others = await db.Fermetures
+            .Where(f => f.Id != id && f.DateDebut <= fermeture.DateFin && f.DateFin >= fermeture.DateDebut)
+            .ToListAsync(ct);
+        var seances = (await db.Seances
+                .Where(s => s.Statut == StatutSeance.Annulee && s.MotifAnnulation == motif && s.Debut >= from && s.Debut < to)
+                .Where(s => s.Activite.Actif && (s.CreneauId == null || db.Creneaux.Any(c => c.Id == s.CreneauId && c.Actif)))
+                .ToListAsync(ct))
+            .Where(s => !others.Any(f => Brussels.DateOf(s.Debut) >= f.DateDebut && Brussels.DateOf(s.Debut) <= f.DateFin))
+            .ToList();
+        foreach (var seance in seances)
+        {
+            seance.Statut = StatutSeance.Planifiee;
+            seance.MotifAnnulation = null;
+        }
+        var ids = seances.Select(s => s.Id).ToList();
+        var bookings = await db.Reservations
+            .Where(r => ids.Contains(r.SeanceId) && r.Statut == StatutReservation.Confirmee)
+            .ToListAsync(ct);
+        foreach (var reservation in bookings)
+        {
+            reservation.Statut = StatutReservation.Annulee;
+        }
+        db.Fermetures.Remove(fermeture);
+        await db.SaveChangesAsync(ct);
+        // Days the generator skipped because of the closure.
+        await generator.GenerateAsync(ct);
+        return TypedResults.Ok(new SuppressionFermetureResponse(seances.Count));
     }
 }

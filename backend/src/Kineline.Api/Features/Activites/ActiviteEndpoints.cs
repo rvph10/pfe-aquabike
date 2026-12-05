@@ -29,6 +29,7 @@ public record CreneauUpdate([Range(0, 7)] short JoursAvantLimite, TimeOnly Heure
 
 public record CreneauResponse(long Id, short JourSemaine, TimeOnly HeureDebut, short JoursAvantLimite, TimeOnly HeureLimite, bool Actif);
 
+// `FormulesEnVente`: active formulas of the activity. Without one, and without an active slot, nobody can book it.
 public record ActiviteResponse(
     long Id,
     string Nom,
@@ -36,6 +37,7 @@ public record ActiviteResponse(
     short Capacite,
     short DureeMinutes,
     bool Actif,
+    int FormulesEnVente,
     CreneauResponse[] Creneaux);
 
 public record Created(long Id);
@@ -61,6 +63,11 @@ public static class ActiviteEndpoints
             .OrderBy(c => c.JourSemaine)
             .ThenBy(c => c.HeureDebut)
             .ToListAsync(ct);
+        var formules = await db.Formules
+            .Where(f => f.Actif)
+            .GroupBy(f => f.ActiviteId)
+            .Select(g => new { ActiviteId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.ActiviteId, x => x.Count, ct);
         return TypedResults.Ok(activites.Select(a => new ActiviteResponse(
             a.Id,
             a.Nom,
@@ -68,6 +75,7 @@ public static class ActiviteEndpoints
             a.Capacite,
             a.DureeMinutes,
             a.Actif,
+            formules.GetValueOrDefault(a.Id),
             [.. creneaux.Where(c => c.ActiviteId == a.Id).Select(ToResponse)])));
     }
 
@@ -84,7 +92,8 @@ public static class ActiviteEndpoints
             Description = Clean(request.Description),
             Capacite = request.Capacite,
             DureeMinutes = request.DureeMinutes,
-            Actif = request.Actif,
+            // Offline until it has a formula on sale and a slot: see Update.
+            Actif = false,
         };
         db.Activites.Add(activite);
         await db.SaveChangesAsync(ct);
@@ -110,6 +119,13 @@ public static class ActiviteEndpoints
         if (await db.Activites.AnyAsync(a => a.Id != id && a.Nom == nom, ct))
         {
             return NameTaken(nom);
+        }
+        // Online, clients would see an activity they cannot book.
+        if (request.Actif && !activite.Actif
+            && !(await db.Formules.AnyAsync(f => f.ActiviteId == id && f.Actif, ct) && await db.Creneaux.AnyAsync(c => c.ActiviteId == id && c.Actif, ct)))
+        {
+            return ApiProblem.Create(StatusCodes.Status409Conflict, ErrorCodes.ActivityIncomplete,
+                "Ajoutez au moins une formule en vente et un créneau avant de mettre l'activité en ligne.");
         }
 
         var now = time.GetUtcNow();

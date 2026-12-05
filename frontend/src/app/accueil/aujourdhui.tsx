@@ -1,6 +1,6 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { api, ApiError } from '../../api/client';
 import { Button } from '../../components/Button';
@@ -9,9 +9,13 @@ import { LinkButton } from '../../components/LinkButton';
 import { Paragraph } from '../../components/Paragraph';
 import { StaffLayout } from '../../components/StaffLayout';
 import { Tag } from '../../components/Tag';
+import { TextField } from '../../components/TextField';
 import { Title } from '../../components/Title';
 import { colors, fonts, sizes, space } from '../../theme';
 import { addDays, Day, dayOf, formatLongDay, formatTime, today, toLongDate } from '../../utils/dates';
+
+// Four and a half rows of 80 px: the cut row shows that the list scrolls.
+const ROSTER_HEIGHT = 360;
 
 type SeanceDuJour = {
   id: number;
@@ -143,7 +147,11 @@ export default function Aujourdhui() {
                   aria-selected={chosen}
                   disabled={seance.annulee}
                   onPress={() => setSelected(seance.id)}
-                  style={[styles.seance, current && styles.seanceNow, chosen && styles.seanceChosen]}
+                  style={(state) => [
+                    styles.seance,
+                    current && styles.seanceNow,
+                    chosen ? styles.seanceChosen : !seance.annulee && isActive(state) && styles.seanceHovered,
+                  ]}
                 >
                   <View style={styles.seanceTop}>
                     <Text style={[styles.seanceTime, chosen && styles.onDark]}>
@@ -152,7 +160,7 @@ export default function Aujourdhui() {
                     {current && <Tag label="En cours" />}
                     {seance.annulee && <Tag label="Annulée" tone="neutral" />}
                   </View>
-                  <Text style={[styles.seanceName, chosen && styles.onDark]}>{seance.activite}</Text>
+                  <Tag label={seance.activite} tone="soft" />
                   {!seance.annulee && (
                     <Text style={[styles.small, chosen && styles.onDark]}>
                       {seance.inscrits}/{seance.capacite} inscrits · {seance.pointes} pointés
@@ -174,6 +182,7 @@ function Attendance({ seanceId, onChanged }: { seanceId: number; onChanged: () =
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [query, setQuery] = useState('');
   const [attempt, setAttempt] = useState(0);
   const isFuture = seance !== undefined && dayOf(seance.debut) > today();
 
@@ -231,6 +240,7 @@ function Attendance({ seanceId, onChanged }: { seanceId: number; onChanged: () =
 
   const unmarked = seance.inscrits.filter((inscrit) => inscrit.presence === 'non_pointe').length;
   const placesLeft = seance.capacite - seance.inscrits.length;
+  const shown = seance.inscrits.filter((inscrit) => matches(`${inscrit.nom} ${inscrit.prenom}`, query));
 
   return (
     <View style={styles.sheet}>
@@ -247,36 +257,64 @@ function Attendance({ seanceId, onChanged }: { seanceId: number; onChanged: () =
       {isFuture && <Paragraph>Les présences se prennent à partir du jour de la séance.</Paragraph>}
       {seance.inscrits.length === 0 && <Paragraph>Personne n'est inscrit à cette séance.</Paragraph>}
 
-      {seance.inscrits.map((inscrit) => (
-        <View key={inscrit.reservationId} style={styles.client}>
-          <View style={styles.clientText}>
-            <Text style={styles.clientName}>
-              {inscrit.nom} {inscrit.prenom}
-            </Text>
-            <Text style={styles.small}>{creditLabel(inscrit)}</Text>
-            {inscrit.finProche && <Tag label="Fin de carte proche" tone="soft" />}
+      {seance.inscrits.length > 0 && (
+        <TextField label="Rechercher un inscrit" placeholder="Nom ou prénom" value={query} onChangeText={setQuery} maxLength={80} />
+      )}
+
+      {seance.inscrits.length > 0 && (
+        <View style={styles.roster}>
+          <View style={styles.rosterHead}>
+            <Text style={styles.headCell}>Client</Text>
+            <Text style={styles.headCell}>Présence</Text>
           </View>
-          <View role="radiogroup" accessibilityLabel={`Présence de ${inscrit.prenom} ${inscrit.nom}`} style={styles.choices}>
-            {(['present', 'absent'] as const).map((presence) => {
-              const checked = inscrit.presence === presence;
-              return (
-                <Pressable
-                  key={presence}
-                  accessibilityRole="radio"
-                  aria-checked={checked}
-                  disabled={busy || isFuture}
-                  onPress={() => mark(inscrit, presence)}
-                  style={[styles.choice, checked && styles.choiceChecked]}
-                >
-                  <Text style={[styles.choiceLabel, checked && styles.choiceLabelChecked]}>
-                    {presence === 'present' ? 'Présent' : 'Absent'}
+          <ScrollView nestedScrollEnabled style={styles.rosterScroll}>
+            {shown.length === 0 && <Text style={[styles.small, styles.noMatch]}>{`Aucun inscrit ne correspond à « ${query.trim()} ».`}</Text>}
+            {shown.map((inscrit, index) => (
+              <View key={inscrit.reservationId} style={[styles.client, index > 0 && styles.divider]}>
+                <View style={styles.clientText}>
+                  <Text style={styles.clientName}>
+                    {inscrit.nom} {inscrit.prenom}
                   </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+                  <Text style={styles.small}>{creditLabel(inscrit)}</Text>
+                  {inscrit.finProche && <Tag label="Fin de carte proche" tone="soft" />}
+                </View>
+                <View role="radiogroup" accessibilityLabel={`Présence de ${inscrit.prenom} ${inscrit.nom}`} style={styles.choices}>
+                  {(['present', 'absent'] as const).map((presence) => {
+                    const checked = inscrit.presence === presence;
+                    const tone = presence === 'present' ? presenceStyles.present : presenceStyles.absent;
+                    const label = presence === 'present' ? 'Présent' : 'Absent';
+                    return (
+                      <Pressable
+                        key={presence}
+                        accessibilityRole="radio"
+                        accessibilityLabel={label}
+                        aria-checked={checked}
+                        disabled={busy || isFuture}
+                        onPress={() => mark(inscrit, presence)}
+                        style={(state) => [
+                          styles.choice,
+                          checked ? tone.checked : !busy && !isFuture && isActive(state) && tone.hovered,
+                        ]}
+                      >
+                        {(state) => (
+                          <Text
+                            style={[
+                              styles.choiceLabel,
+                              checked ? styles.choiceLabelChecked : !busy && !isFuture && isActive(state) && tone.label,
+                            ]}
+                          >
+                            {label}
+                          </Text>
+                        )}
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            ))}
+          </ScrollView>
         </View>
-      ))}
+      )}
 
       {error !== undefined && (
         <Text role="alert" style={styles.error}>
@@ -318,6 +356,31 @@ function Attendance({ seanceId, onChanged }: { seanceId: number; onChanged: () =
   );
 }
 
+// Hovered on a computer, pressed on a phone. `hovered` only exists on web.
+function isActive(state: { pressed: boolean; hovered?: boolean }): boolean {
+  return state.pressed || state.hovered === true;
+}
+
+// Each word of the search, in any order, case and accents ignored: "anne lambert" finds "Lambert Anne".
+function matches(name: string, query: string): boolean {
+  const plain = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  return plain(query).split(/\s+/).every((word) => plain(name).includes(word));
+}
+
+// Present in green and absent in red, on hover and once marked. The word is always written out.
+const presenceStyles = {
+  present: StyleSheet.create({
+    checked: { borderColor: colors.success, backgroundColor: colors.success },
+    hovered: { borderColor: colors.success, backgroundColor: colors.surfaceAlt },
+    label: { color: colors.success },
+  }),
+  absent: StyleSheet.create({
+    checked: { borderColor: colors.error, backgroundColor: colors.error },
+    hovered: { borderColor: colors.error, backgroundColor: colors.surfaceAlt },
+    label: { color: colors.error },
+  }),
+};
+
 const styles = StyleSheet.create({
   heading: {
     gap: space.s,
@@ -354,6 +417,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     borderColor: colors.primary,
   },
+  seanceHovered: {
+    borderColor: colors.primary,
+    backgroundColor: colors.surfaceAlt,
+  },
   seanceTop: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -364,11 +431,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.extrabold,
     fontSize: 16,
     color: colors.primary,
-  },
-  seanceName: {
-    fontFamily: fonts.semibold,
-    fontSize: 16,
-    color: colors.text,
   },
   onDark: {
     color: colors.surface,
@@ -393,14 +455,42 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     color: colors.primary,
   },
+  roster: {
+    borderWidth: sizes.border,
+    borderColor: colors.border,
+  },
+  rosterHead: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: space.m,
+    paddingHorizontal: space.l,
+    backgroundColor: colors.primary,
+  },
+  headCell: {
+    fontFamily: fonts.bold,
+    fontSize: 12,
+    letterSpacing: 0.7,
+    textTransform: 'uppercase',
+    color: colors.surface,
+  },
+  rosterScroll: {
+    maxHeight: ROSTER_HEIGHT,
+  },
   client: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
     gap: space.m,
     paddingVertical: space.m,
-    borderBottomWidth: sizes.border,
-    borderBottomColor: colors.border,
+    paddingHorizontal: space.l,
+  },
+  // Between rows only: the frame draws the outer lines, even where the list is cut.
+  divider: {
+    borderTopWidth: sizes.border,
+    borderTopColor: colors.border,
+  },
+  noMatch: {
+    padding: space.l,
   },
   clientText: {
     flexGrow: 1,
@@ -425,10 +515,6 @@ const styles = StyleSheet.create({
     borderWidth: sizes.border,
     borderColor: colors.border,
     backgroundColor: colors.surface,
-  },
-  choiceChecked: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primary,
   },
   choiceLabel: {
     fontFamily: fonts.semibold,

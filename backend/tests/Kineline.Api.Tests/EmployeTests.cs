@@ -203,6 +203,21 @@ public class EmployeTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Coach_keeps_their_role_when_renamed()
+    {
+        var (_, admin) = await NewEmployeeAsync(RoleEmploye.Admin);
+        var (coach, coachEmail) = await SeedAsync(u => u.Employe = new Employe { Role = RoleEmploye.Coach });
+        var (student, _) = await SeedAsync(u => u.Employe = new Employe { Role = RoleEmploye.Accueil });
+
+        var rename = await admin.PutAsJsonAsync($"/employes/{coach}", Request(coachEmail, role: "coach", prenom: "Lucas"));
+        var promote = await admin.PutAsJsonAsync($"/employes/{student}", Request(NewEmail(), role: "coach"));
+
+        Assert.Equal(HttpStatusCode.NoContent, rename.StatusCode);
+        Assert.Equal(new EmployeSummary(coach, "Lucas", "Haddad", coachEmail, "coach", true, false), await FindAsync(admin, coach));
+        Assert.Equal(HttpStatusCode.BadRequest, promote.StatusCode);
+    }
+
+    [Fact]
     public async Task Only_admins_manage_employees()
     {
         var (_, desk) = await NewEmployeeAsync(RoleEmploye.Accueil);

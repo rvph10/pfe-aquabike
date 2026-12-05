@@ -167,7 +167,7 @@ function EmployeForm({
   const [prenom, setPrenom] = useState(employe?.prenom ?? '');
   const [nom, setNom] = useState(employe?.nom ?? '');
   const [email, setEmail] = useState(employe?.email ?? '');
-  const [role, setRole] = useState<Role | undefined>(employe?.role === 'coach' ? undefined : employe?.role);
+  const [role, setRole] = useState<Role | undefined>(employe?.role);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string>();
   const [done, setDone] = useState<string>();
@@ -237,7 +237,7 @@ function EmployeForm({
         <View style={styles.field}>
           <Text style={styles.label}>Rôle</Text>
           <View role="radiogroup" accessibilityLabel="Rôle" style={styles.choices}>
-            {roleChoices.map((choice) => {
+            {(employe?.role === 'coach' ? [...roleChoices, { key: 'coach' as const, label: roleLabels.coach }] : roleChoices).map((choice) => {
               const checked = choice.key === role;
               return (
                 <Pressable

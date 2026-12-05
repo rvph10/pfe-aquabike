@@ -1,21 +1,101 @@
-import { StyleSheet, Text } from 'react-native';
+import { initPaymentSheet, initStripe, PaymentSheetError, presentPaymentSheet } from '@stripe/stripe-react-native';
+import { useRouter } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
 
-import { colors, fonts } from '../theme';
+import { colors, fonts, space } from '../theme';
+import { formatPrice } from '../utils/prices';
+import { Button } from './Button';
 
-// The web version, with Stripe's payment form, is in StripeForm.web.tsx.
+// The web version, with Stripe's payment form inside the page, is in StripeForm.web.tsx.
 export type StripeFormProps = {
   clientSecret: string;
+  reference: string;
+  total: number;
 };
 
-// Stripe's form needs a web page: on the phone app, paying online is not available yet.
-export function StripeForm(_props: StripeFormProps) {
-  return <Text style={styles.text}>Le paiement en ligne se fait pour l'instant depuis le site web.</Text>;
+const publishableKey = process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY;
+
+// Same look as the rest of the app: square corners and the Kineline colours.
+const appearance = {
+  shapes: { borderRadius: 0 },
+  colors: {
+    primary: colors.primary,
+    background: colors.surface,
+    componentBorder: colors.border,
+    primaryText: colors.text,
+    secondaryText: colors.muted,
+    danger: colors.error,
+  },
+  primaryButton: {
+    colors: { background: colors.accent, text: colors.primary },
+    shapes: { borderRadius: 0 },
+  },
+};
+
+// Stripe's native payment sheet. The webhook activates the cards; the next screen waits for it.
+export function StripeForm({ clientSecret, reference, total }: StripeFormProps) {
+  const router = useRouter();
+  const [ready, setReady] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+
+  const present = useCallback(async () => {
+    setBusy(true);
+    setError(undefined);
+    const result = await presentPaymentSheet();
+    setBusy(false);
+    if (result.error === undefined) router.replace({ pathname: '/paiement-reussi', params: { ref: reference } });
+    // Closing the sheet keeps the order: the client can open it again.
+    else if (result.error.code !== PaymentSheetError.Canceled) setError(result.error.localizedMessage ?? result.error.message);
+  }, [reference, router]);
+
+  useEffect(() => {
+    if (publishableKey === undefined) {
+      setError("Le paiement en ligne n'est pas disponible pour le moment.");
+      return;
+    }
+    let cancelled = false;
+    setReady(false);
+    setError(undefined);
+    initStripe({ publishableKey })
+      .then(() => initPaymentSheet({ paymentIntentClientSecret: clientSecret, merchantDisplayName: 'Kineline', appearance }))
+      .then((result) => {
+        if (cancelled) return;
+        if (result.error !== undefined) {
+          setError(result.error.localizedMessage ?? result.error.message);
+          return;
+        }
+        setReady(true);
+        present();
+      })
+      .catch(() => {
+        if (!cancelled) setError('Impossible de charger le paiement. Vérifiez votre connexion.');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [clientSecret, present]);
+
+  return (
+    <View style={styles.root}>
+      {error !== undefined && (
+        <Text role="alert" style={styles.error}>
+          {error}
+        </Text>
+      )}
+      <Button label={`Payer ${formatPrice(total)}`} onPress={present} loading={!ready || busy} disabled={publishableKey === undefined} />
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
-  text: {
+  root: {
+    gap: space.m,
+  },
+  error: {
     fontFamily: fonts.semibold,
     fontSize: 14,
-    color: colors.primary,
+    color: colors.error,
   },
 });

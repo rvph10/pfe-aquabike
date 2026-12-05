@@ -1,4 +1,5 @@
-import { initPaymentSheet, initStripe, PaymentSheetError, presentPaymentSheet } from '@stripe/stripe-react-native';
+import { handleURLCallback, initPaymentSheet, initStripe, PaymentSheetError, presentPaymentSheet } from '@stripe/stripe-react-native';
+import * as Linking from 'expo-linking';
 import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
@@ -15,6 +16,9 @@ export type StripeFormProps = {
 };
 
 const publishableKey = process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY;
+
+// Where the bank's or Klarna's page sends the client back. src/app/+native-intent.tsx keeps the router off this link.
+const returnURL = Linking.createURL('stripe-redirect');
 
 // Same look as the rest of the app: square corners and the Kineline colours.
 const appearance = {
@@ -50,6 +54,12 @@ export function StripeForm({ clientSecret, reference, total }: StripeFormProps) 
     else if (result.error.code !== PaymentSheetError.Canceled) setError(result.error.localizedMessage ?? result.error.message);
   }, [reference, router]);
 
+  // The link back from the bank's page closes Stripe's web view on iOS.
+  useEffect(() => {
+    const subscription = Linking.addEventListener('url', ({ url }) => handleURLCallback(url));
+    return () => subscription.remove();
+  }, []);
+
   useEffect(() => {
     if (publishableKey === undefined) {
       setError("Le paiement en ligne n'est pas disponible pour le moment.");
@@ -58,8 +68,8 @@ export function StripeForm({ clientSecret, reference, total }: StripeFormProps) 
     let cancelled = false;
     setReady(false);
     setError(undefined);
-    initStripe({ publishableKey })
-      .then(() => initPaymentSheet({ paymentIntentClientSecret: clientSecret, merchantDisplayName: 'Kineline', appearance }))
+    initStripe({ publishableKey, urlScheme: returnURL })
+      .then(() => initPaymentSheet({ paymentIntentClientSecret: clientSecret, merchantDisplayName: 'Kineline', appearance, returnURL }))
       .then((result) => {
         if (cancelled) return;
         if (result.error !== undefined) {

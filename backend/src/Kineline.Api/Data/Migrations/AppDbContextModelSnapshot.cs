@@ -790,6 +790,10 @@ namespace Kineline.Api.Data.Migrations
                         .HasColumnType("text")
                         .HasColumnName("motif");
 
+                    b.Property<int>("Semaines")
+                        .HasColumnType("integer")
+                        .HasColumnName("semaines");
+
                     b.Property<StatutSuspension>("Statut")
                         .HasColumnType("statut_suspension")
                         .HasColumnName("statut");

@@ -26,6 +26,7 @@ const groups = [
       { key: 'activites', label: 'Activités', href: '/admin/activites' },
       { key: 'formules', label: 'Formules', href: '/admin/formules' },
       { key: 'fermetures', label: 'Fermetures', href: '/admin/fermetures' },
+      { key: 'suspensions', label: 'Suspensions', href: '/admin/suspensions' },
     ],
   },
 ] as const;
@@ -48,7 +49,7 @@ export function StaffLayout({ active, children }: { active: Section; children: R
         {groups
           .filter((group) => !group.adminOnly || roles.includes('admin'))
           .map((group) => (
-            <View key={group.label}>
+            <View key={group.label} style={styles.group}>
               {wide && <Text style={styles.section}>{group.label}</Text>}
               <View style={wide ? styles.linksWide : styles.links}>
                 {group.links.map((link) => {
@@ -124,8 +125,13 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     color: colors.muted,
   },
+  // On a phone a group's links wrap instead of running off the screen.
+  group: {
+    maxWidth: '100%',
+  },
   links: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
   },
   linksWide: {
     gap: space.xs,

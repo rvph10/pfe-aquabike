@@ -19,7 +19,11 @@ const MAX_WIDTH = 1200;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const FILE_TYPES = ['image/jpeg', 'image/png', 'application/pdf'];
 
-const steps = ['Vous envoyez le certificat.', 'La date de fin de vos cartes est reculée tout de suite.', 'Le certificat est gardé 3 mois, puis supprimé.'];
+const steps = [
+  'Vous envoyez le certificat.',
+  'La date de fin de vos cartes est reculée tout de suite.',
+  "Kineline vérifie le certificat et vous confirme la durée par email. Le certificat est ensuite supprimé, au plus tard après 3 mois.",
+];
 
 type Card = { id: number; activite: string; formule: string; seancesRestantes: number | null; dateFin: string | null };
 
@@ -125,6 +129,7 @@ export default function DeclareIllness() {
                 </View>
               ))}
             </View>
+            <Paragraph>Kineline vérifie votre certificat, puis vous confirme la durée par email.</Paragraph>
             <View style={styles.inlineButton}>
               <Button label="Voir mes cartes" onPress={() => router.replace('/mes-cartes')} />
             </View>
@@ -222,7 +227,7 @@ export default function DeclareIllness() {
                   style={styles.consent}
                 >
                   <View style={[styles.box, consent && styles.boxChecked]}>{consent && <View style={styles.boxMark} />}</View>
-                  <Text style={styles.consentText}>J'accepte que Kineline conserve ce certificat 3 mois. Il est supprimé ensuite.</Text>
+                  <Text style={styles.consentText}>J'accepte que Kineline conserve ce certificat le temps de le vérifier, 3 mois au plus.</Text>
                 </Pressable>
                 {errors.consent !== undefined && (
                   <Text role="alert" style={styles.error}>
@@ -236,7 +241,7 @@ export default function DeclareIllness() {
                   {formError}
                 </Text>
               )}
-              {wide ? <View style={styles.inlineButton}>{submitButton}</View> : <Text style={styles.small}>Vos cartes sont prolongées dès l'envoi.</Text>}
+              {wide ? <View style={styles.inlineButton}>{submitButton}</View> : <Text style={styles.small}>Vos cartes sont prolongées dès l'envoi. Kineline vérifie ensuite le certificat.</Text>}
             </View>
 
             {wide && (

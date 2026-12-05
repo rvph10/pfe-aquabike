@@ -23,7 +23,7 @@ type Credit = {
 };
 
 type Offre = {
-  statut: 'ouverte' | 'confirmee' | 'refusee' | 'expiree' | 'annulee';
+  statut: 'ouverte' | 'confirmee' | 'refusee' | 'expiree' | 'en_attente' | 'annulee';
   activite: string;
   debut: string;
   fin: string;
@@ -41,6 +41,8 @@ const closed: Record<Exclude<Offre['statut'], 'ouverte'>, string> = {
   confirmee: 'Vous avez déjà confirmé cette place. Elle se trouve dans vos réservations.',
   refusee: 'Vous avez refusé cette place. Elle a été proposée à la personne suivante.',
   expiree: 'Le délai pour répondre est dépassé. La place a été proposée à la personne suivante.',
+  en_attente:
+    "Cette place n'est plus disponible : un équipement est hors service. Vous gardez votre rang dans la liste d'attente et recevrez un mail si une place se libère.",
   annulee: 'Cette séance a été annulée par le centre.',
 };
 

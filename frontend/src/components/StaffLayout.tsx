@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import { ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '../auth/AuthProvider';
 import { isActive } from './isActive';
@@ -41,10 +42,11 @@ export function StaffLayout({ active, children }: { active: Section; children: R
   const router = useRouter();
   const { signOut, roles } = useAuth();
   const { width } = useWindowDimensions();
+  const { top } = useSafeAreaInsets();
   const wide = width >= WIDE;
 
   return (
-    <View style={[styles.root, wide && styles.rootWide]}>
+    <View style={[styles.root, wide && styles.rootWide, { paddingTop: top }]}>
       <View role="navigation" style={[styles.menu, wide && styles.menuWide]}>
         <Pressable accessibilityRole="link" accessibilityLabel="Site Kineline" onPress={() => router.navigate('/')} style={styles.logo}>
           <Logo height={28} />

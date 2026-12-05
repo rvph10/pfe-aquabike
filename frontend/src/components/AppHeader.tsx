@@ -1,6 +1,7 @@
 import { usePathname, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
 import { HostInstance, Modal, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View, ViewStyle } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { isStaff, useAuth } from '../auth/AuthProvider';
 import { useCart } from '../cart/CartProvider';
@@ -32,6 +33,7 @@ export function AppHeader() {
   const pathname = usePathname();
   const { status, roles } = useAuth();
   const { width } = useWindowDimensions();
+  const { top } = useSafeAreaInsets();
   const wide = width >= WIDE;
   const signedIn = status === 'signedIn';
   const tabs: readonly { label: string; href: string }[] = [
@@ -63,7 +65,8 @@ export function AppHeader() {
   );
 
   return (
-    <View style={[styles.header, wide && styles.headerWide]}>
+    // On phones the header starts below the notch.
+    <View style={[styles.header, wide && styles.headerWide, { paddingTop: top + (wide ? space.l : space.m) }]}>
       <View style={[styles.inner, !wide && styles.innerNarrow]}>
         <Pressable
           accessibilityRole="link"

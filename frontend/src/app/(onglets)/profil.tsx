@@ -9,6 +9,7 @@ import { Button } from '../../components/Button';
 import { CartButtonSpacer } from '../../components/CartButton';
 import { LinkButton } from '../../components/LinkButton';
 import { Paragraph } from '../../components/Paragraph';
+import { SignInPrompt } from '../../components/SignInPrompt';
 import { TextField } from '../../components/TextField';
 import { Title } from '../../components/Title';
 import { colors, fonts, sizes, space } from '../../theme';
@@ -26,7 +27,13 @@ type Me = {
   adresse: string | null;
 };
 
-export default function Profile() {
+// A visitor only reaches this tab in the app, where it invites them to sign in.
+export default function ProfileScreen() {
+  const { status } = useAuth();
+  return status === 'signedIn' ? <Profile /> : <SignInPrompt title="Compte" text="Connectez-vous pour réserver vos séances, suivre vos réservations et le solde de vos cartes." />;
+}
+
+function Profile() {
   const router = useRouter();
   const { signOut } = useAuth();
   const { width } = useWindowDimensions();

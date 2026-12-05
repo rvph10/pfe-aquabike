@@ -8,6 +8,7 @@ import { useCart } from '../cart/CartProvider';
 import { ActivityCard } from '../components/ActivityCard';
 import { AppHeader } from '../components/AppHeader';
 import { Button } from '../components/Button';
+import { CartButtonSpacer } from '../components/CartButton';
 import { CoverImage } from '../components/CoverImage';
 import { LinkButton } from '../components/LinkButton';
 import { Paragraph } from '../components/Paragraph';
@@ -208,6 +209,7 @@ export default function Home() {
       <View style={[styles.page, styles.footer]}>
         <Text style={styles.footerText}>Kineline · Rue du Boulet 9-15, 1480 Tubize</Text>
       </View>
+      <CartButtonSpacer />
     </ScrollView>
   );
 }

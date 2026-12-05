@@ -6,7 +6,7 @@
     "@expo-google-fonts/poppins": "^0.4.1",
     "@expo/metro-runtime": "~58.0.17",
     "@react-native-community/datetimepicker": "~9.2.1",
-    "@stripe/stripe-react-native": "^0.81.0",
+    "@stripe/stripe-react-native": "0.81.0",
     "expo": "~58.1.0",
     "expo-constants": "~58.0.16",
     "expo-document-picker": "~58.0.5",

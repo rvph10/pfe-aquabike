@@ -1,17 +1,18 @@
+import { useRouter } from 'expo-router';
 import { ReactNode, useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import { api, ApiError } from '../api/client';
-import { useAuth } from '../auth/AuthProvider';
-import { AppHeader } from '../components/AppHeader';
-import { Button } from '../components/Button';
-import { CartButtonSpacer } from '../components/CartButton';
-import { LinkButton } from '../components/LinkButton';
-import { Paragraph } from '../components/Paragraph';
-import { TextField } from '../components/TextField';
-import { Title } from '../components/Title';
-import { colors, fonts, sizes, space } from '../theme';
-import { toLongDate } from '../utils/dates';
+import { api, ApiError } from '../../api/client';
+import { useAuth } from '../../auth/AuthProvider';
+import { AppHeader } from '../../components/AppHeader';
+import { Button } from '../../components/Button';
+import { CartButtonSpacer } from '../../components/CartButton';
+import { LinkButton } from '../../components/LinkButton';
+import { Paragraph } from '../../components/Paragraph';
+import { TextField } from '../../components/TextField';
+import { Title } from '../../components/Title';
+import { colors, fonts, sizes, space } from '../../theme';
+import { toLongDate } from '../../utils/dates';
 
 const WIDE = 900;
 const MAX_WIDTH = 1200;
@@ -26,6 +27,7 @@ type Me = {
 };
 
 export default function Profile() {
+  const router = useRouter();
   const { signOut } = useAuth();
   const { width } = useWindowDimensions();
   const wide = width >= WIDE;
@@ -63,6 +65,10 @@ export default function Profile() {
             </View>
             <View style={wide && styles.side}>
               <Card title="Compte">
+                {/* On the web this link is in the account menu of the header, which the app does not show. */}
+                {Platform.OS !== 'web' && (
+                  <LinkButton label="Déclarer une maladie" onPress={() => router.push('/declarer-maladie')} />
+                )}
                 <Button label="Se déconnecter" variant="secondary" onPress={signOut} />
               </Card>
             </View>

@@ -2,18 +2,18 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import { api, ApiError } from '../api/client';
-import { AppHeader } from '../components/AppHeader';
-import { Button } from '../components/Button';
-import { CancelTag } from '../components/CancelTag';
-import { CartButtonSpacer } from '../components/CartButton';
-import { LinkButton } from '../components/LinkButton';
-import { Paragraph } from '../components/Paragraph';
-import { SeanceDialog } from '../components/SeanceDialog';
-import { Tag } from '../components/Tag';
-import { Title } from '../components/Title';
-import { colors, fonts, sizes, space } from '../theme';
-import { dayOf, formatDayNumber, formatDeadline, formatLongDay, formatTime, formatWeekday, today } from '../utils/dates';
+import { api, ApiError } from '../../api/client';
+import { AppHeader } from '../../components/AppHeader';
+import { Button } from '../../components/Button';
+import { CancelTag } from '../../components/CancelTag';
+import { CartButtonSpacer } from '../../components/CartButton';
+import { LinkButton } from '../../components/LinkButton';
+import { Paragraph } from '../../components/Paragraph';
+import { SeanceDialog } from '../../components/SeanceDialog';
+import { Tag } from '../../components/Tag';
+import { Title } from '../../components/Title';
+import { colors, fonts, sizes, space } from '../../theme';
+import { dayOf, formatDayNumber, formatDeadline, formatLongDay, formatTime, formatWeekday, today } from '../../utils/dates';
 
 const WIDE = 900;
 // Non-breaking spaces: the number must not be split across two lines.

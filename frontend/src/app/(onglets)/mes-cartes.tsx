@@ -2,17 +2,17 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { LayoutChangeEvent, PanResponder, Pressable, ScrollView, ScrollViewInstance, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import { api, ApiError } from '../api/client';
-import { AppHeader } from '../components/AppHeader';
-import { Button } from '../components/Button';
-import { CartButtonSpacer } from '../components/CartButton';
-import { LinkButton } from '../components/LinkButton';
-import { Paragraph } from '../components/Paragraph';
-import { Tag } from '../components/Tag';
-import { Title } from '../components/Title';
-import { colors, fonts, sizes, space } from '../theme';
-import { dayOf, formatShortDate, today, toLongDate } from '../utils/dates';
-import { formatPrice } from '../utils/prices';
+import { api, ApiError } from '../../api/client';
+import { AppHeader } from '../../components/AppHeader';
+import { Button } from '../../components/Button';
+import { CartButtonSpacer } from '../../components/CartButton';
+import { LinkButton } from '../../components/LinkButton';
+import { Paragraph } from '../../components/Paragraph';
+import { Tag } from '../../components/Tag';
+import { Title } from '../../components/Title';
+import { colors, fonts, sizes, space } from '../../theme';
+import { dayOf, formatShortDate, today, toLongDate } from '../../utils/dates';
+import { formatPrice } from '../../utils/prices';
 
 const WIDE = 900;
 const MAX_WIDTH = 1200;

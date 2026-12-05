@@ -196,7 +196,7 @@ function ActiviteCard({ activite, onChanged }: { activite: Activite; onChanged: 
           <Paragraph>
             {activite.formulesEnVente === 0
               ? 'Aucune formule en vente.'
-              : `${activite.formulesEnVente} ${activite.formulesEnVente === 1 ? 'formule' : 'formules'} en vente. Elles se modifient dans l'écran Formules.`}
+              : `${activite.formulesEnVente} ${activite.formulesEnVente === 1 ? 'formule' : 'formules'} en vente. Les formules se modifient dans l'écran Formules.`}
           </Paragraph>
           {addingFormule ? (
             <FormuleForm

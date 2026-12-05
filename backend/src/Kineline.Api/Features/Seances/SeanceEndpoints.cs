@@ -77,8 +77,9 @@ public static class SeanceEndpoints
     }
 
     // A machine out of order takes a place off one session; the place is given back once it is repaired, never above
-    // the activity's capacity. Places held for the waiting list go first, then the clients booked last, who get their
-    // session back and an email.
+    // the activity's capacity. Places held for the waiting list go first: those clients did not let their offer lapse,
+    // so they go back in line at their rank. Then the clients booked last lose their place, get their session back and
+    // an email.
     private static async Task<IResult> SetCapacity(
         long id,
         CapaciteRequest request,
@@ -126,7 +127,8 @@ public static class SeanceEndpoints
         var excess = booked.Count + held.Count - seance.Capacite;
         foreach (var offer in held.Take(Math.Max(0, excess)))
         {
-            offer.Statut = StatutAttente.Expiree;
+            // The token is kept: the link of the offer email then says the place is gone and the client still waits.
+            offer.Statut = StatutAttente.EnAttente;
         }
         var removed = booked.Take(Math.Max(0, excess - held.Count)).ToList();
         foreach (var reservation in removed)

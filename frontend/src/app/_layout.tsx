@@ -68,6 +68,7 @@ function Screens() {
         <Stack.Screen name="admin/employes" />
         <Stack.Screen name="admin/fermetures" />
         <Stack.Screen name="admin/formules" />
+        <Stack.Screen name="admin/statistiques" />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && profileRequired} redirectTo={fallback}>
         <Stack.Screen name="complete-profile" />

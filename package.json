@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "dev": "node scripts/dev.mjs",
+    "mobile": "node scripts/mobile.mjs",
     "stop": "docker compose down",
     "test": "dotnet test backend && npm --prefix frontend run typecheck"
   }

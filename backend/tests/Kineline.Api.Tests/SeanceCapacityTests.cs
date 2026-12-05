@@ -208,6 +208,22 @@ public class SeanceCapacityTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task A_session_held_up_by_its_bookings_follows_a_raise()
+    {
+        var admin = await NewEmployeeAsync(RoleEmploye.Admin);
+        var seance = await NewSeanceAsync(capacite: 16);
+        await BookAsync(seance, "Anne", minutesAgo: 30);
+        await BookAsync(seance, "Claire", minutesAgo: 5);
+        var nom = await ReadAsync(db => db.Activites.Where(a => a.Id == seance.ActiviteId).Select(a => a.Nom).SingleAsync());
+
+        await admin.PutAsJsonAsync($"/activites/{seance.ActiviteId}", new { nom, capacite = 1, dureeMinutes = 45, actif = true });
+        Assert.Equal(2, await ReadAsync(db => db.Seances.Where(s => s.Id == seance.Id).Select(s => s.Capacite).SingleAsync()));
+
+        await admin.PutAsJsonAsync($"/activites/{seance.ActiviteId}", new { nom, capacite = 18, dureeMinutes = 45, actif = true });
+        Assert.Equal(18, await ReadAsync(db => db.Seances.Where(s => s.Id == seance.Id).Select(s => s.Capacite).SingleAsync()));
+    }
+
+    [Fact]
     public async Task Places_stay_between_one_and_the_activity_capacity()
     {
         var admin = await NewEmployeeAsync(RoleEmploye.Admin);

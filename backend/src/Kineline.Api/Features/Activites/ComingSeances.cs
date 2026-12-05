@@ -11,14 +11,15 @@ public static class ComingSeances
     private const string MotifArret = "Créneau arrêté";
 
     // `ancienneCapacite`: the activity's capacity before the change. A session with fewer places lost them to a
-    // machine out of order: it keeps that number, unless the activity now has even fewer.
+    // machine out of order: it keeps that number, unless the activity now has even fewer. One with more places is
+    // held up by its bookings after a lower capacity: it follows the activity like the others.
     public static async Task FollowActiviteAsync(AppDbContext db, Activite activite, short ancienneCapacite, DateTimeOffset now, CancellationToken ct)
     {
         // The capacity never goes below the clients already booked.
         await db.Database.ExecuteSqlAsync($"""
             UPDATE seance s
             SET capacite = GREATEST(
-                    CASE WHEN s.capacite = {ancienneCapacite} THEN {activite.Capacite} ELSE LEAST(s.capacite, {activite.Capacite}) END,
+                    CASE WHEN s.capacite >= {ancienneCapacite} THEN {activite.Capacite} ELSE LEAST(s.capacite, {activite.Capacite}) END,
                     (SELECT count(*) FROM reservation r WHERE r.seance_id = s.id AND r.statut = 'confirmee')),
                 fin = s.debut + make_interval(mins => {(int)activite.DureeMinutes})
             WHERE s.activite_id = {activite.Id} AND s.debut > {now} AND s.statut = 'planifiee'

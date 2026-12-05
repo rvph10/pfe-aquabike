@@ -11,6 +11,7 @@ import { Tag } from '../../components/Tag';
 import { TextField } from '../../components/TextField';
 import { Title } from '../../components/Title';
 import { colors, fonts, sizes, space } from '../../theme';
+import { formatPrice } from '../../utils/prices';
 
 type ActiviteChoix = { id: number; nom: string; actif: boolean };
 
@@ -34,11 +35,9 @@ function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 
-const euros = new Intl.NumberFormat('fr-BE', { style: 'currency', currency: 'EUR' });
-
 function describe(formule: Formule): string {
   const seances = formule.nbSeances === null ? 'Séances illimitées' : plural(formule.nbSeances, 'séance', 'séances');
-  return `${seances} · valable ${plural(formule.validiteSemaines, 'semaine', 'semaines')} · ${euros.format(formule.prix)}`;
+  return `${seances} · valable ${plural(formule.validiteSemaines, 'semaine', 'semaines')} · ${formatPrice(formule.prix)}`;
 }
 
 // B7 (UC21): the admin manages the price list. A sold formula is archived, never changed.

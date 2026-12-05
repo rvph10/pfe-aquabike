@@ -4,6 +4,7 @@ import { Platform, Pressable, StyleSheet, Text, View, ViewStyle } from 'react-na
 import { ActiviteFormules, Formule } from '../data/formules';
 import { colors, fonts, sizes, space } from '../theme';
 import { Paragraph } from './Paragraph';
+import { formatPrice } from '../utils/prices';
 
 const CHECK = 22;
 const ICON = 56;
@@ -65,7 +66,7 @@ export function ActivityCard({ activity, selected, onSelect }: Props) {
             >
               <View style={styles.check}>{checked && <View style={styles.checkMark} />}</View>
               <Text style={[styles.passText, styles.passLabel]}>{formule.nom}</Text>
-              <Text style={styles.price}>{formule.prix} €</Text>
+              <Text style={styles.price}>{formatPrice(formule.prix)}</Text>
             </Pressable>
           );
         })}

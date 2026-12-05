@@ -15,6 +15,7 @@ import { TextField } from '../../components/TextField';
 import { Title } from '../../components/Title';
 import { colors, fonts, sizes, space } from '../../theme';
 import { addDays, dayOf, formatLongDay, formatTime, toLongDate, today } from '../../utils/dates';
+import { formatPrice } from '../../utils/prices';
 
 const WIDE = 1100;
 
@@ -443,7 +444,7 @@ function CardSummary({ card }: { card: Card }) {
       </Text>
       {card.paiement !== null && (
         <Text style={styles.small}>
-          Payée {card.paiement.montant} € {paymentMethods[card.paiement.moyen]}
+          Payée {formatPrice(card.paiement.montant)} {paymentMethods[card.paiement.moyen]}
           {card.paiement.payeLe !== null && ` le ${toLongDate(dayOf(card.paiement.payeLe))}`}
         </Text>
       )}

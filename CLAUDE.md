@@ -3,7 +3,7 @@
 Consignes communes de l'équipe pour Claude Code. Préférences perso : `CLAUDE.local.md` (ignoré par git).
 
 App de réservation pour un centre de kiné (Tubize) : Aquabike, Aquagym senior, Aquapower.
-Clients (dont des seniors), accueil (étudiant), admins, coachs.
+Clients (dont des seniors), accueil (étudiant), admins.
 
 ## Stack et commandes
 

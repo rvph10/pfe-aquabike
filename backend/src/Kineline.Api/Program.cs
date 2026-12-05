@@ -22,6 +22,7 @@ using Kineline.Api.Infrastructure.Email;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
+using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -95,7 +96,13 @@ if (app.Environment.IsDevelopment())
 
 await using (var scope = app.Services.CreateAsyncScope())
 {
-    await scope.ServiceProvider.GetRequiredService<AppDbContext>().Database.MigrateAsync();
+    var database = scope.ServiceProvider.GetRequiredService<AppDbContext>().Database;
+    await database.MigrateAsync();
+    // A migration can rebuild an enum type by hand (RemoveCoachRole does): Npgsql would keep reading it with the old
+    // type id, and every query on that column would fail until the next restart.
+    await database.OpenConnectionAsync();
+    await ((NpgsqlConnection)database.GetDbConnection()).ReloadTypesAsync();
+    await database.CloseConnectionAsync();
     if (app.Environment.IsDevelopment())
     {
         await DevSeed.RunAsync(scope.ServiceProvider);

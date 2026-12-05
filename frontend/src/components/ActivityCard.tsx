@@ -54,7 +54,7 @@ export function ActivityCard({ activity, selected, onSelect }: Props) {
               key={formule.id}
               accessibilityRole="radio"
               accessibilityLabel={`${formule.nom}, ${formule.prix} euros`}
-              accessibilityState={{ checked }}
+              aria-checked={checked}
               onPress={() => onSelect(checked ? null : formule)}
               style={(state) => [
                 styles.pass,

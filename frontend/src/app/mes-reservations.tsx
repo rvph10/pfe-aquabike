@@ -220,7 +220,7 @@ function TabButton({ label, selected, onPress }: { label: string; selected: bool
   return (
     <Pressable
       role="tab"
-      accessibilityState={{ selected }}
+      aria-selected={selected}
       onPress={onPress}
       // `hovered` only exists on web.
       style={(state) => [

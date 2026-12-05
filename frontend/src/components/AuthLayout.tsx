@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-n
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, fonts, space } from '../theme';
+import { CartButtonSpacer } from './CartButton';
 import { CoverImage } from './CoverImage';
 import { Logo } from './Logo';
 
@@ -33,6 +34,7 @@ export function AuthLayout({ children, footer }: { children: ReactNode; footer?:
         {wide && <Logo height={32} />}
         <View style={styles.form}>{children}</View>
         {footer}
+        <CartButtonSpacer />
       </ScrollView>
 
       {wide && (

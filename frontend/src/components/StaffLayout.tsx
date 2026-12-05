@@ -4,6 +4,7 @@ import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } fr
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useAuth } from '../auth/AuthProvider';
+import { CartButtonSpacer } from './CartButton';
 import { isActive } from './isActive';
 import { colors, fonts, sizes, space } from '../theme';
 import { LinkButton } from './LinkButton';
@@ -80,6 +81,7 @@ export function StaffLayout({ active, children }: { active: Section; children: R
       </View>
       <ScrollView automaticallyAdjustKeyboardInsets style={styles.scroll} contentContainerStyle={styles.content}>
         {children}
+        <CartButtonSpacer />
       </ScrollView>
     </View>
   );

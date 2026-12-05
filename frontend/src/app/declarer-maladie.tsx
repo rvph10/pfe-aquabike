@@ -6,6 +6,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDi
 import { api, ApiError } from '../api/client';
 import { AppHeader } from '../components/AppHeader';
 import { Button } from '../components/Button';
+import { CartButtonSpacer } from '../components/CartButton';
 import { DateField } from '../components/DateField';
 import { LinkButton } from '../components/LinkButton';
 import { Paragraph } from '../components/Paragraph';
@@ -258,6 +259,7 @@ export default function DeclareIllness() {
             )}
           </View>
         )}
+        <CartButtonSpacer />
       </ScrollView>
 
       {showForm && !wide && <View style={styles.bottomBar}>{submitButton}</View>}

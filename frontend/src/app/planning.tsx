@@ -6,6 +6,7 @@ import { api, ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthProvider';
 import { ActivityPicker } from '../components/ActivityPicker';
 import { Button } from '../components/Button';
+import { CartButtonSpacer } from '../components/CartButton';
 import { DayPicker } from '../components/DayPicker';
 import { LinkButton } from '../components/LinkButton';
 import { AppHeader } from '../components/AppHeader';
@@ -175,6 +176,7 @@ export default function PlanningScreen() {
       <View style={[styles.page, styles.footer]}>
         <Text style={styles.footerText}>Kineline · Rue du Boulet 9-15, 1480 Tubize</Text>
       </View>
+      <CartButtonSpacer />
     </ScrollView>
   );
 }

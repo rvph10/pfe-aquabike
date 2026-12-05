@@ -11,6 +11,11 @@ export function isStaff(roles: Role[]): boolean {
   return roles.includes('admin') || roles.includes('accueil');
 }
 
+// An employee who is not also a client: they sell from the Vente screen and manage sessions, they do not buy or book.
+export function isStaffOnly(roles: Role[]): boolean {
+  return isStaff(roles) && !roles.includes('client');
+}
+
 type SessionResponse = {
   accessToken: string;
   expiresIn: number;

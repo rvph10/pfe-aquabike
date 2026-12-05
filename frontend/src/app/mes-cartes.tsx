@@ -5,6 +5,7 @@ import { LayoutChangeEvent, PanResponder, Pressable, ScrollView, ScrollViewInsta
 import { api, ApiError } from '../api/client';
 import { AppHeader } from '../components/AppHeader';
 import { Button } from '../components/Button';
+import { CartButtonSpacer } from '../components/CartButton';
 import { LinkButton } from '../components/LinkButton';
 import { Paragraph } from '../components/Paragraph';
 import { Tag } from '../components/Tag';
@@ -229,6 +230,7 @@ export default function MyCards() {
         )}
 
         {history !== undefined && history.length > 0 && <History cards={history} inUse={inUse} wide={wide} />}
+        <CartButtonSpacer />
       </ScrollView>
     </View>
   );

@@ -6,6 +6,7 @@ import { api, ApiError } from '../api/client';
 import { AppHeader } from '../components/AppHeader';
 import { Button } from '../components/Button';
 import { CancelTag } from '../components/CancelTag';
+import { CartButtonSpacer } from '../components/CartButton';
 import { LinkButton } from '../components/LinkButton';
 import { Paragraph } from '../components/Paragraph';
 import { SeanceDialog } from '../components/SeanceDialog';
@@ -191,6 +192,7 @@ export default function MyReservations() {
             ))}
           </View>
         )}
+        <CartButtonSpacer />
       </ScrollView>
 
       {confirming !== undefined && (

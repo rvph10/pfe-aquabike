@@ -3,7 +3,7 @@ import { useRef, useState } from 'react';
 import { HostInstance, Modal, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View, ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { isStaff, useAuth } from '../auth/AuthProvider';
+import { isStaff, isStaffOnly, useAuth } from '../auth/AuthProvider';
 import { useCart } from '../cart/CartProvider';
 import { colors, fonts, sizes, space } from '../theme';
 import { Button } from './Button';
@@ -79,7 +79,7 @@ export function AppHeader() {
         {wide && nav}
         <View style={[styles.actions, !wide && styles.actionsNarrow]}>
           {/* Front desk accounts sell from the Vente screen: online orders are for clients. */}
-          {!(signedIn && isStaff(roles) && !roles.includes('client')) && <CartButton />}
+          {!(signedIn && isStaffOnly(roles)) && <CartButton />}
           {signedIn ? (
             <AccountMenu />
           ) : (

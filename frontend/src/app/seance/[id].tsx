@@ -3,7 +3,7 @@ import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { api, ApiError } from '../../api/client';
-import { isStaff, useAuth } from '../../auth/AuthProvider';
+import { isStaffOnly, useAuth } from '../../auth/AuthProvider';
 import { AppHeader } from '../../components/AppHeader';
 import { Button } from '../../components/Button';
 import { CoverImage } from '../../components/CoverImage';
@@ -143,8 +143,7 @@ export default function SeanceScreen() {
     const full = seance.placesLibres <= 0;
     const minutes = Math.round((new Date(seance.fin).getTime() - new Date(seance.debut).getTime()) / 60000);
 
-    // An employee who is not also a client manages the session; they do not book it.
-    const staffView = isStaff(roles) && !roles.includes('client');
+    const staffView = isStaffOnly(roles);
     let summary: ReactNode;
     if (staffView) {
       summary = (

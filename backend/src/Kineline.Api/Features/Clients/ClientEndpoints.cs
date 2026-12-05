@@ -134,6 +134,8 @@ public static class ClientEndpoints
             .ThenBy(a => a.Statut != StatutAbonnement.Actif)
             .ThenBy(a => a.Formule.Activite.Nom)
             .ThenBy(a => a.AcheteLe)
+            // Same tie-break as AbonnementQueue: two passes sold in the same instant keep their selling order.
+            .ThenBy(a => a.Id)
             .Select(a => new
             {
                 a.Id,

@@ -6,6 +6,7 @@ import { api, ApiError } from '../../api/client';
 import { useAuth } from '../../auth/AuthProvider';
 import { AppHeader } from '../../components/AppHeader';
 import { Button } from '../../components/Button';
+import { CartButtonSpacer } from '../../components/CartButton';
 import { LinkButton } from '../../components/LinkButton';
 import { Paragraph } from '../../components/Paragraph';
 import { Tag } from '../../components/Tag';
@@ -200,6 +201,7 @@ export default function PlaceOffer() {
         <View style={styles.column} accessibilityLiveRegion="polite">
           {body}
         </View>
+        <CartButtonSpacer />
       </ScrollView>
     </View>
   );

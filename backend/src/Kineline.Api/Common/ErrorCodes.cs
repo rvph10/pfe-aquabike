@@ -30,6 +30,7 @@ public static class ErrorCodes
     public const string AlreadyWaiting = "already_waiting";
     public const string SessionNotFull = "session_not_full";
     public const string OfferClosed = "offer_closed";
+    public const string SuspensionDecided = "suspension_decided";
 
     public static string ForStatus(int status) => status switch
     {

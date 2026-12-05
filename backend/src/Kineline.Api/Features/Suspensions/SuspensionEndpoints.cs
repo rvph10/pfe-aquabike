@@ -70,6 +70,13 @@ public static class SuspensionEndpoints
         {
             return ApiProblem.Create(StatusCodes.Status400BadRequest, ErrorCodes.ValidationFailed, "La date de fin doit suivre la date de début.");
         }
+        // Weeks of absence, rounded up.
+        var weeks = (request.DateFin.DayNumber - request.DateDebut.DayNumber + 7) / 7;
+        if (weeks > SuspensionReviewEndpoints.MaxWeeks)
+        {
+            return ApiProblem.Create(StatusCodes.Status400BadRequest, ErrorCodes.ValidationFailed,
+                $"Une suspension couvre au plus {SuspensionReviewEndpoints.MaxWeeks} semaines.");
+        }
         if (!request.Consentement)
         {
             return ApiProblem.Create(StatusCodes.Status400BadRequest, ErrorCodes.ValidationFailed, "Acceptez la conservation du certificat pour envoyer la demande.");
@@ -113,9 +120,8 @@ public static class SuspensionEndpoints
                 $"Votre carte {overlap} est déjà prolongée pour une partie de ces jours.");
         }
 
-        // Accepted on receipt: the certificate is kept but nobody checks it. The card is extended by the weeks
-        // of absence, rounded up.
-        var weeks = (request.DateFin.DayNumber - request.DateDebut.DayNumber + 7) / 7;
+        // Accepted on receipt: the card is extended by the weeks of absence. An admin checks the certificate
+        // afterwards (UC24) and may change the weeks or refuse.
         // One file per card: each certificate row owns its file and can be deleted on its own.
         var now = time.GetUtcNow();
         var today = Brussels.Today(time);
@@ -139,6 +145,7 @@ public static class SuspensionEndpoints
                     Abonnement = card,
                     DateDebut = request.DateDebut,
                     DateFin = request.DateFin,
+                    Semaines = weeks,
                     Statut = StatutSuspension.Acceptee,
                     DecideeLe = now,
                     Justificatif = new JustificatifMedical

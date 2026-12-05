@@ -9,6 +9,9 @@ export default function TabsLayout() {
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Screen name="index" />
       <Stack.Screen name="planning" />
+      <Stack.Protected guard={status !== 'signedIn'} redirectTo="/profil">
+        <Stack.Screen name="compte" />
+      </Stack.Protected>
       <Stack.Protected guard={status === 'signedIn'} redirectTo="/">
         <Stack.Screen name="mes-reservations" />
         <Stack.Screen name="mes-cartes" />

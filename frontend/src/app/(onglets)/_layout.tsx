@@ -59,6 +59,17 @@ export default function TabsLayout() {
           }}
         />
       </NativeTabs.Trigger>
+      <Protected guard={status !== 'signedIn'} redirectTo="/profil">
+        <NativeTabs.Trigger name="compte">
+          <NativeTabs.Trigger.Label>Compte</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Icon
+            src={{
+              default: require('../../../assets/images/tabs/compte.png'),
+              selected: require('../../../assets/images/tabs/compte-selected.png'),
+            }}
+          />
+        </NativeTabs.Trigger>
+      </Protected>
       <Protected guard={status === 'signedIn'} redirectTo="/">
         <NativeTabs.Trigger name="profil">
           <NativeTabs.Trigger.Label>Compte</NativeTabs.Trigger.Label>

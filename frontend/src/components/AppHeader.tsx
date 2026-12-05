@@ -36,7 +36,6 @@ export function AppHeader() {
   const { top } = useSafeAreaInsets();
   const wide = width >= WIDE;
   const signedIn = status === 'signedIn';
-  const native = Platform.OS !== 'web';
   const tabs: readonly { label: string; href: string }[] = [
     ...(signedIn && roles.includes('client') ? clientTabs : publicTabs),
     ...(signedIn && isStaff(roles) ? [{ label: 'Accueil', href: '/accueil/aujourdhui' }] : []),
@@ -65,12 +64,12 @@ export function AppHeader() {
     </View>
   );
 
-  // In the app the tab bar and the iOS header replace this one: only a visitor still needs its sign-in button.
-  if (native && signedIn) return null;
+  // In the app the tab bar and the iOS header replace this one.
+  if (Platform.OS !== 'web') return null;
 
   return (
-    // On phones the header starts below the notch. In the app, iOS already moves the screen below it.
-    <View style={[styles.header, wide && styles.headerWide, { paddingTop: (native ? 0 : top) + (wide ? space.l : space.m) }]}>
+    // On phones the header starts below the notch.
+    <View style={[styles.header, wide && styles.headerWide, { paddingTop: top + (wide ? space.l : space.m) }]}>
       <View style={[styles.inner, !wide && styles.innerNarrow]}>
         <Pressable
           accessibilityRole="link"
@@ -93,7 +92,7 @@ export function AppHeader() {
           )}
         </View>
       </View>
-      {!wide && !native && <View style={[styles.inner, styles.navRow]}>{nav}</View>}
+      {!wide && <View style={[styles.inner, styles.navRow]}>{nav}</View>}
     </View>
   );
 }

@@ -135,6 +135,8 @@ public static class EmployeEndpoints
 
         var email = LoginCodeService.Normalize(request.Email);
         var normalizedEmail = users.NormalizeEmail(email);
+        // Unlike Create, an account without a profile is not taken over here: it would have to be deleted first,
+        // with its sessions. The admin can add that person as a new employee instead.
         if (await db.Users.AnyAsync(u => u.Id != id && u.NormalizedEmail == normalizedEmail, ct))
         {
             return ApiProblem.Create(StatusCodes.Status409Conflict, ErrorCodes.EmailTaken, "Cette adresse email est déjà utilisée.");
@@ -176,7 +178,8 @@ public static class EmployeEndpoints
         {
             return ApiProblem.Create(StatusCodes.Status404NotFound, ErrorCodes.NotFound, "Employé introuvable.");
         }
-        // As an admin cannot deactivate themself, at least one admin always stays.
+        // Keeps the signed-in admin able to come back to this screen. Two admins deactivating each other at the
+        // same moment could still leave none; with one or two admins at the centre, a lock is not worth it.
         if (!request.Actif && IsSelf(users, principal, id))
         {
             return ApiProblem.Create(StatusCodes.Status400BadRequest, ErrorCodes.ValidationFailed,

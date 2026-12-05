@@ -1,7 +1,7 @@
 -- Schéma PFE : réservations aquatiques (PostgreSQL 13+)
 -- Référence lisible. Les tables réelles sont créées par les migrations EF Core (backend/src/Kineline.Api/Data/Migrations).
 
-CREATE TYPE role_employe AS ENUM ('admin', 'accueil', 'coach');
+CREATE TYPE role_employe AS ENUM ('admin', 'accueil');
 CREATE TYPE statut_seance AS ENUM ('planifiee', 'annulee');
 CREATE TYPE statut_abonnement AS ENUM ('en_attente_paiement', 'en_file', 'actif', 'suspendu', 'epuise', 'expire', 'rembourse');
 CREATE TYPE moyen_paiement AS ENUM ('en_ligne', 'virement', 'qr_code', 'especes');
@@ -85,7 +85,6 @@ CREATE TABLE activite (
 CREATE TABLE creneau (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   activite_id bigint NOT NULL REFERENCES activite(id),
-  coach_id uuid REFERENCES employe(utilisateur_id),
   jour_semaine smallint NOT NULL CHECK (jour_semaine BETWEEN 1 AND 7),
   heure_debut time NOT NULL,
   jours_avant_limite smallint NOT NULL DEFAULT 0,
@@ -97,7 +96,6 @@ CREATE TABLE seance (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   activite_id bigint NOT NULL REFERENCES activite(id),
   creneau_id bigint REFERENCES creneau(id),
-  coach_id uuid REFERENCES employe(utilisateur_id),
   debut timestamptz NOT NULL,
   fin timestamptz NOT NULL,
   capacite smallint NOT NULL CHECK (capacite > 0),

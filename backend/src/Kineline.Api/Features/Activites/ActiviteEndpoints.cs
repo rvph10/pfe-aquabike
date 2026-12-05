@@ -114,6 +114,7 @@ public static class ActiviteEndpoints
 
         var now = time.GetUtcNow();
         var morePlaces = request.Actif && request.Capacite > activite.Capacite;
+        var ancienneCapacite = activite.Capacite;
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         activite.Nom = nom;
         activite.Description = Clean(request.Description);
@@ -121,7 +122,7 @@ public static class ActiviteEndpoints
         activite.DureeMinutes = request.DureeMinutes;
         activite.Actif = request.Actif;
         await db.SaveChangesAsync(ct);
-        await ComingSeances.FollowActiviteAsync(db, activite, now, ct);
+        await ComingSeances.FollowActiviteAsync(db, activite, ancienneCapacite, now, ct);
         // The new places go to the waiting clients first.
         var offers = morePlaces
             ? await WaitingList.OfferAsync(db, options.Value.AppUrl,

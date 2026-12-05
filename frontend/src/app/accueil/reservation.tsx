@@ -1,19 +1,34 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { api, ApiError } from '../../api/client';
+import { ActivityPicker } from '../../components/ActivityPicker';
 import { Button } from '../../components/Button';
+import { DayPicker } from '../../components/DayPicker';
 import { LinkButton } from '../../components/LinkButton';
 import { Paragraph } from '../../components/Paragraph';
+import { SeanceDialog } from '../../components/SeanceDialog';
 import { placesLabel } from '../../components/SeanceStatus';
+import { SessionSlot } from '../../components/SessionSlot';
 import { StaffLayout } from '../../components/StaffLayout';
-import { Tag } from '../../components/Tag';
 import { Title } from '../../components/Title';
 import { colors, fonts, sizes, space } from '../../theme';
-import { Day, dayOf, formatLongDay, formatRange, formatTime, today } from '../../utils/dates';
+import { addDays, Day, dayOf, formatLongDay, formatTime, today } from '../../utils/dates';
 
-type PlanningSeance = { id: number; activite: string; debut: string; capacite: number; placesLibres: number; annulee: boolean };
+// Slots per row from the width of the list, as on the client's planning.
+const THREE_COLUMNS = 1000;
+const TWO_COLUMNS = 480;
+
+type PlanningSeance = {
+  id: number;
+  activite: string;
+  debut: string;
+  fin: string;
+  capacite: number;
+  placesLibres: number;
+  annulee: boolean;
+};
 
 type Planning = { debut: Day; fin: Day; precedent: Day | null; suivant: Day | null; seances: PlanningSeance[] };
 
@@ -26,17 +41,21 @@ type ClientDetail = {
 };
 
 // The front desk books a session for a client, mostly for clients without an account.
+// Same planning as the client's: an activity, a day, then the session.
 export default function DeskBooking() {
   const router = useRouter();
   const { client: clientId } = useLocalSearchParams<{ client: string }>();
   const [client, setClient] = useState<ClientDetail>();
   const [planning, setPlanning] = useState<Planning>();
   const [start, setStart] = useState<Day>(today());
-  const [activity, setActivity] = useState<string>();
+  const [day, setDay] = useState<Day>(today());
+  const [activity, setActivity] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
-  const [busy, setBusy] = useState<number | null>(null);
+  const [confirming, setConfirming] = useState<PlanningSeance>();
+  const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<{ ok: boolean; text: string }>();
+  const [slotsWidth, setSlotsWidth] = useState(0);
 
   useFocusEffect(
     useCallback(() => {
@@ -75,22 +94,37 @@ export default function DeskBooking() {
     );
   }
 
+  // Only the activities of the client's active passes: the session is taken on one of them.
   const activities = [...new Set(client.abonnements.filter((card) => card.statut === 'actif').map((card) => card.activite))];
-  const shown = activity !== undefined && activities.includes(activity) ? activity : activities[0];
   const booked = new Set(client.reservations.map((booking) => booking.seanceId));
-  const seances = planning.seances.filter((seance) => seance.activite === shown && new Date(seance.debut) > new Date());
+  const seances = planning.seances.map((seance) => ({ ...seance, reservee: booked.has(seance.id) }));
+  const chosen = activity !== null && activities.includes(activity) ? activity : null;
+  const shown = seances.filter((seance) => (chosen === null ? activities.includes(seance.activite) : seance.activite === chosen));
+  const onDay = (date: Day) => shown.filter((seance) => dayOf(seance.debut) === date);
+  const days = Array.from({ length: 7 }, (_, index) => addDays(planning.debut, index));
+  const closed = (date: Day) => !seances.some((seance) => dayOf(seance.debut) === date);
+  // Today may have no lessons (Sunday): start on the next open day.
+  const selected = days.includes(day) && !closed(day) ? day : (days.find((date) => !closed(date)) ?? day);
+  const open = (seance: (typeof seances)[number]) =>
+    !seance.annulee && !seance.reservee && seance.placesLibres > 0 && new Date(seance.debut) > new Date();
+  const columns = slotsWidth >= THREE_COLUMNS ? 3 : slotsWidth >= TWO_COLUMNS ? 2 : 1;
+  const goTo = (date: Day) => {
+    setStart(date);
+    setDay(date);
+  };
 
   async function book(seance: PlanningSeance) {
-    setBusy(seance.id);
+    setBusy(true);
     setResult(undefined);
     try {
       await api(`/clients/${clientId}/reservations`, { method: 'POST', body: { seanceId: seance.id } });
-      setResult({ ok: true, text: `Séance réservée : ${formatLongDay(dayOf(seance.debut))} à ${formatTime(seance.debut)}.` });
+      setResult({ ok: true, text: `Séance réservée : ${seance.activite}, ${formatLongDay(dayOf(seance.debut))} à ${formatTime(seance.debut)}.` });
+      setConfirming(undefined);
       setAttempt((count) => count + 1);
     } catch (e) {
       setResult({ ok: false, text: e instanceof ApiError ? e.message : 'Une erreur est survenue. Réessayez.' });
     } finally {
-      setBusy(null);
+      setBusy(false);
     }
   }
 
@@ -99,7 +133,7 @@ export default function DeskBooking() {
       <LinkButton label="Retour à la fiche" onPress={() => router.navigate({ pathname: '/accueil/clients', params: { id: client.id } })} />
       <View style={styles.heading}>
         <Title>Réserver une séance</Title>
-        <Paragraph>{`Pour ${client.prenom} ${client.nom}. La séance est prise sur sa formule de l'activité.`}</Paragraph>
+        <Paragraph>{`Pour ${client.prenom} ${client.nom}. Choisissez une activité et un jour, puis la séance à réserver.`}</Paragraph>
       </View>
 
       {activities.length === 0 ? (
@@ -110,72 +144,81 @@ export default function DeskBooking() {
           </View>
         </View>
       ) : (
-        <View style={styles.section}>
-          <View role="radiogroup" accessibilityLabel="Activités" style={styles.chips}>
-            {activities.map((name) => {
-              const checked = name === shown;
-              return (
-                <Pressable
-                  key={name}
-                  accessibilityRole="radio"
-                  aria-checked={checked}
-                  onPress={() => setActivity(name)}
-                  style={[styles.chip, checked && styles.chipChecked]}
-                >
-                  <Text style={[styles.chipLabel, checked && styles.chipLabelChecked]}>{name}</Text>
-                </Pressable>
-              );
-            })}
+        <View style={styles.panel}>
+          <View style={styles.filters}>
+            <ActivityPicker activities={activities} value={chosen} onChange={setActivity} />
           </View>
 
-          <View style={styles.range}>
-            <Text style={styles.rangeLabel}>{formatRange(planning.debut, planning.fin)}</Text>
-            <View style={styles.rangeLinks}>
-              {planning.precedent !== null && <LinkButton label="Semaine précédente" onPress={() => setStart(planning.precedent!)} />}
-              {planning.suivant !== null && <LinkButton label="Semaine suivante" onPress={() => setStart(planning.suivant!)} />}
-            </View>
-          </View>
+          <View style={styles.body}>
+            {result?.ok && (
+              <Text role="status" style={styles.message}>
+                {result.text}
+              </Text>
+            )}
 
-          {result !== undefined && (
-            <Text role={result.ok ? 'status' : 'alert'} style={result.ok ? styles.success : styles.error}>
-              {result.text}
-            </Text>
-          )}
+            <DayPicker
+              range={planning}
+              seances={seances}
+              shown={shown}
+              selected={selected}
+              showCount={columns > 1}
+              onSelect={setDay}
+              onRange={goTo}
+            />
 
-          {seances.length === 0 ? (
-            <Paragraph>{`Pas de séance ${shown} à venir cette semaine.`}</Paragraph>
-          ) : (
-            <View style={styles.list}>
-              {seances.map((seance) => (
-                <View key={seance.id} style={styles.row}>
-                  <View style={styles.rowText}>
-                    <Text style={styles.strong}>
-                      {formatLongDay(dayOf(seance.debut))} · {formatTime(seance.debut)}
-                    </Text>
-                    <Text style={styles.small}>{placesLabel(seance.placesLibres, seance.capacite)}</Text>
-                  </View>
-                  {seance.annulee ? (
-                    <Tag label="Annulée" tone="neutral" />
-                  ) : booked.has(seance.id) ? (
-                    <Tag label="Réservée" />
-                  ) : seance.placesLibres <= 0 ? (
-                    <Tag label="Complet" tone="neutral" />
-                  ) : (
-                    <View style={styles.rowButton}>
-                      <Button
-                        label="Réserver"
-                        variant="secondary"
-                        onPress={() => book(seance)}
-                        loading={busy === seance.id}
-                        disabled={busy !== null && busy !== seance.id}
+            <View onLayout={(event) => setSlotsWidth(event.nativeEvent.layout.width)}>
+              {onDay(selected).length === 0 ? (
+                <Paragraph>
+                  {closed(selected)
+                    ? 'Pas de cours ces jours-là.'
+                    : `Pas de cours ${chosen ?? 'pour ses activités'} ce jour-là. Choisissez un autre jour.`}
+                </Paragraph>
+              ) : (
+                <View style={styles.slots}>
+                  {onDay(selected).map((seance) => (
+                    <View key={seance.id} style={[styles.cell, { width: `${100 / columns}%` }]}>
+                      <SessionSlot
+                        seance={seance}
+                        open={open(seance)}
+                        hint={placesLabel(seance.placesLibres, seance.capacite)}
+                        onPress={() => {
+                          setResult(undefined);
+                          setConfirming(seance);
+                        }}
                       />
                     </View>
-                  )}
+                  ))}
                 </View>
-              ))}
+              )}
             </View>
-          )}
+          </View>
+
+          <View style={styles.band}>
+            <Text style={styles.bandText}>
+              Horaires de Bruxelles. La séance est prise sur la formule de l'activité du client, qui la retrouve dans ses réservations.
+            </Text>
+          </View>
         </View>
+      )}
+
+      {confirming !== undefined && (
+        <SeanceDialog
+          tag="Réservation"
+          title={'Réserver cette séance ?'}
+          confirmLabel="Confirmer la réservation"
+          activite={confirming.activite}
+          debut={confirming.debut}
+          fin={confirming.fin}
+          note={`Pour ${client.prenom} ${client.nom}. La séance est prise sur sa carte ${confirming.activite}.`}
+          keepLabel="Choisir une autre séance"
+          busy={busy}
+          error={result?.ok === false ? result.text : undefined}
+          onConfirm={() => book(confirming)}
+          onClose={() => {
+            setConfirming(undefined);
+            setResult(undefined);
+          }}
+        />
       )}
     </StaffLayout>
   );
@@ -184,6 +227,7 @@ export default function DeskBooking() {
 const styles = StyleSheet.create({
   heading: {
     gap: space.m,
+    maxWidth: 640,
   },
   section: {
     gap: space.xl,
@@ -192,84 +236,47 @@ const styles = StyleSheet.create({
     width: 280,
     maxWidth: '100%',
   },
-  chips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: space.s,
-  },
-  chip: {
-    minHeight: sizes.touch,
-    justifyContent: 'center',
-    paddingHorizontal: space.l,
+  panel: {
     borderWidth: sizes.border,
     borderColor: colors.border,
-    backgroundColor: colors.surface,
   },
-  chipChecked: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primary,
-  },
-  chipLabel: {
-    fontFamily: fonts.semibold,
-    fontSize: 14,
-    color: colors.primary,
-  },
-  chipLabelChecked: {
-    color: colors.surface,
-  },
-  range: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: space.m,
-  },
-  rangeLabel: {
-    fontFamily: fonts.bold,
-    fontSize: 16,
-    color: colors.text,
-  },
-  rangeLinks: {
-    flexDirection: 'row',
-    gap: space.xl,
-  },
-  list: {
-    borderWidth: sizes.border,
-    borderColor: colors.border,
-    borderBottomWidth: 0,
-  },
-  row: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: space.m,
-    paddingVertical: space.m,
-    paddingHorizontal: space.l,
+  // Above the days so the open activity list covers them.
+  filters: {
+    zIndex: 1,
+    padding: space.xl,
     borderBottomWidth: sizes.border,
     borderBottomColor: colors.border,
+    backgroundColor: colors.surfaceAlt,
   },
-  rowText: {
-    flexShrink: 1,
-    gap: space.xs,
+  body: {
+    gap: space.xl,
+    padding: space.xl,
   },
-  rowButton: {
-    width: 180,
-  },
-  strong: {
-    fontFamily: fonts.bold,
-    fontSize: 15,
-    color: colors.text,
-  },
-  small: {
-    fontFamily: fonts.regular,
-    fontSize: 14,
-    color: colors.muted,
-  },
-  success: {
+  message: {
+    padding: space.l,
+    backgroundColor: colors.surfaceAlt,
     fontFamily: fonts.semibold,
     fontSize: 15,
     color: colors.primary,
+  },
+  slots: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    rowGap: space.l,
+    marginHorizontal: -space.s,
+  },
+  cell: {
+    paddingHorizontal: space.s,
+  },
+  band: {
+    padding: space.xl,
+    backgroundColor: colors.primary,
+  },
+  bandText: {
+    fontFamily: fonts.regular,
+    fontSize: 15,
+    lineHeight: 23,
+    color: colors.surface,
   },
   error: {
     fontFamily: fonts.regular,

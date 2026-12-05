@@ -5,8 +5,10 @@ import { Linking, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, 
 import { api, ApiError } from '../api/client';
 import { AppHeader } from '../components/AppHeader';
 import { Button } from '../components/Button';
+import { CancelTag } from '../components/CancelTag';
 import { LinkButton } from '../components/LinkButton';
 import { Paragraph } from '../components/Paragraph';
+import { SeanceDialog } from '../components/SeanceDialog';
 import { Tag } from '../components/Tag';
 import { Title } from '../components/Title';
 import { colors, fonts, sizes, space } from '../theme';
@@ -16,6 +18,9 @@ const WIDE = 900;
 // Non-breaking spaces: the number must not be split across two lines.
 const PHONE = '02\u00a0355\u00a033\u00a024';
 const MAX_WIDTH = 1200;
+
+// Table columns sized to their longest content: "Mercredi 30 décembre", "Aquagym senior", "18h30 à 19h15", "Délai dépassé".
+const COLUMNS = [220, 200, 160, 190].map((width) => ({ flexGrow: 0, flexShrink: 1, flexBasis: width }));
 
 type Reservation = {
   id: number;
@@ -37,7 +42,7 @@ export default function MyReservations() {
   const [reservations, setReservations] = useState<Reservation[]>();
   const [loadError, setLoadError] = useState<string>();
   const [tab, setTab] = useState<Tab>('coming');
-  const [confirming, setConfirming] = useState<number>();
+  const [confirming, setConfirming] = useState<Reservation>();
   const [cancelling, setCancelling] = useState(false);
   const [message, setMessage] = useState<{ text: string; error: boolean }>();
   const [attempt, setAttempt] = useState(0);
@@ -63,12 +68,12 @@ export default function MyReservations() {
     try {
       await api(`/reservations/${reservation.id}`, { method: 'DELETE' });
       setMessage({ text: `Réservation annulée. La séance revient sur votre carte ${reservation.activite}.`, error: false });
+      setConfirming(undefined);
+      setAttempt((count) => count + 1);
     } catch (failure) {
       setMessage({ text: (failure as ApiError).message, error: true });
     } finally {
       setCancelling(false);
-      setConfirming(undefined);
-      setAttempt((count) => count + 1);
     }
   };
 
@@ -76,18 +81,16 @@ export default function MyReservations() {
   const coming = reservations?.filter((reservation) => new Date(reservation.fin) > now) ?? [];
   const past = (reservations?.filter((reservation) => new Date(reservation.fin) <= now) ?? []).reverse();
   const shown = tab === 'coming' ? coming : past;
+  const labels = ['Date', 'Activité', 'Horaire', ...(tab === 'coming' ? ['Annulation', 'Délai'] : [])];
+  const column = (index: number) => (index === labels.length - 1 ? styles.colFill : COLUMNS[index]);
 
   const cancelArea = (reservation: Reservation) => (
     <CancelArea
       reservation={reservation}
-      confirming={confirming === reservation.id}
-      busy={cancelling}
       onAsk={() => {
         setMessage(undefined);
-        setConfirming(reservation.id);
+        setConfirming(reservation);
       }}
-      onConfirm={() => cancel(reservation)}
-      onKeep={() => setConfirming(undefined)}
     />
   );
 
@@ -103,8 +106,8 @@ export default function MyReservations() {
           </View>
         </View>
 
-        {message !== undefined && (
-          <Text role="alert" style={[styles.message, message.error && styles.messageError]}>
+        {message !== undefined && !message.error && (
+          <Text role="alert" style={styles.message}>
             {message.text}
           </Text>
         )}
@@ -130,28 +133,35 @@ export default function MyReservations() {
         ) : wide ? (
           <View style={styles.table}>
             <View style={[styles.tableRow, styles.tableHead]}>
-              {['Date', 'Activité', 'Horaire', tab === 'coming' ? 'Annulation' : ''].map((label, index) => (
-                <Text key={label + index} style={[styles.headCell, index === 3 && styles.cellWide]}>
+              {labels.map((label, index) => (
+                <Text key={label} style={[styles.headCell, column(index)]}>
                   {label}
                 </Text>
               ))}
             </View>
             {shown.map((reservation) => (
               <View key={reservation.id} style={styles.tableRow}>
-                <View style={styles.cell}>
+                <View style={[styles.cell, column(0)]}>
                   <Text style={styles.strong}>{formatLongDay(dayOf(reservation.debut))}</Text>
                   {dayOf(reservation.debut) === today() && <Text style={styles.small}>Aujourd'hui</Text>}
                 </View>
-                <View style={styles.cell}>
-                  <Text style={styles.text}>{reservation.activite}</Text>
+                <View style={[styles.cell, column(1)]}>
+                  <Tag label={reservation.activite} tone="soft" />
                   {reservation.seanceAnnulee && <Tag label="Annulée par le centre" tone="neutral" />}
                 </View>
-                <View style={styles.cell}>
+                <View style={[styles.cell, column(2)]}>
                   <Text style={styles.text}>
                     {formatTime(reservation.debut)} à {formatTime(reservation.fin)}
                   </Text>
                 </View>
-                <View style={[styles.cell, styles.cellWide]}>{tab === 'coming' && cancelArea(reservation)}</View>
+                {tab === 'coming' && (
+                  <>
+                    <View style={[styles.cell, column(3)]}>{cancelArea(reservation)}</View>
+                    <View style={[styles.cell, column(4)]}>
+                      <CancelDeadline reservation={reservation} />
+                    </View>
+                  </>
+                )}
               </View>
             ))}
           </View>
@@ -164,19 +174,44 @@ export default function MyReservations() {
                   <Text style={styles.dayNumber}>{formatDayNumber(dayOf(reservation.debut))}</Text>
                 </View>
                 <View style={styles.itemText}>
-                  <Text style={styles.itemTitle}>{reservation.activite}</Text>
+                  <Tag label={reservation.activite} tone="soft" />
                   <Text style={styles.text}>
                     {dayOf(reservation.debut) === today() ? "Aujourd'hui · " : ''}
                     {formatTime(reservation.debut)} à {formatTime(reservation.fin)}
                   </Text>
                   {reservation.seanceAnnulee && <Tag label="Annulée par le centre" tone="neutral" />}
-                  {tab === 'coming' && cancelArea(reservation)}
+                  {tab === 'coming' && (
+                    <>
+                      {cancelArea(reservation)}
+                      <CancelDeadline reservation={reservation} />
+                    </>
+                  )}
                 </View>
               </View>
             ))}
           </View>
         )}
       </ScrollView>
+
+      {confirming !== undefined && (
+        <SeanceDialog
+          tag="Annulation"
+          title={'Annuler cette séance ?'}
+          confirmLabel="Oui, annuler"
+          activite={confirming.activite}
+          debut={confirming.debut}
+          fin={confirming.fin}
+          note={`La séance revient sur votre carte ${confirming.activite}.`}
+          keepLabel="Garder ma place"
+          busy={cancelling}
+          error={message?.error ? message.text : undefined}
+          onConfirm={() => cancel(confirming)}
+          onClose={() => {
+            setConfirming(undefined);
+            setMessage(undefined);
+          }}
+        />
+      )}
     </View>
   );
 }
@@ -199,27 +234,24 @@ function TabButton({ label, selected, onPress }: { label: string; selected: bool
 }
 
 // UC07: free cancellation until the deadline, with a confirmation; after it, the front desk decides.
-function CancelArea({
-  reservation,
-  confirming,
-  busy,
-  onAsk,
-  onConfirm,
-  onKeep,
-}: {
-  reservation: Reservation;
-  confirming: boolean;
-  busy: boolean;
-  onAsk: () => void;
-  onConfirm: () => void;
-  onKeep: () => void;
-}) {
-  if (reservation.seanceAnnulee) return null;
+function canCancel(reservation: Reservation): boolean {
+  return !reservation.seanceAnnulee && new Date(reservation.limiteAnnulation) > new Date();
+}
 
-  if (new Date(reservation.limiteAnnulation) <= new Date()) {
+function CancelArea({ reservation, onAsk }: { reservation: Reservation; onAsk: () => void }) {
+  if (reservation.seanceAnnulee) return null;
+  if (!canCancel(reservation)) return <Tag label="Délai dépassé" tone="neutral" />;
+
+  return <CancelTag onPress={onAsk} />;
+}
+
+// After the deadline the client still needs to know who to call.
+function CancelDeadline({ reservation }: { reservation: Reservation }) {
+  if (reservation.seanceAnnulee) return null;
+  if (!canCancel(reservation)) {
     return (
       <Text style={styles.small}>
-        Délai d'annulation dépassé. Un empêchement ? Appelez l'accueil au{' '}
+        Un empêchement ? Appelez l'accueil au{' '}
         <Text role="link" style={styles.phone} onPress={() => Linking.openURL('tel:+3223553324')}>
           {PHONE}
         </Text>
@@ -227,27 +259,7 @@ function CancelArea({
       </Text>
     );
   }
-
-  if (confirming) {
-    return (
-      <View style={styles.confirm}>
-        <Text style={styles.text}>Annuler cette séance ? Elle revient sur votre carte.</Text>
-        <View style={styles.confirmActions}>
-          <View style={styles.confirmButton}>
-            <Button label="Oui, annuler" variant="secondary" loading={busy} onPress={onConfirm} />
-          </View>
-          <LinkButton label="Garder ma place" onPress={onKeep} />
-        </View>
-      </View>
-    );
-  }
-
-  return (
-    <View style={styles.cancel}>
-      <Text style={styles.small}>Annulation gratuite jusqu'au {formatDeadline(reservation.limiteAnnulation)}</Text>
-      <LinkButton label="Annuler la réservation" onPress={onAsk} />
-    </View>
-  );
+  return <Text style={styles.small}>Jusqu'à {formatDeadline(reservation.limiteAnnulation)}</Text>;
 }
 
 const styles = StyleSheet.create({
@@ -310,9 +322,6 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: colors.primary,
   },
-  messageError: {
-    color: colors.error,
-  },
   empty: {
     gap: space.l,
   },
@@ -335,27 +344,28 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
   },
   tableHead: {
-    backgroundColor: colors.surfaceAlt,
+    backgroundColor: colors.primary,
   },
   headCell: {
-    flex: 1,
     paddingVertical: space.m,
     paddingHorizontal: space.l,
     fontFamily: fonts.bold,
     fontSize: 12,
     letterSpacing: 0.7,
     textTransform: 'uppercase',
-    color: colors.muted,
+    color: colors.surface,
   },
   cell: {
-    flex: 1,
     gap: space.xs,
     justifyContent: 'center',
     paddingVertical: space.m,
     paddingHorizontal: space.l,
   },
-  cellWide: {
-    flex: 1.6,
+  // The last column takes the space left; on a narrow screen every column shrinks a little.
+  colFill: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 240,
   },
   strong: {
     fontFamily: fonts.semibold,
@@ -410,27 +420,5 @@ const styles = StyleSheet.create({
   itemText: {
     flex: 1,
     gap: space.xs,
-  },
-  itemTitle: {
-    fontFamily: fonts.bold,
-    fontSize: 16,
-    color: colors.text,
-  },
-  cancel: {
-    gap: 0,
-  },
-  confirm: {
-    gap: space.s,
-    padding: space.m,
-    backgroundColor: colors.surfaceAlt,
-  },
-  confirmActions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: space.l,
-  },
-  confirmButton: {
-    width: 170,
   },
 });

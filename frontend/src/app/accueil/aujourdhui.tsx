@@ -45,6 +45,7 @@ type SeancePresences = {
   debut: string;
   fin: string;
   capacite: number;
+  placesLibres: number;
   annulee: boolean;
   inscrits: Inscrit[];
 };
@@ -230,7 +231,6 @@ function Attendance({ seanceId, onChanged }: { seanceId: number; onChanged: () =
   }
 
   const unmarked = seance.inscrits.filter((inscrit) => inscrit.presence === 'non_pointe').length;
-  const placesLeft = seance.capacite - seance.inscrits.length;
 
   return (
     <View style={styles.sheet}>
@@ -296,7 +296,7 @@ function Attendance({ seanceId, onChanged }: { seanceId: number; onChanged: () =
 
       {dayOf(seance.debut) === today() &&
         new Date(seance.fin).getTime() > Date.now() &&
-        (placesLeft <= 0 ? (
+        (seance.placesLibres === 0 ? (
           <Paragraph>Séance complète : impossible d'ajouter un client sans réservation.</Paragraph>
         ) : adding ? (
           <View style={styles.walkIn}>

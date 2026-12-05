@@ -24,12 +24,14 @@ public record Inscrit(
     DateOnly? DateFin,
     bool FinProche);
 
+// `PlacesLibres` leaves out the places held for waiting clients until they answer.
 public record SeancePresences(
     long Id,
     string Activite,
     DateTimeOffset Debut,
     DateTimeOffset Fin,
     int Capacite,
+    int PlacesLibres,
     bool Annulee,
     Inscrit[] Inscrits);
 
@@ -101,6 +103,7 @@ public static class PresenceEndpoints
             .OrderBy(x => x.Nom)
             .ThenBy(x => x.Prenom)
             .ToListAsync(ct);
+        var held = await db.InscriptionsAttente.CountAsync(i => i.SeanceId == id && i.Statut == StatutAttente.Notifiee, ct);
 
         return TypedResults.Ok(new SeancePresences(
             seance.Id,
@@ -108,6 +111,7 @@ public static class PresenceEndpoints
             seance.Debut,
             seance.Fin,
             seance.Capacite,
+            Math.Max(0, seance.Capacite - inscrits.Count - held),
             seance.Statut == StatutSeance.Annulee,
             [.. inscrits.Select(x =>
             {

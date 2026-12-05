@@ -47,7 +47,8 @@ export function DayPicker({
             <Pressable
               key={date}
               accessibilityRole="button"
-              accessibilityState={{ selected: isSelected, disabled: isClosed }}
+              aria-selected={isSelected}
+              aria-disabled={isClosed}
               accessibilityLabel={`${formatLongDay(date)}, ${summary.toLowerCase()}`}
               disabled={isClosed}
               onPress={() => onSelect(date)}
@@ -77,7 +78,7 @@ function RangeButton({ label, glyph, target, onPress }: { label: string; glyph: 
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={{ disabled: target === null }}
+      aria-disabled={target === null}
       disabled={target === null}
       onPress={() => target !== null && onPress(target)}
       style={(state) => [styles.rangeButton, target === null ? styles.rangeButtonDisabled : isActive(state) && styles.rangeButtonActive]}

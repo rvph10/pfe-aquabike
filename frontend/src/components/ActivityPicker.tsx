@@ -26,7 +26,7 @@ export function ActivityPicker({
         <Pressable
           accessibilityRole="combobox"
           accessibilityLabel="Activité"
-          accessibilityState={{ expanded }}
+          aria-expanded={expanded}
           onPress={() => setExpanded(!expanded)}
           style={(state) => [styles.field, styles.picker, (expanded || isActive(state)) && styles.fieldFocused]}
         >
@@ -41,7 +41,7 @@ export function ActivityPicker({
                 <Pressable
                   key={option.label}
                   role="option"
-                  accessibilityState={{ selected: isSelected }}
+                  aria-selected={isSelected}
                   onPress={() => {
                     onChange(option.value);
                     setExpanded(false);

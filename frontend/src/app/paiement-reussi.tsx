@@ -11,6 +11,7 @@ import { Paragraph } from '../components/Paragraph';
 import { Tag } from '../components/Tag';
 import { Title } from '../components/Title';
 import { colors, fonts, sizes, space } from '../theme';
+import { formatPrice } from '../utils/prices';
 
 const MAX_WIDTH = 720;
 const POLL_MS = 2000;
@@ -93,12 +94,12 @@ export default function PaymentDone() {
                     <Text style={styles.activity}>{carte.activite}</Text>
                     <Text style={styles.name}>{carte.formule}</Text>
                   </View>
-                  <Text style={styles.price}>{carte.prix} €</Text>
+                  <Text style={styles.price}>{formatPrice(carte.prix)}</Text>
                 </View>
               ))}
               <View style={styles.total}>
                 <Text style={styles.totalLabel}>Total payé</Text>
-                <Text style={styles.price}>{order.total} €</Text>
+                <Text style={styles.price}>{formatPrice(order.total)}</Text>
               </View>
             </View>
             <Button label="Réserver une séance" onPress={() => router.replace('/planning')} />

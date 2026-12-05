@@ -8,6 +8,7 @@ import { colors, fonts, sizes, space } from '../theme';
 import { Button } from './Button';
 import { LinkButton } from './LinkButton';
 import { Tag } from './Tag';
+import { formatPrice } from '../utils/prices';
 
 const MAX_WIDTH = 440;
 const MAX_QUANTITE = 10;
@@ -116,7 +117,7 @@ function Panel() {
           <View style={styles.footer}>
             <View style={styles.total}>
               <Text style={styles.totalLabel}>Total</Text>
-              <Text style={styles.totalPrice}>{cart.total} €</Text>
+              <Text style={styles.totalPrice}>{formatPrice(cart.total)}</Text>
             </View>
             {staffOnly ? (
               <>
@@ -175,8 +176,8 @@ function Line({ line }: { line: CartLine }) {
           </Pressable>
         </View>
         <View style={styles.prices}>
-          <Text style={styles.price}>{line.prix * line.quantite} €</Text>
-          {line.quantite > 1 && <Text style={styles.unit}>{line.prix} € / formule</Text>}
+          <Text style={styles.price}>{formatPrice(line.prix * line.quantite)}</Text>
+          {line.quantite > 1 && <Text style={styles.unit}>{formatPrice(line.prix)} / formule</Text>}
         </View>
       </View>
     </View>

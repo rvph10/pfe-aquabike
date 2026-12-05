@@ -2,8 +2,11 @@ using System.ComponentModel.DataAnnotations;
 using Kineline.Api.Common;
 using Kineline.Api.Data;
 using Kineline.Api.Features.Auth;
+using Kineline.Api.Features.ListeAttente;
 using Kineline.Api.Features.Planning;
+using Kineline.Api.Infrastructure.Email;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Kineline.Api.Features.Activites;
 
@@ -93,6 +96,8 @@ public static class ActiviteEndpoints
         ActiviteRequest request,
         AppDbContext db,
         SeanceGenerator generator,
+        EmailQueue emails,
+        IOptions<EmailOptions> options,
         TimeProvider time,
         CancellationToken ct)
     {
@@ -108,6 +113,8 @@ public static class ActiviteEndpoints
         }
 
         var now = time.GetUtcNow();
+        var morePlaces = request.Actif && request.Capacite > activite.Capacite;
+        var ancienneCapacite = activite.Capacite;
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         activite.Nom = nom;
         activite.Description = Clean(request.Description);
@@ -115,8 +122,19 @@ public static class ActiviteEndpoints
         activite.DureeMinutes = request.DureeMinutes;
         activite.Actif = request.Actif;
         await db.SaveChangesAsync(ct);
-        await ComingSeances.FollowActiviteAsync(db, activite, now, ct);
+        await ComingSeances.FollowActiviteAsync(db, activite, ancienneCapacite, now, ct);
+        // The new places go to the waiting clients first.
+        var offers = morePlaces
+            ? await WaitingList.OfferAsync(db, options.Value.AppUrl,
+                await db.Seances.Where(s => s.ActiviteId == id && s.Debut > now && s.Statut == StatutSeance.Planifiee)
+                    .Select(s => s.Id).ToListAsync(ct),
+                now, ct)
+            : [];
         await transaction.CommitAsync(ct);
+        foreach (var email in offers)
+        {
+            emails.Enqueue(email);
+        }
 
         // A reactivated activity gets its sessions back at once.
         await generator.GenerateAsync(ct);

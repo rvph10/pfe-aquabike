@@ -13,6 +13,7 @@ import { TextField } from '../../components/TextField';
 import { Title } from '../../components/Title';
 import type { ActiviteFormules, Formule as FormuleOnSale } from '../../data/formules';
 import { colors, fonts, sizes, space } from '../../theme';
+import { formatPrice } from '../../utils/prices';
 
 const WIDE = 1100;
 
@@ -29,11 +30,6 @@ const methods: { key: Method; label: string }[] = [
   { key: 'especes', label: 'Espèces' },
   { key: 'qr_code', label: 'QR code' },
 ];
-
-// Cash is counted in cents: 120.3 - 105 must show 15,30, not 15.299999999999997.
-function euros(cents: number): string {
-  return (cents / 100).toLocaleString('fr-BE', { minimumFractionDigits: cents % 100 === 0 ? 0 : 2, maximumFractionDigits: 2 });
-}
 
 function validity(formule: Formule): string {
   return `Valable ${formule.validiteSemaines} semaines à partir de la première réservation`;
@@ -91,6 +87,7 @@ export default function SaleScreen() {
   const activities = [...new Set(formules?.map((f) => f.activite))];
   const choices = formules?.filter((f) => f.activite === activity) ?? [];
   const amount = Number(received.replace(',', '.'));
+  // Cash is counted in cents: 120.3 - 105 must show 15,30, not 15.299999999999997.
   const change =
     received.trim() === '' || Number.isNaN(amount) || formule === null ? null : Math.round(amount * 100) - Math.round(formule.prix * 100);
   const missingCash = method === 'especes' && change !== null && change < 0;
@@ -218,7 +215,7 @@ export default function SaleScreen() {
                         <Text style={styles.strong}>{choice.nom}</Text>
                         <Text style={styles.small}>{validity(choice)}</Text>
                       </View>
-                      <Text style={styles.price}>{choice.prix} €</Text>
+                      <Text style={styles.price}>{formatPrice(choice.prix)}</Text>
                     </Pressable>
                   );
                 })}
@@ -251,7 +248,7 @@ export default function SaleScreen() {
               {change !== null && (
                 <View>
                   <Text style={styles.small}>{change < 0 ? 'Il manque' : 'À rendre'}</Text>
-                  <Text style={styles.change}>{euros(Math.abs(change))} €</Text>
+                  <Text style={styles.change}>{formatPrice(Math.abs(change) / 100)}</Text>
                 </View>
               )}
             </View>
@@ -285,7 +282,7 @@ export default function SaleScreen() {
           {formule !== null && (
             <View style={styles.total}>
               <Text style={styles.totalLabel}>Total</Text>
-              <Text style={styles.totalAmount}>{formule.prix} €</Text>
+              <Text style={styles.totalAmount}>{formatPrice(formule.prix)}</Text>
             </View>
           )}
           {formError !== undefined && (
@@ -294,7 +291,7 @@ export default function SaleScreen() {
             </Text>
           )}
           <Button
-            label={method === 'qr_code' ? 'Paiement reçu' : formule === null ? 'Encaisser' : `Encaisser ${formule.prix} €`}
+            label={method === 'qr_code' ? 'Paiement reçu' : formule === null ? 'Encaisser' : `Encaisser ${formatPrice(formule.prix)}`}
             onPress={cashIn}
             loading={busy}
             disabled={client === null || formule === null || missingCash}

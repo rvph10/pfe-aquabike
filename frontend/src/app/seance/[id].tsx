@@ -1,6 +1,7 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api, ApiError } from '../../api/client';
 import { isStaffOnly, useAuth } from '../../auth/AuthProvider';
@@ -71,6 +72,7 @@ export default function SeanceScreen() {
   const [sending, setSending] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const back = () => (router.canGoBack() ? router.back() : router.replace('/planning'));
+  const { bottom } = useSafeAreaInsets();
 
   useFocusEffect(
     useCallback(() => {
@@ -274,10 +276,11 @@ export default function SeanceScreen() {
     <View style={styles.root}>
       <AppHeader />
       <ScrollView automaticallyAdjustKeyboardInsets style={styles.scroll} contentContainerStyle={[styles.page, styles.content]}>
-        {booking === undefined && <LinkButton label="Retour au planning" onPress={back} />}
+        {/* In the app the session opens in a sheet over the planning. */}
+        {booking === undefined && <LinkButton label={Platform.OS === 'web' ? 'Retour au planning' : 'Fermer'} onPress={back} />}
         {body}
       </ScrollView>
-      {!wide && booking === undefined && action !== undefined && <View style={styles.bottomBar}>{action}</View>}
+      {!wide && booking === undefined && action !== undefined && <View style={[styles.bottomBar, { paddingBottom: space.l + bottom }]}>{action}</View>}
     </View>
   );
 }

@@ -21,6 +21,17 @@ const pushed = {
   headerBackTitleStyle: { fontFamily: fonts.regular },
 };
 
+// In the app a session opens in a sheet over the planning, closed by swiping it down.
+const sheet =
+  Platform.OS === 'web'
+    ? { headerShown: false }
+    : {
+        presentation: 'formSheet' as const,
+        sheetAllowedDetents: [0.75, 1],
+        sheetGrabberVisible: true,
+        headerShown: false,
+      };
+
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
     Poppins_400Regular,
@@ -64,7 +75,7 @@ function Screens() {
         {/* Nothing to go back to once paid. */}
         <Stack.Screen name="paiement-reussi" options={{ ...pushed, title: 'Paiement', headerBackVisible: false, gestureEnabled: false }} />
         <Stack.Screen name="declarer-maladie" options={{ ...pushed, title: 'Déclarer une maladie' }} />
-        <Stack.Screen name="seance/[id]" options={{ ...pushed, title: 'Séance' }} />
+        <Stack.Screen name="seance/[id]" options={sheet} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && isStaff(roles)} redirectTo={fallback}>
         <Stack.Screen name="accueil/aujourdhui" />

@@ -24,9 +24,8 @@ public class EmailDispatcher(EmailQueue queue, IEmailSender sender, ILogger<Emai
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                // No recipient, subject or body in logs: they can hold personal data, and the subject of a login
-                // email holds the code.
-                logger.LogError(ex, "Email could not be sent");
+                // No recipient or body in logs: they can hold personal data or login codes.
+                logger.LogError(ex, "Email could not be sent ({Subject})", message.Subject);
             }
         }
     }

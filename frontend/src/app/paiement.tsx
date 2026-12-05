@@ -71,7 +71,7 @@ export default function Payment() {
             return (
               <View key={step} role="listitem" style={[styles.step, (current || done) && styles.stepReached]}>
                 <Text style={[styles.stepNumber, current && styles.stepNumberCurrent]}>{done ? '✓' : index + 1}</Text>
-                <Text style={[styles.stepLabel, current && styles.stepLabelCurrent]} aria-selected={current}>
+                <Text style={[styles.stepLabel, current && styles.stepLabelCurrent]} accessibilityState={{ selected: current }}>
                   {step}
                 </Text>
               </View>

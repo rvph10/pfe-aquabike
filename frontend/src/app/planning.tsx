@@ -137,8 +137,10 @@ export default function PlanningScreen() {
                       <Pressable
                         key={date}
                         accessibilityRole="button"
-                        aria-selected={isSelected}
-                        aria-disabled={isClosed}
+                        accessibilityState={{
+                          selected: isSelected,
+                          disabled: isClosed,
+                        }}
                         accessibilityLabel={`${formatLongDay(date)}, ${summary.toLowerCase()}`}
                         disabled={isClosed}
                         onPress={() => setDay(date)}
@@ -229,7 +231,7 @@ function ActivityPicker({
         <Pressable
           accessibilityRole="combobox"
           accessibilityLabel="Activité"
-          aria-expanded={expanded}
+          accessibilityState={{ expanded }}
           onPress={() => setExpanded(!expanded)}
           style={(state) => [styles.field, styles.picker, (expanded || isActive(state)) && styles.fieldFocused]}
         >
@@ -244,7 +246,7 @@ function ActivityPicker({
                 <Pressable
                   key={option.label}
                   role="option"
-                  aria-selected={isSelected}
+                  accessibilityState={{ selected: isSelected }}
                   onPress={() => {
                     onChange(option.value);
                     setExpanded(false);
@@ -267,7 +269,7 @@ function RangeButton({ label, glyph, target, onPress }: { label: string; glyph: 
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      aria-disabled={target === null}
+      accessibilityState={{ disabled: target === null }}
       disabled={target === null}
       onPress={() => target !== null && onPress(target)}
       style={(state) => [styles.rangeButton, target === null ? styles.rangeButtonDisabled : isActive(state) && styles.rangeButtonActive]}

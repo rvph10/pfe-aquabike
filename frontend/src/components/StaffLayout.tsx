@@ -26,6 +26,7 @@ const groups = [
       { key: 'activites', label: 'Activités', href: '/admin/activites' },
       { key: 'formules', label: 'Formules', href: '/admin/formules' },
       { key: 'fermetures', label: 'Fermetures', href: '/admin/fermetures' },
+      { key: 'suspensions', label: 'Suspensions', href: '/admin/suspensions' },
     ],
   },
 ] as const;

@@ -32,6 +32,7 @@ export type ErrorCode =
   | 'already_waiting'
   | 'session_not_full'
   | 'offer_closed'
+  | 'suspension_decided'
   | 'network_error'
   | 'unknown_error';
 
@@ -66,14 +67,25 @@ export function setAuthHooks(hooks: AuthHooks | null) {
 }
 
 export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  return parse<T>(await authorized(path, options));
+}
+
+// A file only signed-in staff may read, such as a medical certificate.
+export async function apiBlob(path: string, options: RequestOptions = {}): Promise<Blob> {
+  const response = await authorized(path, options);
+  if (!response.ok) await parse(response);
+  return response.blob();
+}
+
+async function authorized(path: string, options: RequestOptions): Promise<Response> {
   const response = await send(path, options, auth?.accessToken() ?? null);
 
   // Access tokens last 15 minutes: refresh once and replay the request.
   if (response.status === 401 && auth !== null && !path.startsWith('/auth/')) {
     const token = await auth.refresh();
-    if (token !== null) return parse<T>(await send(path, options, token));
+    if (token !== null) return send(path, options, token);
   }
-  return parse<T>(response);
+  return response;
 }
 
 async function send(path: string, { method = 'GET', body, signal }: RequestOptions, token: string | null) {

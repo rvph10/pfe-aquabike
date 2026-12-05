@@ -11,6 +11,7 @@ import { Tag } from '../components/Tag';
 import { Title } from '../components/Title';
 import { colors, fonts, sizes, space } from '../theme';
 import { dayOf, formatShortDate, today, toLongDate } from '../utils/dates';
+import { formatPrice } from '../utils/prices';
 
 const WIDE = 900;
 const MAX_WIDTH = 1200;
@@ -440,7 +441,7 @@ function History({ cards, inUse, wide }: { cards: Bought[]; inUse: Set<number | 
                 {stateLabel(card, inUse.has(card.id))}
               </Text>
               <Text role="cell" style={[styles.historyAmount, styles.cellAmount]}>
-                {card.montant} €
+                {formatPrice(card.montant)}
               </Text>
             </View>
           ))}
@@ -459,7 +460,7 @@ function History({ cards, inUse, wide }: { cards: Bought[]; inUse: Set<number | 
                 </Text>
                 <Text style={styles.historyState}>{stateLabel(card, inUse.has(card.id))}</Text>
               </View>
-              <Text style={styles.historyAmount}>{card.montant} €</Text>
+              <Text style={styles.historyAmount}>{formatPrice(card.montant)}</Text>
             </View>
           ))}
         </View>

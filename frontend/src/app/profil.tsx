@@ -39,7 +39,7 @@ export default function Profile() {
   useEffect(load, [load]);
 
   return (
-    <ScrollView style={styles.root}>
+    <ScrollView automaticallyAdjustKeyboardInsets style={styles.root}>
       <AppHeader />
       <View style={styles.page}>
         <Title>Profil</Title>

@@ -29,7 +29,7 @@ export function AuthLayout({ children, footer }: { children: ReactNode; footer?:
         </View>
       )}
 
-      <ScrollView style={styles.main} contentContainerStyle={[styles.content, wide && styles.contentWide]} keyboardShouldPersistTaps="handled">
+      <ScrollView automaticallyAdjustKeyboardInsets style={styles.main} contentContainerStyle={[styles.content, wide && styles.contentWide]} keyboardShouldPersistTaps="handled">
         {wide && <Logo height={32} />}
         <View style={styles.form}>{children}</View>
         {footer}

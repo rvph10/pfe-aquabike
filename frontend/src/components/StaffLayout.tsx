@@ -78,7 +78,7 @@ export function StaffLayout({ active, children }: { active: Section; children: R
           <LinkButton label="Se déconnecter" onPress={signOut} />
         </View>
       </View>
-      <ScrollView style={styles.scroll} contentContainerStyle={styles.content}>
+      <ScrollView automaticallyAdjustKeyboardInsets style={styles.scroll} contentContainerStyle={styles.content}>
         {children}
       </ScrollView>
     </View>

@@ -17,8 +17,8 @@ public static class SuspensionDecidedEmail
         var message = accepted
             ? $"Votre certificat médical a été vérifié. Votre carte {activite} est prolongée de {semaines}"
                 + (fin is null ? "." : $", jusqu'au {fin}.")
-            : $"Votre demande de suspension pour la carte {activite} est refusée. La prolongation est retirée"
-                + (fin is null ? "." : $" : votre carte est valable jusqu'au {fin}.");
+            : $"Votre demande de suspension pour la carte {activite} est refusée : la carte n'est pas prolongée"
+                + (fin is null ? "." : $" et reste valable jusqu'au {fin}.");
         const string contact = "Pour toute question, contactez l'accueil au 02 355 33 24.";
         var text = $"""
             {bonjour}

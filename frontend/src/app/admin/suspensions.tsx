@@ -11,7 +11,7 @@ import { Tag } from '../../components/Tag';
 import { TextField } from '../../components/TextField';
 import { Title } from '../../components/Title';
 import { colors, fonts, sizes, space } from '../../theme';
-import { addDays, Day, dayOf, formatRange, formatShortDate, formatTime, toLongDate } from '../../utils/dates';
+import { addDays, Day, dayOf, formatRange, formatShortDate, formatTime, toLongDate, today } from '../../utils/dates';
 
 type Demande = {
   id: number;
@@ -37,12 +37,18 @@ function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 
+// Same rule as the server: a card that ended while the request waited is extended from today.
+function extendedEnd(finCarte: Day, weeks: number): Day {
+  const from = finCarte >= today() ? finCarte : addDays(today(), -1);
+  return addDays(from, 7 * weeks);
+}
+
 function instant(value: string): string {
   return `${formatShortDate(dayOf(value))} à ${formatTime(value)}`;
 }
 
-// B8 (UC24): cards are extended as soon as a client declares an illness. The admin checks the certificate
-// afterwards, keeps or changes the weeks, or refuses, which takes the weeks back.
+// B8 (UC24): the admin checks the certificate of each illness declaration, then accepts the weeks asked for or
+// other weeks, which extend the card, or refuses, which leaves it unchanged.
 export default function Suspensions() {
   const { width } = useWindowDimensions();
   const wide = width >= WIDE;
@@ -91,8 +97,8 @@ export default function Suspensions() {
       <View style={styles.heading}>
         <Title>Suspensions</Title>
         <Paragraph>
-          La carte est prolongée dès que le client déclare sa maladie. Vérifiez le certificat, puis confirmez ou corrigez la durée.
-          Un refus retire la prolongation.
+          Vérifiez le certificat, puis acceptez la durée demandée ou corrigez-la. La carte n'est prolongée qu'à l'acceptation : si elle
+          a expiré entre-temps, la prolongation part du jour de l'acceptation.
         </Paragraph>
       </View>
 
@@ -204,8 +210,6 @@ function Review({ demande, onDecided }: { demande: Demande; onDecided: (id: numb
   const [fileError, setFileError] = useState<string>();
 
   const granted = /^\d+$/.test(weeks) ? Number(weeks) : null;
-  // The card's end without this suspension, then with the weeks typed in.
-  const base = demande.finCarte === null ? null : addDays(demande.finCarte, -7 * demande.semaines);
 
   async function openCertificate() {
     setFileError(undefined);
@@ -280,11 +284,11 @@ function Review({ demande, onDecided }: { demande: Demande; onDecided: (id: numb
           <Text role="heading" style={styles.listTitle}>
             Si vous acceptez
           </Text>
-          {base !== null && (
+          {demande.finCarte !== null && (
             <View style={styles.preview}>
               <Text style={styles.factLabel}>Fin de la carte</Text>
               <Text style={styles.factValue}>
-                {`${toLongDate(base)} → ${granted === null ? '…' : toLongDate(addDays(base, 7 * granted))}`}
+                {`${toLongDate(demande.finCarte)} → ${granted === null ? '…' : toLongDate(extendedEnd(demande.finCarte, granted))}`}
               </Text>
             </View>
           )}
@@ -309,7 +313,7 @@ function Review({ demande, onDecided }: { demande: Demande; onDecided: (id: numb
       <View style={styles.actions}>
         {confirmRefusal ? (
           <>
-            <Text style={styles.factValue}>{`Refuser retire ${plural(demande.semaines, 'semaine', 'semaines')} à la carte.`}</Text>
+            <Text style={styles.factValue}>Si vous refusez, la carte n'est pas prolongée.</Text>
             <View style={styles.action}>
               <Button label="Confirmer le refus" variant="secondary" loading={sending === 'refuse'} onPress={() => decide(false)} />
             </View>

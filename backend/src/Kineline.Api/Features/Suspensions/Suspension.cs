@@ -18,7 +18,7 @@ public class Suspension
     public DateOnly DateFin { get; set; }
     public string? Motif { get; set; }
     public StatutSuspension Statut { get; set; } = StatutSuspension.Demandee;
-    // Weeks added to the card's end date. The admin may change them when checking the certificate (UC24).
+    // Weeks asked for while `Demandee`, then the weeks the admin accepted and added to the card (0 if refused).
     public int Semaines { get; set; }
     public Guid? DecideePar { get; set; }
     public DateTimeOffset? DecideeLe { get; set; }

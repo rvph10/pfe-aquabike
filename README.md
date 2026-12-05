@@ -35,7 +35,15 @@ cd backend && dotnet tool restore
 dotnet ef migrations add NomDeLaMigration --project src/Kineline.Api --output-dir Data/Migrations
 ```
 
-Sur un téléphone (Expo Go), copiez `frontend/.env.example` en `frontend/.env` et remplacez `localhost` par l'adresse IP du PC.
+## Sur un téléphone
+
+Installez Expo Go (App Store ou Play Store), puis, avec le téléphone sur le même Wi-Fi que le PC :
+
+```bash
+npm run mobile
+```
+
+Scannez le QR code avec l'appareil photo (iPhone) ou avec Expo Go (Android). L'app utilise l'API déployée, https://api.kineline.lab.upintown.dev : le code de connexion arrive dans le Mailpit déployé, https://mail.kineline.lab.upintown.dev. Le paiement en ligne se fait depuis le site web.
 
 Les tests d'intégration lancent leur propre PostgreSQL avec Docker.
 

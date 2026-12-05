@@ -119,12 +119,12 @@ export default function DeskBooking() {
     try {
       await api(`/clients/${clientId}/reservations`, { method: 'POST', body: { seanceId: seance.id } });
       setResult({ ok: true, text: `Séance réservée : ${seance.activite}, ${formatLongDay(dayOf(seance.debut))} à ${formatTime(seance.debut)}.` });
+      setConfirming(undefined);
+      setAttempt((count) => count + 1);
     } catch (e) {
       setResult({ ok: false, text: e instanceof ApiError ? e.message : 'Une erreur est survenue. Réessayez.' });
     } finally {
       setBusy(false);
-      setConfirming(undefined);
-      setAttempt((count) => count + 1);
     }
   }
 
@@ -150,8 +150,8 @@ export default function DeskBooking() {
           </View>
 
           <View style={styles.body}>
-            {result !== undefined && (
-              <Text role={result.ok ? 'status' : 'alert'} style={[styles.message, !result.ok && styles.messageError]}>
+            {result?.ok && (
+              <Text role="status" style={styles.message}>
                 {result.text}
               </Text>
             )}
@@ -212,8 +212,12 @@ export default function DeskBooking() {
           note={`Pour ${client.prenom} ${client.nom}. La séance est prise sur sa carte ${confirming.activite}.`}
           keepLabel="Choisir une autre séance"
           busy={busy}
+          error={result?.ok === false ? result.text : undefined}
           onConfirm={() => book(confirming)}
-          onClose={() => setConfirming(undefined)}
+          onClose={() => {
+            setConfirming(undefined);
+            setResult(undefined);
+          }}
         />
       )}
     </StaffLayout>
@@ -254,9 +258,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: 15,
     color: colors.primary,
-  },
-  messageError: {
-    color: colors.error,
   },
   slots: {
     flexDirection: 'row',

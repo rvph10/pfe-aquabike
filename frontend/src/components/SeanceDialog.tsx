@@ -22,13 +22,15 @@ type Props = {
   note: string;
   keepLabel: string;
   busy: boolean;
+  // The failure of the last attempt, shown above the buttons so it can be retried.
+  error?: string;
   onConfirm: () => void;
   onClose: () => void;
 };
 
 // Confirms a booking or its cancellation above the page, like the cart: a tap on the dimmed page
 // or Escape closes it without a change. It rises and grows slightly while the page dims.
-export function SeanceDialog({ tag, title, confirmLabel, activite, debut, fin, note, keepLabel, busy, onConfirm, onClose }: Props) {
+export function SeanceDialog({ tag, title, confirmLabel, activite, debut, fin, note, keepLabel, busy, error, onConfirm, onClose }: Props) {
   const shown = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
@@ -68,6 +70,11 @@ export function SeanceDialog({ tag, title, confirmLabel, activite, debut, fin, n
             </Text>
           </View>
           <Text style={styles.text}>{note}</Text>
+          {error !== undefined && (
+            <Text role="alert" style={styles.error}>
+              {error}
+            </Text>
+          )}
           <View style={styles.actions}>
             <Button label={confirmLabel} loading={busy} onPress={onConfirm} />
             <Button label={keepLabel} variant="secondary" disabled={busy} onPress={close} />
@@ -117,6 +124,11 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: 15,
     color: colors.text,
+  },
+  error: {
+    fontFamily: fonts.regular,
+    fontSize: 14,
+    color: colors.error,
   },
   actions: {
     gap: space.m,

@@ -142,12 +142,12 @@ function ClientFile({ id }: { id: string }) {
     setCancelError(undefined);
     try {
       await api(`/clients/${id}/reservations/${booking.id}`, { method: 'DELETE' });
+      setConfirming(undefined);
+      setAttempt((count) => count + 1);
     } catch (e) {
       setCancelError(e instanceof ApiError ? e.message : 'Une erreur est survenue. Réessayez.');
     } finally {
       setBusy(false);
-      setConfirming(undefined);
-      setAttempt((count) => count + 1);
     }
   }
 
@@ -242,11 +242,6 @@ function ClientFile({ id }: { id: string }) {
       <Text role="heading" style={styles.subtitle}>
         Prochaines séances
       </Text>
-      {cancelError !== undefined && (
-        <Text role="alert" style={styles.error}>
-          {cancelError}
-        </Text>
-      )}
       {client.reservations.length === 0 ? (
         <Paragraph>Aucune séance réservée.</Paragraph>
       ) : (
@@ -337,8 +332,12 @@ function ClientFile({ id }: { id: string }) {
           note={`La séance revient sur la carte ${confirming.activite} de ${client.prenom} ${client.nom}.`}
           keepLabel="Garder la réservation"
           busy={busy}
+          error={cancelError}
           onConfirm={() => cancel(confirming)}
-          onClose={() => setConfirming(undefined)}
+          onClose={() => {
+            setConfirming(undefined);
+            setCancelError(undefined);
+          }}
         />
       )}
     </View>

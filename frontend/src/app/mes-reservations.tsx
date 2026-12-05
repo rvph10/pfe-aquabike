@@ -68,12 +68,12 @@ export default function MyReservations() {
     try {
       await api(`/reservations/${reservation.id}`, { method: 'DELETE' });
       setMessage({ text: `Réservation annulée. La séance revient sur votre carte ${reservation.activite}.`, error: false });
+      setConfirming(undefined);
+      setAttempt((count) => count + 1);
     } catch (failure) {
       setMessage({ text: (failure as ApiError).message, error: true });
     } finally {
       setCancelling(false);
-      setConfirming(undefined);
-      setAttempt((count) => count + 1);
     }
   };
 
@@ -106,8 +106,8 @@ export default function MyReservations() {
           </View>
         </View>
 
-        {message !== undefined && (
-          <Text role="alert" style={[styles.message, message.error && styles.messageError]}>
+        {message !== undefined && !message.error && (
+          <Text role="alert" style={styles.message}>
             {message.text}
           </Text>
         )}
@@ -204,8 +204,12 @@ export default function MyReservations() {
           note={`La séance revient sur votre carte ${confirming.activite}.`}
           keepLabel="Garder ma place"
           busy={cancelling}
+          error={message?.error ? message.text : undefined}
           onConfirm={() => cancel(confirming)}
-          onClose={() => setConfirming(undefined)}
+          onClose={() => {
+            setConfirming(undefined);
+            setMessage(undefined);
+          }}
         />
       )}
     </View>
@@ -317,9 +321,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: 15,
     color: colors.primary,
-  },
-  messageError: {
-    color: colors.error,
   },
   empty: {
     gap: space.l,

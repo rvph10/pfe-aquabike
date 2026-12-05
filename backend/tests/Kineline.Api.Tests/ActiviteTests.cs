@@ -52,6 +52,17 @@ public class ActiviteTests(ApiFactory factory)
         heureLimite = "20:00:00",
     };
 
+    // An activity online with one formula and the slot `creneau`, as the admin screens build it.
+    private async Task<(long ActiviteId, long CreneauId)> CreateOnlineAsync(HttpClient admin, string nom, short capacite = 16, string heure = "10:00:00")
+    {
+        var activiteId = await CreateAsync(admin, "/activites", Activite(nom, capacite));
+        await CreateAsync(admin, "/formules",
+            new { activiteId, nom = "10 séances", nbSeances = 10, validiteSemaines = 12, prix = 100, estEssai = false });
+        var creneauId = await CreateAsync(admin, $"/activites/{activiteId}/creneaux", Creneau(heure));
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PutAsJsonAsync($"/activites/{activiteId}", Activite(nom, capacite))).StatusCode);
+        return (activiteId, creneauId);
+    }
+
     private static async Task<long> CreateAsync(HttpClient http, string uri, object body)
     {
         var response = await http.PostAsJsonAsync(uri, body);
@@ -108,13 +119,12 @@ public class ActiviteTests(ApiFactory factory)
     {
         var admin = await NewEmployeeAsync(RoleEmploye.Admin);
         var nom = $"Aquazen {Guid.NewGuid():N}";
-        var activiteId = await CreateAsync(admin, "/activites", Activite(nom, capacite: 12));
+        var (activiteId, _) = await CreateOnlineAsync(admin, nom, capacite: 12, heure: "09:00:00");
         var creneauId = await CreateAsync(admin, $"/activites/{activiteId}/creneaux", Creneau());
 
         var activite = (await admin.GetFromJsonAsync<ActiviteResponse[]>("/activites"))!.Single(a => a.Id == activiteId);
         Assert.Equal(nom, activite.Nom);
-        var creneau = Assert.Single(activite.Creneaux);
-        Assert.Equal(new TimeOnly(10, 0), creneau.HeureDebut);
+        Assert.Equal(new TimeOnly(10, 0), activite.Creneaux.Single(c => c.Id == creneauId).HeureDebut);
 
         var seances = await ComingSeancesAsync(creneauId);
         Assert.NotEmpty(seances);
@@ -148,8 +158,7 @@ public class ActiviteTests(ApiFactory factory)
     {
         var admin = await NewEmployeeAsync(RoleEmploye.Admin);
         var nom = $"Aquazen {Guid.NewGuid():N}";
-        var activiteId = await CreateAsync(admin, "/activites", Activite(nom));
-        var creneauId = await CreateAsync(admin, $"/activites/{activiteId}/creneaux", Creneau());
+        var (activiteId, creneauId) = await CreateOnlineAsync(admin, nom);
         var booked = (await ComingSeancesAsync(creneauId))[0];
         await BookAsync(booked);
         await BookAsync(booked);
@@ -175,8 +184,7 @@ public class ActiviteTests(ApiFactory factory)
     public async Task Stopped_slot_keeps_only_its_booked_sessions_and_comes_back_when_reactivated()
     {
         var admin = await NewEmployeeAsync(RoleEmploye.Admin);
-        var activiteId = await CreateAsync(admin, "/activites", Activite($"Aquazen {Guid.NewGuid():N}"));
-        var creneauId = await CreateAsync(admin, $"/activites/{activiteId}/creneaux", Creneau());
+        var (_, creneauId) = await CreateOnlineAsync(admin, $"Aquazen {Guid.NewGuid():N}");
         var planned = await ComingSeancesAsync(creneauId);
         await BookAsync(planned[0]);
 
@@ -194,13 +202,35 @@ public class ActiviteTests(ApiFactory factory)
     {
         var admin = await NewEmployeeAsync(RoleEmploye.Admin);
         var nom = $"Aquazen {Guid.NewGuid():N}";
-        var activiteId = await CreateAsync(admin, "/activites", Activite(nom));
-        var creneauId = await CreateAsync(admin, $"/activites/{activiteId}/creneaux", Creneau());
+        var (activiteId, creneauId) = await CreateOnlineAsync(admin, nom);
+        Assert.NotEmpty(await ComingSeancesAsync(creneauId));
 
         await admin.PutAsJsonAsync($"/activites/{activiteId}", Activite(nom, actif: false));
 
         Assert.Empty(await ComingSeancesAsync(creneauId));
         Assert.False((await admin.GetFromJsonAsync<ActiviteResponse[]>("/activites"))!.Single(a => a.Id == activiteId).Actif);
+    }
+
+    [Fact]
+    public async Task Activity_goes_online_only_with_a_formula_and_a_slot()
+    {
+        var admin = await NewEmployeeAsync(RoleEmploye.Admin);
+        var nom = $"Aquazen {Guid.NewGuid():N}";
+        var activiteId = await CreateAsync(admin, "/activites", Activite(nom));
+        var creneauId = await CreateAsync(admin, $"/activites/{activiteId}/creneaux", Creneau());
+        Assert.Empty(await ComingSeancesAsync(creneauId));
+
+        var early = await admin.PutAsJsonAsync($"/activites/{activiteId}", Activite(nom));
+        Assert.Equal(HttpStatusCode.Conflict, early.StatusCode);
+        Assert.Equal(ErrorCodes.ActivityIncomplete, await Code(early));
+
+        await CreateAsync(admin, "/formules",
+            new { activiteId, nom = "10 séances", nbSeances = 10, validiteSemaines = 12, prix = 100, estEssai = false });
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PutAsJsonAsync($"/activites/{activiteId}", Activite(nom))).StatusCode);
+        var online = (await admin.GetFromJsonAsync<ActiviteResponse[]>("/activites"))!.Single(a => a.Id == activiteId);
+        Assert.True(online.Actif);
+        Assert.Equal(1, online.FormulesEnVente);
+        Assert.NotEmpty(await ComingSeancesAsync(online.Creneaux[0].Id));
     }
 
     [Fact]

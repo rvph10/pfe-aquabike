@@ -102,14 +102,19 @@ export default function Employes() {
 function EmployeRow({ employe, onChanged }: { employe: Employe; onChanged: () => void }) {
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string>();
+  const [sending, setSending] = useState(false);
 
   const toggle = async () => {
+    if (sending) return;
+    setSending(true);
     setError(undefined);
     try {
       await api(`/employes/${employe.id}/actif`, { method: 'PUT', body: { actif: !employe.actif } });
       onChanged();
     } catch (failure) {
       setError((failure as ApiError).message);
+    } finally {
+      setSending(false);
     }
   };
 
@@ -147,7 +152,9 @@ function EmployeRow({ employe, onChanged }: { employe: Employe; onChanged: () =>
       </View>
       <View style={styles.actions}>
         <LinkButton label="Modifier" onPress={() => setEditing(true)} />
-        {!employe.moi && <LinkButton label={employe.actif ? 'Désactiver' : 'Réactiver'} onPress={toggle} />}
+        {!employe.moi && (
+          <LinkButton label={sending ? 'Un instant…' : employe.actif ? 'Désactiver' : 'Réactiver'} onPress={toggle} />
+        )}
       </View>
     </View>
   );

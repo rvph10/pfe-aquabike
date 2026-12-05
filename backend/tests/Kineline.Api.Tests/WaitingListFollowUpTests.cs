@@ -149,7 +149,7 @@ public class WaitingListFollowUpTests(ApiFactory factory)
 
         await admin.PostAsJsonAsync($"/seances/{seance.Id}/annulation", new { motif = "chlore" });
 
-        Assert.Equal(StatutAttente.Retiree, await StatutOfAsync(inscriptionId));
+        Assert.Equal(StatutAttente.Expiree, await StatutOfAsync(inscriptionId));
         Assert.Contains("liste d'attente", (await factory.Emails.NextAsync(email)).TextBody);
     }
 

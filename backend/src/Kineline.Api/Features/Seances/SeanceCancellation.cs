@@ -27,14 +27,14 @@ public static class SeanceCancellation
             .Join(db.Users, r => r.ClientId, u => u.Id, (r, u) => new { r.SeanceId, u.Email, u.Prenom })
             .ToListAsync(ct);
 
-        // The waiting list closes: nobody will be offered a place on a cancelled session.
+        // The waiting list closes at once, as WaitingListExpiration would do, and the waiting clients are told.
         var waiting = await db.InscriptionsAttente
             .Where(i => ids.Contains(i.SeanceId) && (i.Statut == StatutAttente.EnAttente || i.Statut == StatutAttente.Notifiee))
             .Join(db.Users, i => i.ClientId, u => u.Id, (i, u) => new { Inscription = i, u.Email, u.Prenom })
             .ToListAsync(ct);
         foreach (var w in waiting)
         {
-            w.Inscription.Statut = StatutAttente.Retiree;
+            w.Inscription.Statut = StatutAttente.Expiree;
         }
         await db.SaveChangesAsync(ct);
 

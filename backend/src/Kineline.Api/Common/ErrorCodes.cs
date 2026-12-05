@@ -17,6 +17,7 @@ public static class ErrorCodes
     public const string SuspensionOverlap = "suspension_overlap";
     public const string ProfileLocked = "profile_locked";
     public const string SessionClosed = "session_closed";
+    public const string ClosureStarted = "closure_started";
     public const string SessionFull = "session_full";
     public const string AlreadyBooked = "already_booked";
     public const string NoCredit = "no_credit";
@@ -27,6 +28,7 @@ public static class ErrorCodes
     public const string TrialAlreadyUsed = "trial_already_used";
     public const string NameTaken = "name_taken";
     public const string SlotTaken = "slot_taken";
+    public const string ActivityIncomplete = "activity_incomplete";
     public const string AlreadyWaiting = "already_waiting";
     public const string SessionNotFull = "session_not_full";
     public const string OfferClosed = "offer_closed";

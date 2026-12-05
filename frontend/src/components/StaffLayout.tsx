@@ -3,6 +3,7 @@ import { ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { useAuth } from '../auth/AuthProvider';
+import { isActive } from './isActive';
 import { colors, fonts, sizes, space } from '../theme';
 import { LinkButton } from './LinkButton';
 import { Logo } from './Logo';
@@ -26,6 +27,7 @@ const groups = [
       { key: 'activites', label: 'Activités', href: '/admin/activites' },
       { key: 'formules', label: 'Formules', href: '/admin/formules' },
       { key: 'fermetures', label: 'Fermetures', href: '/admin/fermetures' },
+      { key: 'statistiques', label: 'Statistiques', href: '/admin/statistiques' },
       { key: 'suspensions', label: 'Suspensions', href: '/admin/suspensions' },
     ],
   },
@@ -60,7 +62,7 @@ export function StaffLayout({ active, children }: { active: Section; children: R
                       accessibilityRole="link"
                       aria-selected={current}
                       onPress={() => router.navigate(link.href)}
-                      style={[styles.link, current && styles.linkActive]}
+                      style={(state) => [styles.link, current ? styles.linkActive : isActive(state) && styles.linkHovered]}
                     >
                       <Text style={[styles.linkLabel, current && styles.linkLabelActive]}>{link.label}</Text>
                     </Pressable>
@@ -143,6 +145,9 @@ const styles = StyleSheet.create({
   },
   linkActive: {
     backgroundColor: colors.primary,
+  },
+  linkHovered: {
+    backgroundColor: colors.surfaceAlt,
   },
   linkLabel: {
     fontFamily: fonts.semibold,

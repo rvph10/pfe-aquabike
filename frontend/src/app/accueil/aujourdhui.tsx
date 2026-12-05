@@ -1,6 +1,6 @@
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { api, ApiError } from '../../api/client';
 import { Button } from '../../components/Button';
@@ -9,9 +9,14 @@ import { LinkButton } from '../../components/LinkButton';
 import { Paragraph } from '../../components/Paragraph';
 import { StaffLayout } from '../../components/StaffLayout';
 import { Tag } from '../../components/Tag';
+import { TextField } from '../../components/TextField';
 import { Title } from '../../components/Title';
+import { isActive } from '../../components/isActive';
 import { colors, fonts, sizes, space } from '../../theme';
 import { addDays, Day, dayOf, formatLongDay, formatTime, today, toLongDate } from '../../utils/dates';
+
+// Four and a half rows of 80 px: the cut row shows that the list scrolls.
+const ROSTER_HEIGHT = 360;
 
 type SeanceDuJour = {
   id: number;
@@ -37,6 +42,8 @@ type Inscrit = {
   seancesRestantes: number | null;
   dateFin: string | null;
   finProche: boolean;
+  reserveeLe: string;
+  sansCompte: boolean;
 };
 
 type SeancePresences = {
@@ -45,6 +52,8 @@ type SeancePresences = {
   debut: string;
   fin: string;
   capacite: number;
+  capaciteActivite: number;
+  placesLibres: number;
   annulee: boolean;
   inscrits: Inscrit[];
 };
@@ -74,10 +83,12 @@ function creditLabel(inscrit: Inscrit): string {
 }
 
 // B1 and B2 (UC18): the day's sessions, and the attendance of the chosen one, in place of the paper sheet.
+// Opened from a session's screen with `jour` and `seance`: that session is shown first.
 export default function Aujourdhui() {
-  const [day, setDay] = useState<Day>(today());
+  const params = useLocalSearchParams<{ jour?: string; seance?: string }>();
+  const [day, setDay] = useState<Day>(params.jour ?? today());
   const [jour, setJour] = useState<Jour>();
-  const [selected, setSelected] = useState<number>();
+  const [selected, setSelected] = useState<number | undefined>(params.seance === undefined ? undefined : Number(params.seance));
   const [loadError, setLoadError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
   const reload = () => setAttempt((count) => count + 1);
@@ -143,7 +154,11 @@ export default function Aujourdhui() {
                   aria-selected={chosen}
                   disabled={seance.annulee}
                   onPress={() => setSelected(seance.id)}
-                  style={[styles.seance, current && styles.seanceNow, chosen && styles.seanceChosen]}
+                  style={(state) => [
+                    styles.seance,
+                    current && styles.seanceNow,
+                    chosen ? styles.seanceChosen : !seance.annulee && isActive(state) && styles.seanceHovered,
+                  ]}
                 >
                   <View style={styles.seanceTop}>
                     <Text style={[styles.seanceTime, chosen && styles.onDark]}>
@@ -152,7 +167,7 @@ export default function Aujourdhui() {
                     {current && <Tag label="En cours" />}
                     {seance.annulee && <Tag label="Annulée" tone="neutral" />}
                   </View>
-                  <Text style={[styles.seanceName, chosen && styles.onDark]}>{seance.activite}</Text>
+                  <Tag label={seance.activite} tone="soft" />
                   {!seance.annulee && (
                     <Text style={[styles.small, chosen && styles.onDark]}>
                       {seance.inscrits}/{seance.capacite} inscrits · {seance.pointes} pointés
@@ -174,6 +189,7 @@ function Attendance({ seanceId, onChanged }: { seanceId: number; onChanged: () =
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [query, setQuery] = useState('');
   const [attempt, setAttempt] = useState(0);
   const isFuture = seance !== undefined && dayOf(seance.debut) > today();
 
@@ -230,7 +246,7 @@ function Attendance({ seanceId, onChanged }: { seanceId: number; onChanged: () =
   }
 
   const unmarked = seance.inscrits.filter((inscrit) => inscrit.presence === 'non_pointe').length;
-  const placesLeft = seance.capacite - seance.inscrits.length;
+  const shown = seance.inscrits.filter((inscrit) => matches(`${inscrit.nom} ${inscrit.prenom}`, query));
 
   return (
     <View style={styles.sheet}>
@@ -244,39 +260,69 @@ function Attendance({ seanceId, onChanged }: { seanceId: number; onChanged: () =
         </Text>
       </View>
 
+      {!seance.annulee && new Date(seance.debut).getTime() > Date.now() && <Places seance={seance} onChanged={refresh} />}
+
       {isFuture && <Paragraph>Les présences se prennent à partir du jour de la séance.</Paragraph>}
       {seance.inscrits.length === 0 && <Paragraph>Personne n'est inscrit à cette séance.</Paragraph>}
 
-      {seance.inscrits.map((inscrit) => (
-        <View key={inscrit.reservationId} style={styles.client}>
-          <View style={styles.clientText}>
-            <Text style={styles.clientName}>
-              {inscrit.nom} {inscrit.prenom}
-            </Text>
-            <Text style={styles.small}>{creditLabel(inscrit)}</Text>
-            {inscrit.finProche && <Tag label="Fin de carte proche" tone="soft" />}
+      {seance.inscrits.length > 0 && (
+        <TextField label="Rechercher un inscrit" placeholder="Nom ou prénom" value={query} onChangeText={setQuery} maxLength={80} />
+      )}
+
+      {seance.inscrits.length > 0 && (
+        <View style={styles.roster}>
+          <View style={styles.rosterHead}>
+            <Text style={styles.headCell}>Client</Text>
+            <Text style={styles.headCell}>Présence</Text>
           </View>
-          <View role="radiogroup" accessibilityLabel={`Présence de ${inscrit.prenom} ${inscrit.nom}`} style={styles.choices}>
-            {(['present', 'absent'] as const).map((presence) => {
-              const checked = inscrit.presence === presence;
-              return (
-                <Pressable
-                  key={presence}
-                  accessibilityRole="radio"
-                  aria-checked={checked}
-                  disabled={busy || isFuture}
-                  onPress={() => mark(inscrit, presence)}
-                  style={[styles.choice, checked && styles.choiceChecked]}
-                >
-                  <Text style={[styles.choiceLabel, checked && styles.choiceLabelChecked]}>
-                    {presence === 'present' ? 'Présent' : 'Absent'}
+          <ScrollView nestedScrollEnabled style={styles.rosterScroll}>
+            {shown.length === 0 && <Text style={[styles.small, styles.noMatch]}>{`Aucun inscrit ne correspond à « ${query.trim()} ».`}</Text>}
+            {shown.map((inscrit, index) => (
+              <View key={inscrit.reservationId} style={[styles.client, index > 0 && styles.divider]}>
+                <View style={styles.clientText}>
+                  <Text style={styles.clientName}>
+                    {inscrit.nom} {inscrit.prenom}
                   </Text>
-                </Pressable>
-              );
-            })}
-          </View>
+                  <Text style={styles.small}>{creditLabel(inscrit)}</Text>
+                  {inscrit.finProche && <Tag label="Fin de carte proche" tone="soft" />}
+                </View>
+                <View role="radiogroup" accessibilityLabel={`Présence de ${inscrit.prenom} ${inscrit.nom}`} style={styles.choices}>
+                  {(['present', 'absent'] as const).map((presence) => {
+                    const checked = inscrit.presence === presence;
+                    const tone = presence === 'present' ? presenceStyles.present : presenceStyles.absent;
+                    const label = presence === 'present' ? 'Présent' : 'Absent';
+                    return (
+                      <Pressable
+                        key={presence}
+                        accessibilityRole="radio"
+                        accessibilityLabel={label}
+                        aria-checked={checked}
+                        disabled={busy || isFuture}
+                        onPress={() => mark(inscrit, presence)}
+                        style={(state) => [
+                          styles.choice,
+                          checked ? tone.checked : !busy && !isFuture && isActive(state) && tone.hovered,
+                        ]}
+                      >
+                        {(state) => (
+                          <Text
+                            style={[
+                              styles.choiceLabel,
+                              checked ? styles.choiceLabelChecked : !busy && !isFuture && isActive(state) && tone.label,
+                            ]}
+                          >
+                            {label}
+                          </Text>
+                        )}
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </View>
+            ))}
+          </ScrollView>
         </View>
-      ))}
+      )}
 
       {error !== undefined && (
         <Text role="alert" style={styles.error}>
@@ -296,7 +342,7 @@ function Attendance({ seanceId, onChanged }: { seanceId: number; onChanged: () =
 
       {dayOf(seance.debut) === today() &&
         new Date(seance.fin).getTime() > Date.now() &&
-        (placesLeft <= 0 ? (
+        (seance.placesLibres === 0 ? (
           <Paragraph>Séance complète : impossible d'ajouter un client sans réservation.</Paragraph>
         ) : adding ? (
           <View style={styles.walkIn}>
@@ -318,7 +364,123 @@ function Attendance({ seanceId, onChanged }: { seanceId: number; onChanged: () =
   );
 }
 
+// Each word of the search, in any order, case and accents ignored: "anne lambert" finds "Lambert Anne".
+function matches(name: string, query: string): boolean {
+  const plain = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  return plain(query).split(/\s+/).every((word) => plain(name).includes(word));
+}
+
+// Present in teal and absent in red, on hover and once marked. The word is always written out.
+const presenceStyles = {
+  present: StyleSheet.create({
+    checked: { borderColor: colors.primary, backgroundColor: colors.primary },
+    hovered: { borderColor: colors.primary, backgroundColor: colors.surfaceAlt },
+    label: { color: colors.primary },
+  }),
+  absent: StyleSheet.create({
+    checked: { borderColor: colors.error, backgroundColor: colors.error },
+    hovered: { borderColor: colors.error, backgroundColor: colors.surfaceAlt },
+    label: { color: colors.error },
+  }),
+};
+
+// A machine out of order: one place less for this session only. When it is full, the client booked last loses
+// their place, gets their session back and an email.
+function Places({ seance, onChanged }: { seance: SeancePresences; onChanged: () => void }) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const [done, setDone] = useState<string>();
+  const held = seance.capacite - seance.inscrits.length - seance.placesLibres;
+  const last = [...seance.inscrits].sort((a, b) => b.reserveeLe.localeCompare(a.reserveeLe))[0];
+
+  async function change(capacite: number) {
+    setBusy(true);
+    setError(undefined);
+    setDone(undefined);
+    try {
+      const result = await api<{ capacite: number; desinscrits: string[] }>(`/seances/${seance.id}/capacite`, {
+        method: 'PUT',
+        body: { capacite },
+      });
+      setConfirming(false);
+      if (result.desinscrits.length > 0)
+        setDone(
+          `${result.desinscrits.join(', ')} : réservation annulée, séance rendue sur la carte.${last?.sansCompte ? ' Pas d\'adresse email : prévenez ce client par téléphone.' : ''}`,
+        );
+      onChanged();
+    } catch (failure) {
+      setError((failure as ApiError).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const remove = () => (seance.placesLibres > 0 ? change(seance.capacite - 1) : setConfirming(true));
+
+  return (
+    <View style={styles.places}>
+      <View style={styles.placesRow}>
+        <Text style={styles.placesText}>
+          {seance.capacite} {seance.capacite === 1 ? 'place' : 'places'}
+          {seance.capacite < seance.capaciteActivite && ` sur ${seance.capaciteActivite}`}
+        </Text>
+        {seance.capacite > 1 && !confirming && <LinkButton label="Retirer une place" onPress={remove} />}
+        {seance.capacite < seance.capaciteActivite && !confirming && (
+          <LinkButton label="Remettre une place" onPress={() => change(seance.capacite + 1)} />
+        )}
+      </View>
+      {confirming && (
+        <View style={styles.confirm}>
+          <Paragraph>
+            {held > 0
+              ? "La séance est complète : la place gardée pour la liste d'attente sera retirée."
+              : `La séance est complète : la réservation la plus récente, celle de ${last?.prenom} ${last?.nom}, sera annulée et la séance rendue sur sa carte. ${last?.sansCompte ? "Pas d'adresse email : prévenez ce client par téléphone." : 'Un mail l\'en informe.'}`}
+          </Paragraph>
+          <View style={styles.confirmRow}>
+            <View style={styles.action}>
+              <Button label="Retirer la place" variant="secondary" loading={busy} onPress={() => change(seance.capacite - 1)} />
+            </View>
+            <LinkButton label="Garder la place" onPress={() => setConfirming(false)} />
+          </View>
+        </View>
+      )}
+      {done !== undefined && <Text style={styles.small}>{done}</Text>}
+      {error !== undefined && (
+        <Text role="alert" style={styles.error}>
+          {error}
+        </Text>
+      )}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  places: {
+    gap: space.s,
+  },
+  placesRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: space.xl,
+  },
+  placesText: {
+    fontFamily: fonts.semibold,
+    fontSize: 15,
+    color: colors.text,
+  },
+  confirm: {
+    gap: space.m,
+    padding: space.l,
+    backgroundColor: colors.surfaceAlt,
+  },
+  confirmRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: space.l,
+  },
   heading: {
     gap: space.s,
   },
@@ -354,6 +516,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.primary,
     borderColor: colors.primary,
   },
+  seanceHovered: {
+    borderColor: colors.primary,
+    backgroundColor: colors.surfaceAlt,
+  },
   seanceTop: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -364,11 +530,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.extrabold,
     fontSize: 16,
     color: colors.primary,
-  },
-  seanceName: {
-    fontFamily: fonts.semibold,
-    fontSize: 16,
-    color: colors.text,
   },
   onDark: {
     color: colors.surface,
@@ -393,14 +554,42 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     color: colors.primary,
   },
+  roster: {
+    borderWidth: sizes.border,
+    borderColor: colors.border,
+  },
+  rosterHead: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: space.m,
+    paddingHorizontal: space.l,
+    backgroundColor: colors.primary,
+  },
+  headCell: {
+    fontFamily: fonts.bold,
+    fontSize: 12,
+    letterSpacing: 0.7,
+    textTransform: 'uppercase',
+    color: colors.surface,
+  },
+  rosterScroll: {
+    maxHeight: ROSTER_HEIGHT,
+  },
   client: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
     gap: space.m,
     paddingVertical: space.m,
-    borderBottomWidth: sizes.border,
-    borderBottomColor: colors.border,
+    paddingHorizontal: space.l,
+  },
+  // Between rows only: the frame draws the outer lines, even where the list is cut.
+  divider: {
+    borderTopWidth: sizes.border,
+    borderTopColor: colors.border,
+  },
+  noMatch: {
+    padding: space.l,
   },
   clientText: {
     flexGrow: 1,
@@ -425,10 +614,6 @@ const styles = StyleSheet.create({
     borderWidth: sizes.border,
     borderColor: colors.border,
     backgroundColor: colors.surface,
-  },
-  choiceChecked: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primary,
   },
   choiceLabel: {
     fontFamily: fonts.semibold,

@@ -1,22 +1,32 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { api, ApiError } from '../../api/client';
 import { useAuth } from '../../auth/AuthProvider';
 import { Button } from '../../components/Button';
+import { CancelTag } from '../../components/CancelTag';
 import { ClientSearch } from '../../components/ClientSearch';
 import { DateField } from '../../components/DateField';
 import { LinkButton } from '../../components/LinkButton';
 import { Paragraph } from '../../components/Paragraph';
+import { SeanceDialog } from '../../components/SeanceDialog';
 import { StaffLayout } from '../../components/StaffLayout';
 import { Tag } from '../../components/Tag';
 import { TextField } from '../../components/TextField';
 import { Title } from '../../components/Title';
 import { colors, fonts, sizes, space } from '../../theme';
 import { addDays, dayOf, formatLongDay, formatTime, toLongDate, today } from '../../utils/dates';
+import { formatPrice } from '../../utils/prices';
 
 const WIDE = 1100;
+// Below this width the coming sessions are listed one under the other.
+const TABLE = 640;
+// Table columns sized to their longest content: "Mercredi 30 décembre", "Aquagym senior", "18h30".
+const COLUMNS = [220, 180, 100].map((width) => ({ flexGrow: 0, flexShrink: 1, flexBasis: width }));
+const LABELS = ['Date', 'Activité', 'Heure', 'Annulation'];
+// Four and a half rows of 61 px: the cut row shows that the list scrolls.
+const BOOKINGS_HEIGHT = 275;
 
 type Payment = { montant: number; moyen: 'en_ligne' | 'virement' | 'qr_code' | 'especes'; payeLe: string | null };
 
@@ -91,9 +101,11 @@ function ClientFile({ id }: { id: string }) {
   const [editing, setEditing] = useState(false);
   const [loadError, setLoadError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
-  const [cancelling, setCancelling] = useState<number | null>(null);
+  const [confirming, setConfirming] = useState<Booking>();
   const [busy, setBusy] = useState(false);
   const [cancelError, setCancelError] = useState<string>();
+  const [bookingsWidth, setBookingsWidth] = useState(0);
+  const [showOthers, setShowOthers] = useState(false);
 
   // Reloaded on focus: coming back from a sale shows the new pass.
   useFocusEffect(
@@ -130,7 +142,7 @@ function ClientFile({ id }: { id: string }) {
     setCancelError(undefined);
     try {
       await api(`/clients/${id}/reservations/${booking.id}`, { method: 'DELETE' });
-      setCancelling(null);
+      setConfirming(undefined);
       setAttempt((count) => count + 1);
     } catch (e) {
       setCancelError(e instanceof ApiError ? e.message : 'Une erreur est survenue. Réessayez.');
@@ -138,6 +150,22 @@ function ClientFile({ id }: { id: string }) {
       setBusy(false);
     }
   }
+
+  const cancelArea = (booking: Booking) =>
+    booking.seanceAnnulee || new Date(booking.debut) <= new Date() ? (
+      <Tag label={booking.seanceAnnulee ? 'Annulée par le centre' : 'En cours'} tone="neutral" />
+    ) : (
+      <CancelTag
+        onPress={() => {
+          setCancelError(undefined);
+          setConfirming(booking);
+        }}
+      />
+    );
+  // The front desk mostly needs the passes in use; the others stay folded.
+  const active = client.abonnements.filter((card) => cardStatus(card) === 'Active');
+  const others = client.abonnements.filter((card) => cardStatus(card) !== 'Active');
+  const column = (index: number) => (index === LABELS.length - 1 ? styles.colFill : COLUMNS[index]);
 
   const details = [
     { label: 'Date de naissance', value: toLongDate(client.dateNaissance) },
@@ -212,50 +240,105 @@ function ClientFile({ id }: { id: string }) {
       )}
 
       <Text role="heading" style={styles.subtitle}>
+        Prochaines séances
+      </Text>
+      {client.reservations.length === 0 ? (
+        <Paragraph>Aucune séance réservée.</Paragraph>
+      ) : (
+        <View style={styles.bookings} onLayout={(event) => setBookingsWidth(event.nativeEvent.layout.width)}>
+          {bookingsWidth >= TABLE ? (
+            <>
+              <View style={[styles.tableRow, styles.tableHead]}>
+                {LABELS.map((label, index) => (
+                  <Text key={label} style={[styles.headCell, column(index)]}>
+                    {label}
+                  </Text>
+                ))}
+              </View>
+              <ScrollView nestedScrollEnabled style={styles.bookingsScroll}>
+                {client.reservations.map((booking, index) => (
+                  <View key={booking.id} style={[styles.tableRow, index > 0 && styles.divider]}>
+                    <View style={[styles.cell, column(0)]}>
+                      <Text style={styles.strong}>{formatLongDay(dayOf(booking.debut))}</Text>
+                    </View>
+                    <View style={[styles.cell, column(1)]}>
+                      <Tag label={booking.activite} tone="soft" />
+                    </View>
+                    <View style={[styles.cell, column(2)]}>
+                      <Text style={styles.bookingText}>{formatTime(booking.debut)}</Text>
+                    </View>
+                    <View style={[styles.cell, column(3)]}>{cancelArea(booking)}</View>
+                  </View>
+                ))}
+              </ScrollView>
+            </>
+          ) : (
+            <ScrollView nestedScrollEnabled style={styles.bookingsScroll}>
+              {client.reservations.map((booking, index) => (
+                <View key={booking.id} style={[styles.booking, index > 0 && styles.divider]}>
+                  <Tag label={booking.activite} tone="soft" />
+                  <Text style={styles.strong}>
+                    {formatLongDay(dayOf(booking.debut))} · {formatTime(booking.debut)}
+                  </Text>
+                  {cancelArea(booking)}
+                </View>
+              ))}
+            </ScrollView>
+          )}
+        </View>
+      )}
+
+      <Text role="heading" style={styles.subtitle}>
         Abonnements
       </Text>
       {client.abonnements.length === 0 ? (
         <Paragraph>Aucun abonnement en cours.</Paragraph>
       ) : (
-        <View style={styles.cards}>
-          {client.abonnements.map((card) => (
-            <CardSummary key={card.id} card={card} />
-          ))}
-        </View>
+        <>
+          {active.length === 0 ? (
+            <Paragraph>Aucune formule active.</Paragraph>
+          ) : (
+            <View style={styles.cards}>
+              {active.map((card) => (
+                <CardSummary key={card.id} card={card} />
+              ))}
+            </View>
+          )}
+          {others.length > 0 && (
+            <>
+              <LinkButton
+                label={showOthers ? 'Masquer les autres formules' : `Voir ${othersSummary(others)}`}
+                onPress={() => setShowOthers(!showOthers)}
+              />
+              {showOthers && (
+                <View style={styles.cards}>
+                  {others.map((card) => (
+                    <CardSummary key={card.id} card={card} />
+                  ))}
+                </View>
+              )}
+            </>
+          )}
+        </>
       )}
 
-      <Text role="heading" style={styles.subtitle}>
-        Prochaines séances
-      </Text>
-      {cancelError !== undefined && (
-        <Text role="alert" style={styles.error}>
-          {cancelError}
-        </Text>
-      )}
-      {client.reservations.length === 0 ? (
-        <Paragraph>Aucune séance réservée.</Paragraph>
-      ) : (
-        <View style={styles.bookings}>
-          {client.reservations.map((booking) => (
-            <View key={booking.id} style={styles.booking}>
-              <Text style={styles.bookingText}>
-                {formatLongDay(dayOf(booking.debut))} · {formatTime(booking.debut)} · {booking.activite}
-              </Text>
-              {booking.seanceAnnulee || new Date(booking.debut) <= new Date() ? (
-                <Tag label={booking.seanceAnnulee ? 'Annulée par le centre' : 'En cours'} tone="neutral" />
-              ) : cancelling === booking.id ? (
-                <View style={styles.bookingActions}>
-                  <View style={styles.bookingButton}>
-                    <Button label="Confirmer l'annulation" variant="secondary" onPress={() => cancel(booking)} loading={busy} />
-                  </View>
-                  <LinkButton label="Garder" onPress={() => setCancelling(null)} />
-                </View>
-              ) : (
-                <LinkButton label="Annuler" onPress={() => setCancelling(booking.id)} />
-              )}
-            </View>
-          ))}
-        </View>
+      {confirming !== undefined && (
+        <SeanceDialog
+          tag="Annulation"
+          title={'Annuler cette séance ?'}
+          confirmLabel="Oui, annuler"
+          activite={confirming.activite}
+          debut={confirming.debut}
+          note={`La séance revient sur la carte ${confirming.activite} de ${client.prenom} ${client.nom}.`}
+          keepLabel="Garder la réservation"
+          busy={busy}
+          error={cancelError}
+          onConfirm={() => cancel(confirming)}
+          onClose={() => {
+            setConfirming(undefined);
+            setCancelError(undefined);
+          }}
+        />
       )}
     </View>
   );
@@ -409,21 +492,37 @@ function EditDetails({ client, onCancel, onSaved }: { client: ClientDetail; onCa
   );
 }
 
+type CardStatus = 'Active' | 'En attente' | 'À payer' | 'Épuisée' | 'Terminée';
+
+// A used-up pass stays `actif`: a cancelled booking gives it a session back.
+// An ended pass becomes `expire` within the hour.
+function cardStatus(card: Card): CardStatus {
+  if (card.statut === 'en_file') return 'En attente';
+  if (card.statut === 'en_attente_paiement') return 'À payer';
+  if (card.statut === 'expire' || (card.dateFin !== null && card.dateFin < today())) return 'Terminée';
+  return card.seancesRestantes === 0 ? 'Épuisée' : 'Active';
+}
+
+// "les 7 autres formules (6 en attente, 1 à payer)"
+function othersSummary(cards: Card[]): string {
+  const kinds: [CardStatus, string, string][] = [
+    ['En attente', 'en attente', 'en attente'],
+    ['À payer', 'à payer', 'à payer'],
+    ['Épuisée', 'épuisée', 'épuisées'],
+    ['Terminée', 'terminée', 'terminées'],
+  ];
+  const parts = kinds
+    .map(([status, one, many]) => {
+      const count = cards.filter((card) => cardStatus(card) === status).length;
+      return count === 0 ? null : `${count} ${count === 1 ? one : many}`;
+    })
+    .filter((part) => part !== null);
+  const head = cards.length === 1 ? "l'autre formule" : `les ${cards.length} autres formules`;
+  return `${head} (${parts.join(', ')})`;
+}
+
 function CardSummary({ card }: { card: Card }) {
-  // A used-up pass stays `actif`: a cancelled booking gives it a session back.
-  // An ended pass becomes `expire` within the hour.
-  const ended = card.statut === 'expire' || (card.dateFin !== null && card.dateFin < today());
-  const usedUp = card.seancesRestantes === 0;
-  const status =
-    card.statut === 'actif' || card.statut === 'expire'
-      ? ended
-        ? 'Terminée'
-        : usedUp
-          ? 'Épuisée'
-          : 'Active'
-      : card.statut === 'en_file'
-        ? 'En attente'
-        : 'À payer';
+  const status = cardStatus(card);
   const remaining =
     card.seancesRestantes === null
       ? 'Séances illimitées'
@@ -431,10 +530,11 @@ function CardSummary({ card }: { card: Card }) {
 
   return (
     <View style={styles.card}>
-      <Tag label={status} tone={status === 'Active' ? 'accent' : 'neutral'} />
-      <Text style={styles.cardTitle}>
-        {card.activite} · {card.formule}
-      </Text>
+      <View style={styles.cardTags}>
+        <Tag label={card.activite} tone="soft" />
+        <Tag label={status} tone={status === 'Active' ? 'accent' : 'neutral'} />
+      </View>
+      <Text style={styles.cardTitle}>{card.formule}</Text>
       <Text style={styles.small}>
         {remaining}
         {card.dateFin !== null
@@ -443,7 +543,7 @@ function CardSummary({ card }: { card: Card }) {
       </Text>
       {card.paiement !== null && (
         <Text style={styles.small}>
-          Payée {card.paiement.montant} € {paymentMethods[card.paiement.moyen]}
+          Payée {formatPrice(card.paiement.montant)} {paymentMethods[card.paiement.moyen]}
           {card.paiement.payeLe !== null && ` le ${toLongDate(dayOf(card.paiement.payeLe))}`}
         </Text>
       )}
@@ -580,6 +680,11 @@ const styles = StyleSheet.create({
     borderWidth: sizes.border,
     borderColor: colors.border,
   },
+  cardTags: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.s,
+  },
   cardTitle: {
     marginTop: space.xs,
     fontFamily: fonts.bold,
@@ -594,19 +699,50 @@ const styles = StyleSheet.create({
   bookings: {
     borderWidth: sizes.border,
     borderColor: colors.border,
-    borderBottomWidth: 0,
   },
-  booking: {
+  bookingsScroll: {
+    maxHeight: BOOKINGS_HEIGHT,
+  },
+  tableRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: space.s,
-    minHeight: sizes.touch,
+  },
+  // Between rows only: the frame draws the outer lines, even where the list is cut.
+  divider: {
+    borderTopWidth: sizes.border,
+    borderTopColor: colors.border,
+  },
+  tableHead: {
+    backgroundColor: colors.primary,
+  },
+  headCell: {
     paddingVertical: space.m,
     paddingHorizontal: space.l,
-    borderBottomWidth: sizes.border,
-    borderBottomColor: colors.border,
+    fontFamily: fonts.bold,
+    fontSize: 12,
+    letterSpacing: 0.7,
+    textTransform: 'uppercase',
+    color: colors.surface,
+  },
+  cell: {
+    justifyContent: 'center',
+    paddingVertical: space.s,
+    paddingHorizontal: space.l,
+  },
+  // The last column takes the space left; on a narrow file every column shrinks a little.
+  colFill: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 140,
+  },
+  strong: {
+    fontFamily: fonts.semibold,
+    fontSize: 15,
+    color: colors.text,
+  },
+  booking: {
+    gap: space.xs,
+    paddingVertical: space.m,
+    paddingHorizontal: space.l,
   },
   bookingActions: {
     flexDirection: 'row',
@@ -614,11 +750,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space.l,
   },
-  bookingButton: {
-    width: 240,
-  },
   bookingText: {
-    flexShrink: 1,
     fontFamily: fonts.regular,
     fontSize: 15,
     color: colors.text,

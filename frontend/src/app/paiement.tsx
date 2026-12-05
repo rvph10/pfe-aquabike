@@ -12,6 +12,7 @@ import { StripeForm } from '../components/StripeForm';
 import { Tag } from '../components/Tag';
 import { Title } from '../components/Title';
 import { colors, fonts, sizes, space } from '../theme';
+import { formatPrice } from '../utils/prices';
 
 const WIDE = 900;
 const MAX_WIDTH = 1200;
@@ -70,7 +71,7 @@ export default function Payment() {
             return (
               <View key={step} role="listitem" style={[styles.step, (current || done) && styles.stepReached]}>
                 <Text style={[styles.stepNumber, current && styles.stepNumberCurrent]}>{done ? '✓' : index + 1}</Text>
-                <Text style={[styles.stepLabel, current && styles.stepLabelCurrent]} accessibilityState={{ selected: current }}>
+                <Text style={[styles.stepLabel, current && styles.stepLabelCurrent]} aria-selected={current}>
                   {step}
                 </Text>
               </View>
@@ -105,17 +106,17 @@ export default function Payment() {
                       <Text style={styles.activity}>{line.activite}</Text>
                       <Text style={styles.name}>{line.nom}</Text>
                       <Text style={styles.small}>
-                        {line.quantite} × {line.prix} €
+                        {line.quantite} × {formatPrice(line.prix)}
                       </Text>
                     </View>
-                    <Text style={styles.linePrice}>{line.prix * line.quantite} €</Text>
+                    <Text style={styles.linePrice}>{formatPrice(line.prix * line.quantite)}</Text>
                   </View>
                 ))}
                 <View style={styles.subtotal}>
                   <Text style={styles.subtotalLabel}>
                     {cart.count === 1 ? '1 formule' : `${cart.count} formules`}
                   </Text>
-                  <Text style={styles.subtotalPrice}>{cart.total} €</Text>
+                  <Text style={styles.subtotalPrice}>{formatPrice(cart.total)}</Text>
                 </View>
               </View>
 
@@ -146,11 +147,11 @@ export default function Payment() {
                 <Text style={[styles.boxTitle, styles.paymentTitle]}>Paiement en ligne</Text>
                 <View style={styles.total}>
                   <Text style={styles.totalLabel}>Total à payer</Text>
-                  <Text style={styles.totalPrice}>{cart.total} €</Text>
+                  <Text style={styles.totalPrice}>{formatPrice(cart.total)}</Text>
                 </View>
 
                 {clientSecret === undefined ? (
-                  <Button label={`Payer ${cart.total} €`} onPress={pay} loading={busy} />
+                  <Button label={`Payer ${formatPrice(cart.total)}`} onPress={pay} loading={busy} />
                 ) : (
                   <StripeForm clientSecret={clientSecret} />
                 )}

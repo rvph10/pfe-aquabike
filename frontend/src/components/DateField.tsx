@@ -51,7 +51,7 @@ export function DateField({ label, value, onChange, minimumDate, maximumDate, in
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={value === null ? label : `${label}, ${toLongDate(value)}`}
-        accessibilityState={{ expanded: open }}
+        aria-expanded={open}
         onPress={press}
         style={[styles.input, open && styles.focused, error !== undefined && styles.invalid]}
       >

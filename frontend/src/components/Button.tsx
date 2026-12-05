@@ -16,7 +16,8 @@ export function Button({ label, onPress, loading = false, disabled = false, vari
   return (
     <Pressable
       accessibilityRole="button"
-      accessibilityState={{ disabled: disabled || loading, busy: loading }}
+      aria-disabled={disabled || loading}
+      aria-busy={loading}
       disabled={disabled || loading}
       onPress={onPress}
       style={(state) => [

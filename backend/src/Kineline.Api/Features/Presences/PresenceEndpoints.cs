@@ -14,6 +14,7 @@ public record JourResponse(DateOnly Jour, SeanceDuJour[] Seances);
 
 // `Presence`: "non_pointe", "present" or "absent". `SeancesRestantes` is null for unlimited passes.
 // `FinProche`: the pass ends within a week or has at most one session left, so the front desk can mention it.
+// `SansCompte`: no email, so the front desk calls the client when something changes.
 public record Inscrit(
     long ReservationId,
     Guid ClientId,
@@ -22,14 +23,20 @@ public record Inscrit(
     string Presence,
     int? SeancesRestantes,
     DateOnly? DateFin,
-    bool FinProche);
+    bool FinProche,
+    DateTimeOffset ReserveeLe,
+    bool SansCompte);
 
+// `PlacesLibres` leaves out the places held for waiting clients until they answer. `CapaciteActivite` is the most
+// places the session can get back after a machine is repaired.
 public record SeancePresences(
     long Id,
     string Activite,
     DateTimeOffset Debut,
     DateTimeOffset Fin,
     int Capacite,
+    int CapaciteActivite,
+    int PlacesLibres,
     bool Annulee,
     Inscrit[] Inscrits);
 
@@ -97,10 +104,13 @@ public static class PresenceEndpoints
                 Utilisees = db.Reservations.Count(o => o.AbonnementId == a.Id && o.Statut == StatutReservation.Confirmee
                     && o.Seance.Statut != StatutSeance.Annulee),
                 a.DateFin,
+                x.r.ReserveeLe,
+                SansCompte = x.u.Email == null,
             })
             .OrderBy(x => x.Nom)
             .ThenBy(x => x.Prenom)
             .ToListAsync(ct);
+        var held = await db.InscriptionsAttente.CountAsync(i => i.SeanceId == id && i.Statut == StatutAttente.Notifiee, ct);
 
         return TypedResults.Ok(new SeancePresences(
             seance.Id,
@@ -108,12 +118,14 @@ public static class PresenceEndpoints
             seance.Debut,
             seance.Fin,
             seance.Capacite,
+            seance.Activite.Capacite,
+            Math.Max(0, seance.Capacite - inscrits.Count - held),
             seance.Statut == StatutSeance.Annulee,
             [.. inscrits.Select(x =>
             {
                 int? restantes = x.NbSeances is { } nb ? nb - x.Utilisees : null;
                 var finProche = restantes <= 1 || x.DateFin is { } fin && fin <= today.AddDays(7);
-                return new Inscrit(x.Id, x.ClientId, x.Nom ?? "", x.Prenom ?? "", ToText(x.Presence), restantes, x.DateFin, finProche);
+                return new Inscrit(x.Id, x.ClientId, x.Nom ?? "", x.Prenom ?? "", ToText(x.Presence), restantes, x.DateFin, finProche, x.ReserveeLe, x.SansCompte);
             })]));
     }
 

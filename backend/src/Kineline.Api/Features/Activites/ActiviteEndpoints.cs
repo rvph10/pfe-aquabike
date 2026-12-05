@@ -2,8 +2,11 @@ using System.ComponentModel.DataAnnotations;
 using Kineline.Api.Common;
 using Kineline.Api.Data;
 using Kineline.Api.Features.Auth;
+using Kineline.Api.Features.ListeAttente;
 using Kineline.Api.Features.Planning;
+using Kineline.Api.Infrastructure.Email;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Kineline.Api.Features.Activites;
 
@@ -26,6 +29,7 @@ public record CreneauUpdate([Range(0, 7)] short JoursAvantLimite, TimeOnly Heure
 
 public record CreneauResponse(long Id, short JourSemaine, TimeOnly HeureDebut, short JoursAvantLimite, TimeOnly HeureLimite, bool Actif);
 
+// `FormulesEnVente`: active formulas of the activity. Without one, and without an active slot, nobody can book it.
 public record ActiviteResponse(
     long Id,
     string Nom,
@@ -33,6 +37,7 @@ public record ActiviteResponse(
     short Capacite,
     short DureeMinutes,
     bool Actif,
+    int FormulesEnVente,
     CreneauResponse[] Creneaux);
 
 public record Created(long Id);
@@ -58,6 +63,11 @@ public static class ActiviteEndpoints
             .OrderBy(c => c.JourSemaine)
             .ThenBy(c => c.HeureDebut)
             .ToListAsync(ct);
+        var formules = await db.Formules
+            .Where(f => f.Actif)
+            .GroupBy(f => f.ActiviteId)
+            .Select(g => new { ActiviteId = g.Key, Count = g.Count() })
+            .ToDictionaryAsync(x => x.ActiviteId, x => x.Count, ct);
         return TypedResults.Ok(activites.Select(a => new ActiviteResponse(
             a.Id,
             a.Nom,
@@ -65,6 +75,7 @@ public static class ActiviteEndpoints
             a.Capacite,
             a.DureeMinutes,
             a.Actif,
+            formules.GetValueOrDefault(a.Id),
             [.. creneaux.Where(c => c.ActiviteId == a.Id).Select(ToResponse)])));
     }
 
@@ -81,7 +92,8 @@ public static class ActiviteEndpoints
             Description = Clean(request.Description),
             Capacite = request.Capacite,
             DureeMinutes = request.DureeMinutes,
-            Actif = request.Actif,
+            // Offline until it has a formula on sale and a slot: see Update.
+            Actif = false,
         };
         db.Activites.Add(activite);
         await db.SaveChangesAsync(ct);
@@ -93,6 +105,8 @@ public static class ActiviteEndpoints
         ActiviteRequest request,
         AppDbContext db,
         SeanceGenerator generator,
+        EmailQueue emails,
+        IOptions<EmailOptions> options,
         TimeProvider time,
         CancellationToken ct)
     {
@@ -106,8 +120,17 @@ public static class ActiviteEndpoints
         {
             return NameTaken(nom);
         }
+        // Online, clients would see an activity they cannot book.
+        if (request.Actif && !activite.Actif
+            && !(await db.Formules.AnyAsync(f => f.ActiviteId == id && f.Actif, ct) && await db.Creneaux.AnyAsync(c => c.ActiviteId == id && c.Actif, ct)))
+        {
+            return ApiProblem.Create(StatusCodes.Status409Conflict, ErrorCodes.ActivityIncomplete,
+                "Ajoutez au moins une formule en vente et un créneau avant de mettre l'activité en ligne.");
+        }
 
         var now = time.GetUtcNow();
+        var morePlaces = request.Actif && request.Capacite > activite.Capacite;
+        var ancienneCapacite = activite.Capacite;
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         activite.Nom = nom;
         activite.Description = Clean(request.Description);
@@ -115,8 +138,19 @@ public static class ActiviteEndpoints
         activite.DureeMinutes = request.DureeMinutes;
         activite.Actif = request.Actif;
         await db.SaveChangesAsync(ct);
-        await ComingSeances.FollowActiviteAsync(db, activite, now, ct);
+        await ComingSeances.FollowActiviteAsync(db, activite, ancienneCapacite, now, ct);
+        // The new places go to the waiting clients first.
+        var offers = morePlaces
+            ? await WaitingList.OfferAsync(db, options.Value.AppUrl,
+                await db.Seances.Where(s => s.ActiviteId == id && s.Debut > now && s.Statut == StatutSeance.Planifiee)
+                    .Select(s => s.Id).ToListAsync(ct),
+                now, ct)
+            : [];
         await transaction.CommitAsync(ct);
+        foreach (var email in offers)
+        {
+            emails.Enqueue(email);
+        }
 
         // A reactivated activity gets its sessions back at once.
         await generator.GenerateAsync(ct);

@@ -5,6 +5,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { api, ApiError } from '../../api/client';
 import { Button } from '../../components/Button';
 import { DateField } from '../../components/DateField';
+import { LinkButton } from '../../components/LinkButton';
 import { Paragraph } from '../../components/Paragraph';
 import { StaffLayout } from '../../components/StaffLayout';
 import { TextField } from '../../components/TextField';
@@ -153,14 +154,14 @@ export default function Fermetures() {
           <Paragraph>Aucune fermeture prévue.</Paragraph>
         ) : (
           fermetures.map((fermeture) => (
-            <View key={fermeture.id} style={styles.item}>
-              <Text style={styles.dates}>
-                {fermeture.dateDebut === fermeture.dateFin
-                  ? formatLongDay(fermeture.dateDebut)
-                  : formatRange(fermeture.dateDebut, fermeture.dateFin)}
-              </Text>
-              {fermeture.motif !== null && <Text style={styles.motif}>{fermeture.motif}</Text>}
-            </View>
+            <FermetureRow
+              key={fermeture.id}
+              fermeture={fermeture}
+              onDeleted={(message) => {
+                setDone(message);
+                setAttempt((count) => count + 1);
+              }}
+            />
           ))
         )}
       </View>
@@ -168,7 +169,79 @@ export default function Fermetures() {
   );
 }
 
+// Only a closure that has not started can go: the sessions it cancelled open again.
+function FermetureRow({ fermeture, onDeleted }: { fermeture: Fermeture; onDeleted: (message: string) => void }) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+
+  async function remove() {
+    setBusy(true);
+    setError(undefined);
+    try {
+      const result = await api<{ seancesRetablies: number }>(`/fermetures/${fermeture.id}`, { method: 'DELETE' });
+      onDeleted(
+        result.seancesRetablies === 0
+          ? 'Fermeture supprimée.'
+          : `Fermeture supprimée. ${plural(result.seancesRetablies, 'séance remise', 'séances remises')} au planning.`,
+      );
+    } catch (failure) {
+      setError((failure as ApiError).message);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <View style={styles.item}>
+      <Text style={styles.dates}>
+        {fermeture.dateDebut === fermeture.dateFin ? formatLongDay(fermeture.dateDebut) : formatRange(fermeture.dateDebut, fermeture.dateFin)}
+      </Text>
+      {fermeture.motif !== null && <Text style={styles.motif}>{fermeture.motif}</Text>}
+      {fermeture.dateDebut > today() &&
+        (confirming ? (
+          <View style={styles.confirm}>
+            <Paragraph>
+              Les séances annulées par cette fermeture reviennent au planning. Les inscrits ont déjà reçu l'annulation et leur
+              séance : ils ne sont pas réinscrits et peuvent réserver à nouveau.
+            </Paragraph>
+            <View style={styles.confirmRow}>
+              <View style={styles.cell}>
+                <Button label="Supprimer la fermeture" variant="secondary" loading={busy} onPress={remove} />
+              </View>
+              <LinkButton label="Garder la fermeture" onPress={() => setConfirming(false)} />
+            </View>
+          </View>
+        ) : (
+          <View style={styles.actions}>
+            <LinkButton label="Supprimer" onPress={() => setConfirming(true)} />
+          </View>
+        ))}
+      {error !== undefined && (
+        <Text role="alert" style={styles.error}>
+          {error}
+        </Text>
+      )}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  actions: {
+    flexDirection: 'row',
+    paddingTop: space.xs,
+  },
+  confirm: {
+    gap: space.m,
+    marginTop: space.s,
+    padding: space.l,
+    backgroundColor: colors.surfaceAlt,
+  },
+  confirmRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: space.l,
+  },
   heading: {
     maxWidth: 720,
     gap: space.m,

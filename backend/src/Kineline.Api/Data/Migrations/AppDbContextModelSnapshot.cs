@@ -24,7 +24,7 @@ namespace Kineline.Api.Data.Migrations
 
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "moyen_paiement", new[] { "en_ligne", "especes", "qr_code", "virement" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "presence", new[] { "absent", "non_pointe", "present" });
-            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "role_employe", new[] { "accueil", "admin", "coach" });
+            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "role_employe", new[] { "accueil", "admin" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "statut_abonnement", new[] { "actif", "en_attente_paiement", "en_file", "epuise", "expire", "rembourse", "suspendu" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "statut_attente", new[] { "confirmee", "en_attente", "expiree", "notifiee", "retiree" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "statut_paiement", new[] { "annule", "en_attente", "valide" });

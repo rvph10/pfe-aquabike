@@ -34,8 +34,9 @@ function Screens() {
   if (status === 'loading') return null;
 
   const signedIn = status === 'signedIn';
-  // Where a screen the user may not open sends them; always a screen they may open.
-  const fallback = signedIn && profileRequired ? '/complete-profile' : '/';
+  // Where a screen the user may not open sends them, signing in included; always a screen they may open.
+  // The front desk lands on the day's sessions.
+  const fallback = signedIn && profileRequired ? '/complete-profile' : signedIn && isStaff(roles) ? '/accueil/aujourdhui' : '/';
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Protected guard={!signedIn || !profileRequired} redirectTo={fallback}>
@@ -66,6 +67,7 @@ function Screens() {
         <Stack.Screen name="admin/activites" />
         <Stack.Screen name="admin/fermetures" />
         <Stack.Screen name="admin/formules" />
+        <Stack.Screen name="admin/statistiques" />
         <Stack.Screen name="admin/suspensions" />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && profileRequired} redirectTo={fallback}>

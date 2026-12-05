@@ -9,8 +9,11 @@ public static class SeanceCancelledEmail
 {
     private static readonly CultureInfo French = CultureInfo.GetCultureInfo("fr-BE");
 
-    public static EmailMessage Create(string to, string? prenom, string activite, DateTimeOffset debut, string motif)
+    public static EmailMessage Create(string to, string? prenom, string activite, DateTimeOffset debut, string motif, bool onWaitingList = false)
     {
+        var suite = onWaitingList
+            ? "Vous étiez sur la liste d'attente de cette séance : votre inscription est retirée. Vous pouvez réserver une autre séance dans le planning."
+            : "La séance vous est rendue sur votre carte. Vous pouvez réserver une autre séance dans le planning.";
         var quand = TimeZoneInfo.ConvertTime(debut, Brussels.Zone).ToString("dddd d MMMM 'à' HH'h'mm", French);
         var bonjour = string.IsNullOrEmpty(prenom) ? "Bonjour," : $"Bonjour {prenom},";
         var text = $"""
@@ -19,7 +22,7 @@ public static class SeanceCancelledEmail
             La séance {activite} du {quand} est annulée.
             Motif : {motif}
 
-            La séance vous est rendue sur votre carte. Vous pouvez réserver une autre séance dans le planning.
+            {suite}
             Kineline, Tubize
             """;
         var html = $"""
@@ -28,7 +31,7 @@ public static class SeanceCancelledEmail
               <p style="font-size:22px;font-weight:700;color:#005057;margin:0 0 8px">Séance annulée</p>
               <p style="font-size:16px">La séance <strong>{Html(activite)}</strong> du {Html(quand)} est annulée.</p>
               <p style="font-size:14px;color:#5C6A6C">Motif : {Html(motif)}</p>
-              <p style="font-size:14px;color:#5C6A6C">La séance vous est rendue sur votre carte. Vous pouvez réserver une autre séance dans le planning.</p>
+              <p style="font-size:14px;color:#5C6A6C">{Html(suite)}</p>
               <p style="font-size:14px;color:#5C6A6C">Kineline, Tubize</p>
             </div>
             """;

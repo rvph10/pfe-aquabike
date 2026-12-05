@@ -3,6 +3,7 @@ import { usePathname } from 'expo-router';
 import { Pressable, StyleSheet, Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { isStaff, useAuth } from '../auth/AuthProvider';
 import { useCart } from '../cart/CartProvider';
 import { colors, fonts, space } from '../theme';
 
@@ -13,10 +14,13 @@ const BADGE = 24;
 // Round on purpose: an exception to the no-rounded-corners rule, for this floating button only.
 export function CartButton() {
   const { count, isOpen, open } = useCart();
+  const { status, roles } = useAuth();
   const pathname = usePathname();
   const { bottom } = useSafeAreaInsets();
 
-  if (count === 0 || isOpen || pathname === '/paiement') return null;
+  // Same rule as the header: front desk accounts sell from the Vente screen.
+  const staffOnly = status === 'signedIn' && isStaff(roles) && !roles.includes('client');
+  if (staffOnly || count === 0 || isOpen || pathname === '/paiement') return null;
 
   return (
     <Pressable

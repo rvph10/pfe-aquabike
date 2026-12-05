@@ -65,6 +65,7 @@ function Screens() {
       </Stack.Protected>
       <Stack.Protected guard={signedIn && roles.includes('admin')} redirectTo={fallback}>
         <Stack.Screen name="admin/activites" />
+        <Stack.Screen name="admin/employes" />
         <Stack.Screen name="admin/fermetures" />
         <Stack.Screen name="admin/formules" />
         <Stack.Screen name="admin/statistiques" />

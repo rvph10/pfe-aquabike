@@ -6,6 +6,7 @@ using Kineline.Api.Features.Achats;
 using Kineline.Api.Features.Account;
 using Kineline.Api.Features.Auth;
 using Kineline.Api.Features.Clients;
+using Kineline.Api.Features.Employes;
 using Kineline.Api.Features.Fermetures;
 using Kineline.Api.Features.Formules;
 using Kineline.Api.Features.Health;
@@ -130,6 +131,7 @@ app.MapFormuleEndpoints();
 app.MapAchatEndpoints();
 app.MapStripeWebhookEndpoints();
 app.MapClientEndpoints();
+app.MapEmployeEndpoints();
 app.MapVenteEndpoints();
 app.MapStatistiqueEndpoints();
 

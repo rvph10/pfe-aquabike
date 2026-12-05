@@ -1,6 +1,6 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { api, ApiError } from '../api/client';
 import { AppHeader } from '../components/AppHeader';
@@ -15,6 +15,8 @@ import { colors, fonts, sizes, space } from '../theme';
 import { dayOf, formatDayNumber, formatDeadline, formatLongDay, formatTime, formatWeekday, today } from '../utils/dates';
 
 const WIDE = 900;
+// Non-breaking spaces: the number must not be split across two lines.
+const PHONE = '02\u00a0355\u00a033\u00a024';
 const MAX_WIDTH = 1200;
 
 // Table columns sized to their longest content: "Mercredi 30 décembre", "Aquagym senior", "18h30 à 19h15", "Délai dépassé".
@@ -239,8 +241,20 @@ function CancelArea({ reservation, onAsk }: { reservation: Reservation; onAsk: (
   return <CancelTag onPress={onAsk} />;
 }
 
+// After the deadline the client still needs to know who to call.
 function CancelDeadline({ reservation }: { reservation: Reservation }) {
-  if (!canCancel(reservation)) return null;
+  if (reservation.seanceAnnulee) return null;
+  if (!canCancel(reservation)) {
+    return (
+      <Text style={styles.small}>
+        Un empêchement ? Appelez l'accueil au{' '}
+        <Text role="link" style={styles.phone} onPress={() => Linking.openURL('tel:+3223553324')}>
+          {PHONE}
+        </Text>
+        .
+      </Text>
+    );
+  }
   return <Text style={styles.small}>Jusqu'à {formatDeadline(reservation.limiteAnnulation)}</Text>;
 }
 
@@ -367,6 +381,11 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 20,
     color: colors.muted,
+  },
+  phone: {
+    fontFamily: fonts.semibold,
+    color: colors.primary,
+    textDecorationLine: 'underline',
   },
   item: {
     flexDirection: 'row',

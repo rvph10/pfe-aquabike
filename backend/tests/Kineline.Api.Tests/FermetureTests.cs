@@ -166,6 +166,42 @@ public class FermetureTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Deleting_a_coming_closure_opens_its_sessions_again()
+    {
+        var admin = await NewEmployeeAsync(RoleEmploye.Admin);
+        var (free, _) = await NewSeanceAsync(InDays(310));
+        var (booked, _) = await NewSeanceAsync(InDays(311), booked: true);
+        var (shared, _) = await NewSeanceAsync(InDays(312));
+        var closure = (await (await Close(admin, InDays(310), InDays(312))).Content.ReadFromJsonAsync<NouvelleFermetureResponse>())!;
+        await Close(admin, InDays(312), InDays(313), "Vidange");
+
+        var response = await admin.DeleteAsync($"/fermetures/{closure.Id}");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(2, (await response.Content.ReadFromJsonAsync<SuppressionFermetureResponse>())!.SeancesRetablies);
+        Assert.Equal(StatutSeance.Planifiee, await StatutOfAsync(free.Id));
+        Assert.Equal(StatutSeance.Planifiee, await StatutOfAsync(booked.Id));
+        Assert.Equal(StatutSeance.Annulee, await StatutOfAsync(shared.Id));
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.Equal(StatutReservation.Annulee, await db.Reservations.Where(r => r.SeanceId == booked.Id).Select(r => r.Statut).SingleAsync());
+        Assert.DoesNotContain((await admin.GetFromJsonAsync<FermetureResponse[]>("/fermetures"))!, f => f.Id == closure.Id);
+    }
+
+    [Fact]
+    public async Task A_closure_that_started_stays()
+    {
+        var admin = await NewEmployeeAsync(RoleEmploye.Admin);
+        var today = (await (await Close(admin, InDays(0), InDays(0))).Content.ReadFromJsonAsync<NouvelleFermetureResponse>())!;
+
+        var response = await admin.DeleteAsync($"/fermetures/{today.Id}");
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal(ErrorCodes.ClosureStarted, await Code(response));
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.DeleteAsync("/fermetures/999999999")).StatusCode);
+    }
+
+    [Fact]
     public async Task Only_admins_manage_closures()
     {
         var frontDesk = await NewEmployeeAsync(RoleEmploye.Accueil);

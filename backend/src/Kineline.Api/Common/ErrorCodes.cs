@@ -17,6 +17,7 @@ public static class ErrorCodes
     public const string SuspensionOverlap = "suspension_overlap";
     public const string ProfileLocked = "profile_locked";
     public const string SessionClosed = "session_closed";
+    public const string ClosureStarted = "closure_started";
     public const string SessionFull = "session_full";
     public const string AlreadyBooked = "already_booked";
     public const string NoCredit = "no_credit";

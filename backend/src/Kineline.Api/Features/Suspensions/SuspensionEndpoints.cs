@@ -108,6 +108,13 @@ public static class SuspensionEndpoints
         {
             return ApiProblem.Create(StatusCodes.Status404NotFound, ErrorCodes.NotFound, "Carte introuvable.");
         }
+        // Only sick days the card was valid for can extend it.
+        var outside = cards.FirstOrDefault(c => request.DateDebut > c.DateFin || request.DateFin < c.DateDebut);
+        if (outside is not null)
+        {
+            return ApiProblem.Create(StatusCodes.Status400BadRequest, ErrorCodes.ValidationFailed,
+                $"Votre carte {outside.Formule.Activite.Nom} n'était pas valable pendant ces jours.");
+        }
         // The same sick days must not extend a card twice.
         var overlap = await db.Suspensions
             .Where(s => ids.Contains(s.AbonnementId) && s.Statut != StatutSuspension.Refusee

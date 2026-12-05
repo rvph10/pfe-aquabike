@@ -542,6 +542,20 @@ public class SuspensionTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Sick_days_outside_the_card_validity_are_rejected()
+    {
+        var (userId, token) = await SignInAsClient();
+        var cardId = await AddCard(userId);
+
+        // The card runs from 2 November 2026 to 8 January 2027.
+        var before = await Send(token, [cardId], dateDebut: "2026-10-01", dateFin: "2026-10-20");
+        var after = await Send(token, [cardId], dateDebut: "2027-02-01", dateFin: "2027-02-10");
+
+        Assert.Equal(HttpStatusCode.BadRequest, before.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, after.StatusCode);
+    }
+
+    [Fact]
     public async Task Absence_over_52_weeks_is_rejected()
     {
         var (userId, token) = await SignInAsClient();

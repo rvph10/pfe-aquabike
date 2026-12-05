@@ -7,6 +7,7 @@ import { Stack } from 'expo-router';
 
 import { AuthProvider, isStaff, useAuth } from '../auth/AuthProvider';
 import { CartProvider } from '../cart/CartProvider';
+import { CartButton } from '../components/CartButton';
 import { CartDrawer } from '../components/CartDrawer';
 
 export default function RootLayout() {
@@ -23,6 +24,7 @@ export default function RootLayout() {
     <AuthProvider>
       <CartProvider>
         <Screens />
+        <CartButton />
         <CartDrawer />
       </CartProvider>
     </AuthProvider>

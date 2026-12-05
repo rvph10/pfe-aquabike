@@ -12,9 +12,10 @@ public record CardResponse(long Id, string Activite, string Formule, int? Seance
 
 public record SuspensionRequest(long[] AbonnementIds, DateOnly DateDebut, DateOnly DateFin, bool Consentement, IFormFile? Certificat);
 
-public record ExtendedCard(long SuspensionId, long AbonnementId, string Activite, int Semaines, DateOnly? DateFin);
+// `Semaines`: the weeks asked for. `DateFin`: the card's end, unchanged until an admin accepts.
+public record DeclaredCard(long SuspensionId, long AbonnementId, string Activite, int Semaines, DateOnly? DateFin);
 
-public record SuspensionCreated(ExtendedCard[] Cartes);
+public record SuspensionCreated(DeclaredCard[] Cartes);
 
 public static class SuspensionEndpoints
 {
@@ -70,6 +71,13 @@ public static class SuspensionEndpoints
         {
             return ApiProblem.Create(StatusCodes.Status400BadRequest, ErrorCodes.ValidationFailed, "La date de fin doit suivre la date de début.");
         }
+        // Weeks of absence, rounded up.
+        var weeks = (request.DateFin.DayNumber - request.DateDebut.DayNumber + 7) / 7;
+        if (weeks > SuspensionReviewEndpoints.MaxWeeks)
+        {
+            return ApiProblem.Create(StatusCodes.Status400BadRequest, ErrorCodes.ValidationFailed,
+                $"Une suspension couvre au plus {SuspensionReviewEndpoints.MaxWeeks} semaines.");
+        }
         if (!request.Consentement)
         {
             return ApiProblem.Create(StatusCodes.Status400BadRequest, ErrorCodes.ValidationFailed, "Acceptez la conservation du certificat pour envoyer la demande.");
@@ -90,7 +98,7 @@ public static class SuspensionEndpoints
             return ApiProblem.Create(StatusCodes.Status400BadRequest, ErrorCodes.ValidationFailed, "Choisissez au moins une carte.");
         }
         var userId = Guid.Parse(users.GetUserId(principal)!);
-        // Locks the cards so that two declarations sent together cannot both extend them.
+        // Locks the cards so that two declarations sent together cannot cover the same days.
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.Database.ExecuteSqlAsync($"SELECT 1 FROM abonnement WHERE id = ANY({ids}) FOR UPDATE", ct);
         var cards = await db.Abonnements
@@ -101,7 +109,14 @@ public static class SuspensionEndpoints
         {
             return ApiProblem.Create(StatusCodes.Status404NotFound, ErrorCodes.NotFound, "Carte introuvable.");
         }
-        // The same sick days must not extend a card twice.
+        // Only sick days the card was valid for can extend it.
+        var outside = cards.FirstOrDefault(c => request.DateDebut > c.DateFin || request.DateFin < c.DateDebut);
+        if (outside is not null)
+        {
+            return ApiProblem.Create(StatusCodes.Status400BadRequest, ErrorCodes.ValidationFailed,
+                $"Votre carte {outside.Formule.Activite.Nom} n'était pas valable pendant ces jours.");
+        }
+        // The same sick days must not extend a card twice, even while the first declaration waits.
         var overlap = await db.Suspensions
             .Where(s => ids.Contains(s.AbonnementId) && s.Statut != StatutSuspension.Refusee
                 && s.DateDebut <= request.DateFin && request.DateDebut <= s.DateFin)
@@ -113,9 +128,8 @@ public static class SuspensionEndpoints
                 $"Votre carte {overlap} est déjà prolongée pour une partie de ces jours.");
         }
 
-        // Accepted on receipt: the certificate is kept but nobody checks it. The card is extended by the weeks
-        // of absence, rounded up.
-        var weeks = (request.DateFin.DayNumber - request.DateDebut.DayNumber + 7) / 7;
+        // The card is extended only once an admin has checked the certificate (UC24): until then the client
+        // cannot book past its end.
         // One file per card: each certificate row owns its file and can be deleted on its own.
         var now = time.GetUtcNow();
         var today = Brussels.Today(time);
@@ -133,14 +147,13 @@ public static class SuspensionEndpoints
                 {
                     await file.CopyToAsync(stream, ct);
                 }
-                card.DateFin = card.DateFin?.AddDays(7 * weeks);
                 suspensions.Add(new Suspension
                 {
                     Abonnement = card,
                     DateDebut = request.DateDebut,
                     DateFin = request.DateFin,
-                    Statut = StatutSuspension.Acceptee,
-                    DecideeLe = now,
+                    Semaines = weeks,
+                    Statut = StatutSuspension.Demandee,
                     Justificatif = new JustificatifMedical
                     {
                         CheminFichier = relativePath.Replace('\\', '/'),
@@ -161,7 +174,7 @@ public static class SuspensionEndpoints
             throw;
         }
         return TypedResults.Created((string?)null, new SuspensionCreated(suspensions
-            .Select(s => new ExtendedCard(s.Id, s.AbonnementId, s.Abonnement.Formule.Activite.Nom, weeks, s.Abonnement.DateFin))
+            .Select(s => new DeclaredCard(s.Id, s.AbonnementId, s.Abonnement.Formule.Activite.Nom, weeks, s.Abonnement.DateFin))
             .ToArray()));
     }
 

@@ -119,6 +119,7 @@ app.MapHealthEndpoints();
 app.MapAuthEndpoints();
 app.MapAccountEndpoints();
 app.MapSuspensionEndpoints();
+app.MapSuspensionReviewEndpoints();
 app.MapPlanningEndpoints();
 app.MapPresenceEndpoints();
 app.MapActiviteEndpoints();

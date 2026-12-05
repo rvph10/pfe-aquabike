@@ -19,11 +19,15 @@ const MAX_WIDTH = 1200;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const FILE_TYPES = ['image/jpeg', 'image/png', 'application/pdf'];
 
-const steps = ['Vous envoyez le certificat.', 'La date de fin de vos cartes est reculée tout de suite.', 'Le certificat est gardé 3 mois, puis supprimé.'];
+const steps = [
+  'Vous envoyez le certificat.',
+  'Kineline vérifie le certificat, puis vous confirme la durée par email.',
+  'La date de fin de vos cartes est reculée une fois la demande acceptée. Le certificat est ensuite supprimé, au plus tard après 3 mois.',
+];
 
 type Card = { id: number; activite: string; formule: string; seancesRestantes: number | null; dateFin: string | null };
 
-type ExtendedCard = { abonnementId: number; activite: string; semaines: number; dateFin: string | null };
+type DeclaredCard = { abonnementId: number; activite: string; semaines: number; dateFin: string | null };
 
 function cardLabel(card: Card) {
   const parts = [card.activite, card.formule];
@@ -48,7 +52,7 @@ export default function DeclareIllness() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string>();
   const [busy, setBusy] = useState(false);
-  const [extended, setExtended] = useState<ExtendedCard[]>();
+  const [declared, setDeclared] = useState<DeclaredCard[]>();
 
   useEffect(() => {
     api<Card[]>('/suspensions/cards').then(
@@ -91,8 +95,8 @@ export default function DeclareIllness() {
 
     setBusy(true);
     try {
-      const result = await api<{ cartes: ExtendedCard[] }>('/suspensions', { method: 'POST', body: form });
-      setExtended(result.cartes);
+      const result = await api<{ cartes: DeclaredCard[] }>('/suspensions', { method: 'POST', body: form });
+      setDeclared(result.cartes);
     } catch (e) {
       setFormError(e instanceof ApiError ? e.message : 'Une erreur est survenue. Réessayez.');
     } finally {
@@ -100,7 +104,7 @@ export default function DeclareIllness() {
     }
   }
 
-  const showForm = extended === undefined && cards !== undefined && cards.length > 0;
+  const showForm = declared === undefined && cards !== undefined && cards.length > 0;
   const submitButton = <Button label="Envoyer le certificat" onPress={submit} loading={busy} />;
 
   return (
@@ -110,21 +114,22 @@ export default function DeclareIllness() {
       <ScrollView style={styles.scroll} contentContainerStyle={[styles.page, styles.content]} keyboardShouldPersistTaps="handled">
         <LinkButton label="Retour" onPress={back} />
 
-        {extended !== undefined ? (
+        {declared !== undefined ? (
           <View style={styles.form}>
             <Tag label="Suspension" />
-            <Title>{extended.length > 1 ? 'Cartes prolongées' : 'Carte prolongée'}</Title>
+            <Title>Demande envoyée</Title>
             <View>
-              {extended.map((card) => (
-                <View key={card.abonnementId} style={styles.extended}>
-                  <Text style={styles.extendedTitle}>{card.activite}</Text>
-                  <Text style={styles.extendedText}>
-                    {card.semaines} {card.semaines > 1 ? 'semaines' : 'semaine'} de plus
-                    {card.dateFin !== null && `, valable jusqu'au ${toLongDate(card.dateFin)}`}
+              {declared.map((card) => (
+                <View key={card.abonnementId} style={styles.declared}>
+                  <Text style={styles.declaredTitle}>{card.activite}</Text>
+                  <Text style={styles.declaredText}>
+                    {card.semaines} {card.semaines > 1 ? 'semaines demandées' : 'semaine demandée'}
+                    {card.dateFin !== null && `. Valable jusqu'au ${toLongDate(card.dateFin)} en attendant la vérification.`}
                   </Text>
                 </View>
               ))}
             </View>
+            <Paragraph>Kineline vérifie votre certificat. Votre carte est prolongée dès que la demande est acceptée, et vous recevez un email.</Paragraph>
             <View style={styles.inlineButton}>
               <Button label="Voir mes cartes" onPress={() => router.replace('/mes-cartes')} />
             </View>
@@ -148,8 +153,8 @@ export default function DeclareIllness() {
               <Tag label="Suspension" />
               <Title>Déclarer une maladie</Title>
               <Paragraph style={wide && styles.lead}>
-                Envoyez votre certificat médical. La date de fin de chaque carte cochée est reculée tout de suite du nombre de semaines
-                d'absence.
+                Envoyez votre certificat médical. Une fois la demande acceptée, la date de fin de chaque carte cochée est reculée du nombre
+                de semaines d'absence.
               </Paragraph>
 
               <View role="group" accessibilityLabel={cards.length > 1 ? 'Cartes concernées' : 'Carte concernée'} style={styles.field}>
@@ -222,7 +227,7 @@ export default function DeclareIllness() {
                   style={styles.consent}
                 >
                   <View style={[styles.box, consent && styles.boxChecked]}>{consent && <View style={styles.boxMark} />}</View>
-                  <Text style={styles.consentText}>J'accepte que Kineline conserve ce certificat 3 mois. Il est supprimé ensuite.</Text>
+                  <Text style={styles.consentText}>J'accepte que Kineline conserve ce certificat le temps de le vérifier, 3 mois au plus.</Text>
                 </Pressable>
                 {errors.consent !== undefined && (
                   <Text role="alert" style={styles.error}>
@@ -236,7 +241,7 @@ export default function DeclareIllness() {
                   {formError}
                 </Text>
               )}
-              {wide ? <View style={styles.inlineButton}>{submitButton}</View> : <Text style={styles.small}>Vos cartes sont prolongées dès l'envoi.</Text>}
+              {wide ? <View style={styles.inlineButton}>{submitButton}</View> : <Text style={styles.small}>Vos cartes sont prolongées une fois le certificat vérifié.</Text>}
             </View>
 
             {wide && (
@@ -322,18 +327,18 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: colors.text,
   },
-  extended: {
+  declared: {
     gap: space.xs,
     paddingVertical: space.m,
     borderBottomWidth: sizes.border,
     borderBottomColor: colors.border,
   },
-  extendedTitle: {
+  declaredTitle: {
     fontFamily: fonts.bold,
     fontSize: 17,
     color: colors.text,
   },
-  extendedText: {
+  declaredText: {
     fontFamily: fonts.regular,
     fontSize: 16,
     color: colors.muted,

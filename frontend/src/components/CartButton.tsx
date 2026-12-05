@@ -3,7 +3,7 @@ import { usePathname } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { isStaff, useAuth } from '../auth/AuthProvider';
+import { isStaffOnly, useAuth } from '../auth/AuthProvider';
 import { useCart } from '../cart/CartProvider';
 import { colors, fonts, space } from '../theme';
 
@@ -15,7 +15,7 @@ function useVisible() {
   const { status, roles } = useAuth();
   const pathname = usePathname();
   // Same rule as the header: front desk accounts sell from the Vente screen.
-  const staffOnly = status === 'signedIn' && isStaff(roles) && !roles.includes('client');
+  const staffOnly = status === 'signedIn' && isStaffOnly(roles);
   // A session's own action bar is at the bottom, where the button would cover it; its header stays on screen.
   return !staffOnly && count > 0 && !isOpen && pathname !== '/paiement' && !pathname.startsWith('/seance/');
 }

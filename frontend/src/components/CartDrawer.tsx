@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { isStaff, useAuth } from '../auth/AuthProvider';
+import { isStaffOnly, useAuth } from '../auth/AuthProvider';
 import { CartLine, useCart } from '../cart/CartProvider';
 import { colors, fonts, sizes, space } from '../theme';
 import { Button } from './Button';
@@ -78,7 +78,7 @@ function Panel() {
   const router = useRouter();
   const { status, roles } = useAuth();
   const cart = useCart();
-  const staffOnly = status === 'signedIn' && isStaff(roles) && !roles.includes('client');
+  const staffOnly = status === 'signedIn' && isStaffOnly(roles);
   // `navigate` does not stack a second recap when the cart is opened from the recap itself.
   const goTo = (path: '/paiement' | '/login' | '/accueil/vente') => {
     cart.close();

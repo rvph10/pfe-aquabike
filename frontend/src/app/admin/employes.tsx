@@ -50,7 +50,6 @@ function summary(employes: Employe[]): string {
 export default function Employes() {
   const [employes, setEmployes] = useState<Employe[]>();
   const [loadError, setLoadError] = useState<string>();
-  const [done, setDone] = useState<string>();
   const [attempt, setAttempt] = useState(0);
   const reload = () => setAttempt((count) => count + 1);
 
@@ -93,18 +92,7 @@ export default function Employes() {
         </View>
 
         <View style={styles.side}>
-          <EmployeForm
-            title="Ajouter un employé"
-            onSaved={(saved) => {
-              setDone(`${saved.prenom} ${saved.nom} peut maintenant se connecter avec l'adresse ${saved.email}.`);
-              reload();
-            }}
-          />
-          {done !== undefined && (
-            <Text role="status" style={styles.done}>
-              {done}
-            </Text>
-          )}
+          <EmployeForm title="Ajouter un employé" onSaved={reload} />
         </View>
       </View>
     </StaffLayout>
@@ -174,7 +162,7 @@ function EmployeForm({
   title: string;
   employe?: Employe;
   onCancel?: () => void;
-  onSaved: (saved: { prenom: string; nom: string; email: string }) => void;
+  onSaved: () => void;
 }) {
   const [prenom, setPrenom] = useState(employe?.prenom ?? '');
   const [nom, setNom] = useState(employe?.nom ?? '');
@@ -182,6 +170,7 @@ function EmployeForm({
   const [role, setRole] = useState<Role | undefined>(employe?.role === 'coach' ? undefined : employe?.role);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string>();
+  const [done, setDone] = useState<string>();
   const [sending, setSending] = useState(false);
 
   const save = async () => {
@@ -192,21 +181,23 @@ function EmployeForm({
     if (role === undefined) found.role = 'Choisissez le rôle.';
     setErrors(found);
     setFormError(undefined);
+    setDone(undefined);
     if (Object.keys(found).length > 0) return;
 
     setSending(true);
     const body = { prenom: prenom.trim(), nom: nom.trim(), email: email.trim(), role };
     try {
       if (employe === undefined) {
-        onSaved(await api<Employe>('/employes', { method: 'POST', body }));
+        const created = await api<Employe>('/employes', { method: 'POST', body });
+        setDone(`${created.prenom} ${created.nom} peut maintenant se connecter avec l'adresse ${created.email}.`);
         setPrenom('');
         setNom('');
         setEmail('');
         setRole(undefined);
       } else {
         await api(`/employes/${employe.id}`, { method: 'PUT', body });
-        onSaved(body);
       }
+      onSaved();
     } catch (failure) {
       setFormError((failure as ApiError).message);
     } finally {
@@ -274,9 +265,14 @@ function EmployeForm({
           {formError}
         </Text>
       )}
+      {done !== undefined && (
+        <Text role="status" style={styles.done}>
+          {done}
+        </Text>
+      )}
       <View style={styles.fields}>
         <View style={styles.cell}>
-          <Button label={employe === undefined ? "Ajouter l'employé" : 'Enregistrer'} loading={sending} onPress={save} />
+          <Button label={employe === undefined ? "Ajouter l'employé" : "Enregistrer l'employé"} loading={sending} onPress={save} />
         </View>
         {onCancel !== undefined && (
           <View style={[styles.cell, styles.cancel]}>

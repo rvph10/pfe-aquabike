@@ -37,6 +37,8 @@ type Inscrit = {
   seancesRestantes: number | null;
   dateFin: string | null;
   finProche: boolean;
+  reserveeLe: string;
+  sansCompte: boolean;
 };
 
 type SeancePresences = {
@@ -45,6 +47,7 @@ type SeancePresences = {
   debut: string;
   fin: string;
   capacite: number;
+  capaciteActivite: number;
   placesLibres: number;
   annulee: boolean;
   inscrits: Inscrit[];
@@ -246,6 +249,8 @@ function Attendance({ seanceId, onChanged }: { seanceId: number; onChanged: () =
         </Text>
       </View>
 
+      {!seance.annulee && new Date(seance.debut).getTime() > Date.now() && <Places seance={seance} onChanged={refresh} />}
+
       {isFuture && <Paragraph>Les présences se prennent à partir du jour de la séance.</Paragraph>}
       {seance.inscrits.length === 0 && <Paragraph>Personne n'est inscrit à cette séance.</Paragraph>}
 
@@ -320,7 +325,103 @@ function Attendance({ seanceId, onChanged }: { seanceId: number; onChanged: () =
   );
 }
 
+// A machine out of order: one place less for this session only. When it is full, the client booked last loses
+// their place, gets their session back and an email.
+function Places({ seance, onChanged }: { seance: SeancePresences; onChanged: () => void }) {
+  const [confirming, setConfirming] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const [done, setDone] = useState<string>();
+  const held = seance.capacite - seance.inscrits.length - seance.placesLibres;
+  const last = [...seance.inscrits].sort((a, b) => b.reserveeLe.localeCompare(a.reserveeLe))[0];
+
+  async function change(capacite: number) {
+    setBusy(true);
+    setError(undefined);
+    setDone(undefined);
+    try {
+      const result = await api<{ capacite: number; desinscrits: string[] }>(`/seances/${seance.id}/capacite`, {
+        method: 'PUT',
+        body: { capacite },
+      });
+      setConfirming(false);
+      if (result.desinscrits.length > 0)
+        setDone(
+          `${result.desinscrits.join(', ')} : réservation annulée, séance rendue sur la carte.${last?.sansCompte ? ' Pas d\'adresse email : prévenez ce client par téléphone.' : ''}`,
+        );
+      onChanged();
+    } catch (failure) {
+      setError((failure as ApiError).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const remove = () => (seance.placesLibres > 0 ? change(seance.capacite - 1) : setConfirming(true));
+
+  return (
+    <View style={styles.places}>
+      <View style={styles.placesRow}>
+        <Text style={styles.placesText}>
+          {seance.capacite} {seance.capacite === 1 ? 'place' : 'places'}
+          {seance.capacite < seance.capaciteActivite && ` sur ${seance.capaciteActivite}`}
+        </Text>
+        {seance.capacite > 1 && !confirming && <LinkButton label="Retirer une place" onPress={remove} />}
+        {seance.capacite < seance.capaciteActivite && !confirming && (
+          <LinkButton label="Remettre une place" onPress={() => change(seance.capacite + 1)} />
+        )}
+      </View>
+      {confirming && (
+        <View style={styles.confirm}>
+          <Paragraph>
+            {held > 0
+              ? "La séance est complète : la place gardée pour la liste d'attente sera retirée."
+              : `La séance est complète : la réservation la plus récente, celle de ${last?.prenom} ${last?.nom}, sera annulée et la séance rendue sur sa carte. ${last?.sansCompte ? "Pas d'adresse email : prévenez ce client par téléphone." : 'Un mail l\'en informe.'}`}
+          </Paragraph>
+          <View style={styles.confirmRow}>
+            <View style={styles.action}>
+              <Button label="Retirer la place" variant="secondary" loading={busy} onPress={() => change(seance.capacite - 1)} />
+            </View>
+            <LinkButton label="Garder la place" onPress={() => setConfirming(false)} />
+          </View>
+        </View>
+      )}
+      {done !== undefined && <Text style={styles.small}>{done}</Text>}
+      {error !== undefined && (
+        <Text role="alert" style={styles.error}>
+          {error}
+        </Text>
+      )}
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  places: {
+    gap: space.s,
+  },
+  placesRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    columnGap: space.xl,
+  },
+  placesText: {
+    fontFamily: fonts.semibold,
+    fontSize: 15,
+    color: colors.text,
+  },
+  confirm: {
+    gap: space.m,
+    padding: space.l,
+    backgroundColor: colors.surfaceAlt,
+  },
+  confirmRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: space.l,
+  },
   heading: {
     gap: space.s,
   },

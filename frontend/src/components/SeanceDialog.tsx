@@ -38,12 +38,16 @@ export function SeanceDialog({ tag, title, confirmLabel, activite, debut, fin, n
   const backdrop = shown.interpolate({ inputRange: [0, 1], outputRange: [0, 0.45] });
   const rise = shown.interpolate({ inputRange: [0, 1], outputRange: [space.xxl, 0] });
   const grow = shown.interpolate({ inputRange: [0, 1], outputRange: [0.94, 1] });
+  // Closing during the request would hide its outcome.
+  const close = () => {
+    if (!busy) onClose();
+  };
 
   return (
-    <Modal transparent visible animationType="none" onRequestClose={onClose}>
+    <Modal transparent visible animationType="none" onRequestClose={close}>
       <View style={styles.layer}>
         <Animated.View style={[StyleSheet.absoluteFill, styles.backdrop, { opacity: backdrop }]}>
-          <Pressable accessibilityLabel={keepLabel} style={StyleSheet.absoluteFill} onPress={onClose} />
+          <Pressable accessibilityLabel={keepLabel} style={StyleSheet.absoluteFill} onPress={close} />
         </Animated.View>
         <Animated.View
           role="dialog"
@@ -66,7 +70,7 @@ export function SeanceDialog({ tag, title, confirmLabel, activite, debut, fin, n
           <Text style={styles.text}>{note}</Text>
           <View style={styles.actions}>
             <Button label={confirmLabel} loading={busy} onPress={onConfirm} />
-            <Button label={keepLabel} variant="secondary" onPress={onClose} />
+            <Button label={keepLabel} variant="secondary" disabled={busy} onPress={close} />
           </View>
         </Animated.View>
       </View>

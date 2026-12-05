@@ -11,6 +11,7 @@ import { StaffLayout } from '../../components/StaffLayout';
 import { Tag } from '../../components/Tag';
 import { TextField } from '../../components/TextField';
 import { Title } from '../../components/Title';
+import { isActive } from '../../components/isActive';
 import { colors, fonts, sizes, space } from '../../theme';
 import { addDays, Day, dayOf, formatLongDay, formatTime, today, toLongDate } from '../../utils/dates';
 
@@ -361,11 +362,6 @@ function Attendance({ seanceId, onChanged }: { seanceId: number; onChanged: () =
         ))}
     </View>
   );
-}
-
-// Hovered on a computer, pressed on a phone. `hovered` only exists on web.
-function isActive(state: { pressed: boolean; hovered?: boolean }): boolean {
-  return state.pressed || state.hovered === true;
 }
 
 // Each word of the search, in any order, case and accents ignored: "anne lambert" finds "Lambert Anne".

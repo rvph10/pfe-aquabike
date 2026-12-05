@@ -1,14 +1,10 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { isActive } from './isActive';
 import { colors, fonts, sizes, space } from '../theme';
 import { addDays, Day, dayOf, formatDayNumber, formatLongDay, formatRange, formatWeekday } from '../utils/dates';
 
 type Range = { debut: Day; fin: Day; precedent: Day | null; suivant: Day | null };
-
-// Hovered on a computer, pressed on a phone. `hovered` only exists on web.
-function isActive(state: { pressed: boolean; hovered?: boolean }): boolean {
-  return state.pressed || state.hovered === true;
-}
 
 // The seven days of a planning page. A day without any lesson is closed;
 // the count only follows the sessions shown (one activity or all of them).

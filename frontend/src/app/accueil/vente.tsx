@@ -12,6 +12,7 @@ import { Tag } from '../../components/Tag';
 import { TextField } from '../../components/TextField';
 import { Title } from '../../components/Title';
 import type { ActiviteFormules, Formule as FormuleOnSale } from '../../data/formules';
+import { isActive } from '../../components/isActive';
 import { colors, fonts, sizes, space } from '../../theme';
 import { formatPrice } from '../../utils/prices';
 
@@ -312,11 +313,6 @@ function Step({ number, title }: { number: number; title: string }) {
       </Text>
     </View>
   );
-}
-
-// Hovered on a computer, pressed on a phone. `hovered` only exists on web.
-function isActive(state: { pressed: boolean; hovered?: boolean }): boolean {
-  return state.pressed || state.hovered === true;
 }
 
 const styles = StyleSheet.create({

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { api, ApiError } from '../api/client';
+import { isActive } from './isActive';
 import { colors, fonts, sizes, space } from '../theme';
 import { toLongDate } from '../utils/dates';
 import { TextField } from './TextField';
@@ -91,11 +92,6 @@ export function ClientSearch({ selectedId, onSelect }: { selectedId?: string; on
       )}
     </View>
   );
-}
-
-// Hovered on a computer, pressed on a phone. `hovered` only exists on web.
-function isActive(state: { pressed: boolean; hovered?: boolean }): boolean {
-  return state.pressed || state.hovered === true;
 }
 
 const styles = StyleSheet.create({

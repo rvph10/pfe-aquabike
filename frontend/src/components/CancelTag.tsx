@@ -1,15 +1,13 @@
 import { Pressable, StyleSheet, Text } from 'react-native';
 
 import { colors, fonts, sizes, space } from '../theme';
+import { isActive } from './isActive';
 
 // A tag-sized cancel button: it turns red on hover or press.
 export function CancelTag({ onPress }: { onPress: () => void }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel="Annuler la réservation" onPress={onPress} style={styles.button}>
-      {(state) => {
-        const active = state.pressed || (state as { hovered?: boolean }).hovered === true;
-        return <Text style={[styles.label, active && styles.labelActive]}>Annuler</Text>;
-      }}
+      {(state) => <Text style={[styles.label, isActive(state) && styles.labelActive]}>Annuler</Text>}
     </Pressable>
   );
 }

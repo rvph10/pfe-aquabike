@@ -1,12 +1,8 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { isActive } from './isActive';
 import { colors, fonts, sizes, space } from '../theme';
-
-// Hovered on a computer, pressed on a phone. `hovered` only exists on web.
-function isActive(state: { pressed: boolean; hovered?: boolean }): boolean {
-  return state.pressed || state.hovered === true;
-}
 
 export function ActivityPicker({
   activities,

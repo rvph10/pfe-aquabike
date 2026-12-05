@@ -1,15 +1,11 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { isActive } from './isActive';
 import { colors, fonts, sizes, space } from '../theme';
 import { formatTime } from '../utils/dates';
 import { SeanceStatus } from './SeanceStatus';
 
 type Seance = { activite: string; debut: string; fin: string; placesLibres: number; annulee: boolean; reservee: boolean };
-
-// Hovered on a computer, pressed on a phone. `hovered` only exists on web.
-function isActive(state: { pressed: boolean; hovered?: boolean }): boolean {
-  return state.pressed || state.hovered === true;
-}
 
 // A session of the planning. Only an open one can be pressed; the hint says what comes next.
 export function SessionSlot({ seance, open, hint, onPress }: { seance: Seance; open: boolean; hint: string; onPress: () => void }) {

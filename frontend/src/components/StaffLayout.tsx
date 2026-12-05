@@ -3,6 +3,7 @@ import { ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { useAuth } from '../auth/AuthProvider';
+import { isActive } from './isActive';
 import { colors, fonts, sizes, space } from '../theme';
 import { LinkButton } from './LinkButton';
 import { Logo } from './Logo';
@@ -77,11 +78,6 @@ export function StaffLayout({ active, children }: { active: Section; children: R
       </ScrollView>
     </View>
   );
-}
-
-// Hovered on a computer, pressed on a phone. `hovered` only exists on web.
-function isActive(state: { pressed: boolean; hovered?: boolean }): boolean {
-  return state.pressed || state.hovered === true;
 }
 
 const styles = StyleSheet.create({

@@ -11,6 +11,7 @@ import { Paragraph } from '../../components/Paragraph';
 import { StaffLayout } from '../../components/StaffLayout';
 import { TextField } from '../../components/TextField';
 import { Title } from '../../components/Title';
+import { isActive } from '../../components/isActive';
 import { colors, fonts, sizes, space } from '../../theme';
 import { addDays, Day, today } from '../../utils/dates';
 
@@ -179,11 +180,6 @@ export default function NewClient() {
       </View>
     </StaffLayout>
   );
-}
-
-// Hovered on a computer, pressed on a phone. `hovered` only exists on web.
-function isActive(state: { pressed: boolean; hovered?: boolean }): boolean {
-  return state.pressed || state.hovered === true;
 }
 
 const styles = StyleSheet.create({

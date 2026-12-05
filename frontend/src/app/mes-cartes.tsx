@@ -123,6 +123,7 @@ export default function MyCards() {
   const [attempt, setAttempt] = useState(0);
   // Kept by name, so a reload stays on the same activity.
   const [selected, setSelected] = useState<string>();
+  const [mainHeight, setMainHeight] = useState<number>();
 
   useFocusEffect(
     useCallback(() => {
@@ -173,7 +174,7 @@ export default function MyCards() {
           <Paragraph>Chargement de vos cartes…</Paragraph>
         ) : (
           <View style={[styles.layout, wide && styles.layoutWide]}>
-            <View style={[styles.column, wide && styles.main]}>
+            <View style={[styles.column, wide && styles.main]} onLayout={(event) => setMainHeight(event.nativeEvent.layout.height)}>
               {group === undefined ? (
                 <View style={styles.none}>
                   <Text style={styles.noneTitle}>Aucune carte active</Text>
@@ -196,18 +197,21 @@ export default function MyCards() {
               )}
             </View>
 
-            <View style={[styles.column, wide && styles.aside]}>
+            {/* On a computer the column stops at the card's height and the waiting list scrolls inside it. */}
+            <View style={[styles.column, wide && styles.aside, wide && { maxHeight: mainHeight }]}>
               {waiting.length > 0 && (
-                <View style={styles.waiting}>
+                <View style={[styles.waiting, wide && styles.shrink]}>
                   <Tag label="En attente" tone="neutral" />
-                  {waiting.map((card, position) => (
-                    <View key={card.id} style={[styles.waitingItem, position > 0 && styles.waitingItemNext]}>
-                      <Text style={styles.waitingTitle}>
-                        {card.activite} · {card.formule}
-                      </Text>
-                      <Text style={styles.small}>{waitingText(card, position > 0)}</Text>
-                    </View>
-                  ))}
+                  <ScrollView style={styles.shrink} contentContainerStyle={styles.waitingList}>
+                    {waiting.map((card, position) => (
+                      <View key={card.id} style={[styles.waitingItem, position > 0 && styles.waitingItemNext]}>
+                        <Text style={styles.waitingTitle}>
+                          {card.activite} · {card.formule}
+                        </Text>
+                        <Text style={styles.small}>{waitingText(card, position > 0)}</Text>
+                      </View>
+                    ))}
+                  </ScrollView>
                 </View>
               )}
               <Button label="Acheter une formule" onPress={() => router.navigate('/')} />
@@ -769,6 +773,13 @@ const styles = StyleSheet.create({
     padding: space.xl,
     borderWidth: sizes.border,
     borderColor: colors.border,
+  },
+  waitingList: {
+    gap: space.m,
+  },
+  shrink: {
+    flexShrink: 1,
+    minHeight: 0,
   },
   waitingItem: {
     gap: space.xs,

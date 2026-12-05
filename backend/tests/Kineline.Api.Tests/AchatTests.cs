@@ -187,7 +187,8 @@ public class AchatTests(ApiFactory factory)
         var sent = factory.Stripe.Requests[achat.Reference];
         Assert.Contains("amount=46000", sent);
         Assert.Contains("currency=eur", sent);
-        Assert.Contains("automatic_payment_methods[allow_redirects]=never", sent);
+        Assert.Contains("automatic_payment_methods[enabled]=true", sent);
+        Assert.DoesNotContain("allow_redirects", sent);
         Assert.Equal("en_attente", (await http.GetFromJsonAsync<AchatStatut>($"/achats/{achat.Reference}"))!.Statut);
     }
 

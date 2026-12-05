@@ -165,8 +165,9 @@ public static class AchatEndpoints
             Currency = "eur",
             Description = string.Join(", ", formuleIds.Select(id => $"{formules[id].Activite.Nom} · {formules[id].Nom}")),
             Metadata = new Dictionary<string, string> { ["client_id"] = clientId.ToString() },
-            // A bank page could not send the client back into Expo Go: only methods paid inside the sheet.
-            AutomaticPaymentMethods = new PaymentIntentAutomaticPaymentMethodsOptions { Enabled = true, AllowRedirects = "never" },
+            // The methods turned on in the Stripe dashboard. Bancontact and Klarna go through the bank's or Klarna's page,
+            // which sends the client back to the app (returnURL in StripeForm).
+            AutomaticPaymentMethods = new PaymentIntentAutomaticPaymentMethodsOptions { Enabled = true },
         }, cancellationToken: ct);
         return (intent.Id, intent.ClientSecret);
     }

@@ -59,7 +59,7 @@ export function StaffLayout({ active, children }: { active: Section; children: R
                       accessibilityRole="link"
                       aria-selected={current}
                       onPress={() => router.navigate(link.href)}
-                      style={[styles.link, current && styles.linkActive]}
+                      style={(state) => [styles.link, current ? styles.linkActive : isActive(state) && styles.linkHovered]}
                     >
                       <Text style={[styles.linkLabel, current && styles.linkLabelActive]}>{link.label}</Text>
                     </Pressable>
@@ -77,6 +77,11 @@ export function StaffLayout({ active, children }: { active: Section; children: R
       </ScrollView>
     </View>
   );
+}
+
+// Hovered on a computer, pressed on a phone. `hovered` only exists on web.
+function isActive(state: { pressed: boolean; hovered?: boolean }): boolean {
+  return state.pressed || state.hovered === true;
 }
 
 const styles = StyleSheet.create({
@@ -137,6 +142,9 @@ const styles = StyleSheet.create({
   },
   linkActive: {
     backgroundColor: colors.primary,
+  },
+  linkHovered: {
+    backgroundColor: colors.surfaceAlt,
   },
   linkLabel: {
     fontFamily: fonts.semibold,

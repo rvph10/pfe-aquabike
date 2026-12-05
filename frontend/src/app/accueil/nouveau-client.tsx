@@ -140,8 +140,14 @@ export default function NewClient() {
             onPress={() => setConsent(!consent)}
             style={styles.consent}
           >
-            <View style={[styles.box, consent && styles.boxChecked]}>{consent && <View style={styles.boxMark} />}</View>
-            <Text style={styles.consentText}>Le client accepte que Kineline conserve ces informations pour gérer ses réservations.</Text>
+            {(state) => (
+              <>
+                <View style={[styles.box, consent ? styles.boxChecked : isActive(state) && styles.boxHovered]}>
+                  {consent && <View style={styles.boxMark} />}
+                </View>
+                <Text style={styles.consentText}>Le client accepte que Kineline conserve ces informations pour gérer ses réservations.</Text>
+              </>
+            )}
           </Pressable>
           {errors.consent !== undefined && (
             <Text role="alert" style={styles.error}>
@@ -173,6 +179,11 @@ export default function NewClient() {
       </View>
     </StaffLayout>
   );
+}
+
+// Hovered on a computer, pressed on a phone. `hovered` only exists on web.
+function isActive(state: { pressed: boolean; hovered?: boolean }): boolean {
+  return state.pressed || state.hovered === true;
 }
 
 const styles = StyleSheet.create({
@@ -229,6 +240,9 @@ const styles = StyleSheet.create({
   },
   boxChecked: {
     backgroundColor: colors.primary,
+  },
+  boxHovered: {
+    backgroundColor: colors.surfaceAlt,
   },
   boxMark: {
     width: 10,

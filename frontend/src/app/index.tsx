@@ -15,6 +15,7 @@ import { Tag } from '../components/Tag';
 import { Title } from '../components/Title';
 import { ActiviteFormules, Formule } from '../data/formules';
 import { colors, fonts, sizes, space } from '../theme';
+import { formatPrice } from '../utils/prices';
 
 const WIDE = 900;
 const MAX_WIDTH = 1200;
@@ -164,7 +165,7 @@ export default function Home() {
                         {activity.nom} · {formule.nom}
                       </Text>
                     ))}
-                    <Text style={styles.summaryPrice}>{chosen.reduce((sum, c) => sum + c.formule.prix, 0)} €</Text>
+                    <Text style={styles.summaryPrice}>{formatPrice(chosen.reduce((sum, c) => sum + c.formule.prix, 0))}</Text>
                   </>
                 )}
               </View>

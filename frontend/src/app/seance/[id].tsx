@@ -3,7 +3,7 @@ import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { api, ApiError } from '../../api/client';
-import { useAuth } from '../../auth/AuthProvider';
+import { isStaff, useAuth } from '../../auth/AuthProvider';
 import { AppHeader } from '../../components/AppHeader';
 import { Button } from '../../components/Button';
 import { CoverImage } from '../../components/CoverImage';
@@ -143,8 +143,26 @@ export default function SeanceScreen() {
     const full = seance.placesLibres <= 0;
     const minutes = Math.round((new Date(seance.fin).getTime() - new Date(seance.debut).getTime()) / 60000);
 
+    // An employee who is not also a client manages the session; they do not book it.
+    const staffView = isStaff(roles) && !roles.includes('client');
     let summary: ReactNode;
-    if (seance.annulee) {
+    if (staffView) {
+      summary = (
+        <Paragraph>
+          {seance.annulee
+            ? 'Cette séance est annulée.'
+            : "Les réservations d'un client se font depuis sa fiche. Les présences se prennent dans l'écran Aujourd'hui."}
+        </Paragraph>
+      );
+      if (!seance.annulee) {
+        action = (
+          <Button
+            label="Voir les inscrits et les présences"
+            onPress={() => router.push({ pathname: '/accueil/aujourdhui', params: { jour: dayOf(seance.debut), seance: String(seance.id) } })}
+          />
+        );
+      }
+    } else if (seance.annulee) {
       summary = <Paragraph>Cette séance est annulée. Choisissez une autre séance dans le planning.</Paragraph>;
     } else if (started) {
       summary = <Paragraph>Cette séance a déjà commencé.</Paragraph>;
@@ -231,7 +249,7 @@ export default function SeanceScreen() {
 
         <View style={[styles.aside, wide && styles.asideWide]}>
           <Text role="heading" style={styles.asideTitle}>
-            Votre réservation
+            {staffView ? 'Gestion de la séance' : 'Votre réservation'}
           </Text>
           {summary}
           {error !== undefined && (

@@ -1,4 +1,4 @@
-import { useFocusEffect } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -74,10 +74,12 @@ function creditLabel(inscrit: Inscrit): string {
 }
 
 // B1 and B2 (UC18): the day's sessions, and the attendance of the chosen one, in place of the paper sheet.
+// Opened from a session's screen with `jour` and `seance`: that session is shown first.
 export default function Aujourdhui() {
-  const [day, setDay] = useState<Day>(today());
+  const params = useLocalSearchParams<{ jour?: string; seance?: string }>();
+  const [day, setDay] = useState<Day>(params.jour ?? today());
   const [jour, setJour] = useState<Jour>();
-  const [selected, setSelected] = useState<number>();
+  const [selected, setSelected] = useState<number | undefined>(params.seance === undefined ? undefined : Number(params.seance));
   const [loadError, setLoadError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
   const reload = () => setAttempt((count) => count + 1);

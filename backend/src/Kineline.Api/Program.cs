@@ -14,6 +14,7 @@ using Kineline.Api.Features.Planning;
 using Kineline.Api.Features.Presences;
 using Kineline.Api.Features.Reservations;
 using Kineline.Api.Features.Seances;
+using Kineline.Api.Features.Statistiques;
 using Kineline.Api.Features.Suspensions;
 using Kineline.Api.Features.Ventes;
 using Kineline.Api.Infrastructure;
@@ -130,6 +131,7 @@ app.MapAchatEndpoints();
 app.MapStripeWebhookEndpoints();
 app.MapClientEndpoints();
 app.MapVenteEndpoints();
+app.MapStatistiqueEndpoints();
 
 await app.RunAsync();
 

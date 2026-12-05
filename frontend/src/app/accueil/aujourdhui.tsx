@@ -370,12 +370,12 @@ function matches(name: string, query: string): boolean {
   return plain(query).split(/\s+/).every((word) => plain(name).includes(word));
 }
 
-// Present in green and absent in red, on hover and once marked. The word is always written out.
+// Present in teal and absent in red, on hover and once marked. The word is always written out.
 const presenceStyles = {
   present: StyleSheet.create({
-    checked: { borderColor: colors.success, backgroundColor: colors.success },
-    hovered: { borderColor: colors.success, backgroundColor: colors.surfaceAlt },
-    label: { color: colors.success },
+    checked: { borderColor: colors.primary, backgroundColor: colors.primary },
+    hovered: { borderColor: colors.primary, backgroundColor: colors.surfaceAlt },
+    label: { color: colors.primary },
   }),
   absent: StyleSheet.create({
     checked: { borderColor: colors.error, backgroundColor: colors.error },

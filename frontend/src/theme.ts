@@ -9,8 +9,6 @@ export const colors = {
   surface: '#FFFFFF',
   surfaceAlt: '#F0F0F0',
   error: '#B42318',
-  // Attendance marked present. 5.4:1 with white text.
-  success: '#1E7A3C',
 } as const;
 
 export const fonts = {

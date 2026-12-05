@@ -19,6 +19,7 @@ export type ErrorCode =
   | 'suspension_overlap'
   | 'profile_locked'
   | 'session_closed'
+  | 'closure_started'
   | 'session_full'
   | 'already_booked'
   | 'no_credit'

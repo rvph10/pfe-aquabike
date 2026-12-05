@@ -11,6 +11,7 @@ import { Paragraph } from '../../components/Paragraph';
 import { StaffLayout } from '../../components/StaffLayout';
 import { TextField } from '../../components/TextField';
 import { Title } from '../../components/Title';
+import { isActive } from '../../components/isActive';
 import { colors, fonts, sizes, space } from '../../theme';
 import { addDays, Day, today } from '../../utils/dates';
 
@@ -140,8 +141,14 @@ export default function NewClient() {
             onPress={() => setConsent(!consent)}
             style={styles.consent}
           >
-            <View style={[styles.box, consent && styles.boxChecked]}>{consent && <View style={styles.boxMark} />}</View>
-            <Text style={styles.consentText}>Le client accepte que Kineline conserve ces informations pour gérer ses réservations.</Text>
+            {(state) => (
+              <>
+                <View style={[styles.box, consent ? styles.boxChecked : isActive(state) && styles.boxHovered]}>
+                  {consent && <View style={styles.boxMark} />}
+                </View>
+                <Text style={styles.consentText}>Le client accepte que Kineline conserve ces informations pour gérer ses réservations.</Text>
+              </>
+            )}
           </Pressable>
           {errors.consent !== undefined && (
             <Text role="alert" style={styles.error}>
@@ -229,6 +236,9 @@ const styles = StyleSheet.create({
   },
   boxChecked: {
     backgroundColor: colors.primary,
+  },
+  boxHovered: {
+    backgroundColor: colors.surfaceAlt,
   },
   boxMark: {
     width: 10,

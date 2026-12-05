@@ -9,7 +9,6 @@ public static class Roles
     public const string Client = "client";
     public const string Admin = "admin";
     public const string Accueil = "accueil";
-    public const string Coach = "coach";
 
     // The signed-in user's id when they are a client, else null (visitor or employee only).
     public static Guid? ClientIdOf(ClaimsPrincipal user) =>
@@ -34,7 +33,6 @@ public static class Roles
             {
                 RoleEmploye.Admin => Admin,
                 RoleEmploye.Accueil => Accueil,
-                RoleEmploye.Coach => Coach,
                 _ => throw new InvalidOperationException($"Unknown role {role}"),
             });
         }

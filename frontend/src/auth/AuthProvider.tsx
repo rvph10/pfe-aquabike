@@ -4,7 +4,7 @@ import { Platform } from 'react-native';
 import { api, ApiError, setAuthHooks } from '../api/client';
 import { loadRefreshToken, saveRefreshToken } from './storage';
 
-export type Role = 'client' | 'admin' | 'accueil' | 'coach';
+export type Role = 'client' | 'admin' | 'accueil';
 
 // Same roles as the backend's Staff policy.
 export function isStaff(roles: Role[]): boolean {

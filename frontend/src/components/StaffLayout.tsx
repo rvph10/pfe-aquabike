@@ -3,6 +3,7 @@ import { ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { useAuth } from '../auth/AuthProvider';
+import { isActive } from './isActive';
 import { colors, fonts, sizes, space } from '../theme';
 import { LinkButton } from './LinkButton';
 import { Logo } from './Logo';
@@ -59,7 +60,7 @@ export function StaffLayout({ active, children }: { active: Section; children: R
                       accessibilityRole="link"
                       aria-selected={current}
                       onPress={() => router.navigate(link.href)}
-                      style={[styles.link, current && styles.linkActive]}
+                      style={(state) => [styles.link, current ? styles.linkActive : isActive(state) && styles.linkHovered]}
                     >
                       <Text style={[styles.linkLabel, current && styles.linkLabelActive]}>{link.label}</Text>
                     </Pressable>
@@ -137,6 +138,9 @@ const styles = StyleSheet.create({
   },
   linkActive: {
     backgroundColor: colors.primary,
+  },
+  linkHovered: {
+    backgroundColor: colors.surfaceAlt,
   },
   linkLabel: {
     fontFamily: fonts.semibold,

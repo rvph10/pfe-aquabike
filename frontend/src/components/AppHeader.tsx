@@ -47,7 +47,7 @@ export function AppHeader() {
           <Pressable
             key={tab.href}
             accessibilityRole="link"
-            aria-selected={active}
+            accessibilityState={{ selected: active }}
             onPress={() => router.navigate(tab.href)}
             style={(state) => [styles.tab, active ? styles.tabActive : isHovered(state) && styles.tabHovered]}
           >
@@ -133,7 +133,7 @@ function AccountMenu() {
         ref={button}
         accessibilityRole="button"
         accessibilityLabel="Mon compte"
-        aria-expanded={anchor !== null}
+        accessibilityState={{ expanded: anchor !== null }}
         onPress={open}
         style={styles.accountButton}
       >

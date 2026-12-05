@@ -160,7 +160,7 @@ export default function DeclareIllness() {
                     <Pressable
                       key={card.id}
                       accessibilityRole="checkbox"
-                      aria-checked={selected}
+                      accessibilityState={{ checked: selected }}
                       onPress={() => setCardIds(selected ? cardIds.filter((id) => id !== card.id) : [...cardIds, card.id])}
                       style={[styles.choice, selected && styles.choiceSelected]}
                     >
@@ -217,7 +217,7 @@ export default function DeclareIllness() {
               <View style={styles.field}>
                 <Pressable
                   accessibilityRole="checkbox"
-                  aria-checked={consent}
+                  accessibilityState={{ checked: consent }}
                   onPress={() => setConsent(!consent)}
                   style={styles.consent}
                 >

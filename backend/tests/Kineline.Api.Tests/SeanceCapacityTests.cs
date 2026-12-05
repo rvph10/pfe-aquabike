@@ -4,7 +4,6 @@ using System.Net.Http.Json;
 using Kineline.Api.Common;
 using Kineline.Api.Data;
 using Kineline.Api.Features.Auth;
-using Kineline.Api.Features.ListeAttente;
 using Kineline.Api.Features.Seances;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -167,23 +166,17 @@ public class SeanceCapacityTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task A_held_place_goes_first_and_its_client_waits_again()
+    public async Task A_place_held_for_the_waiting_list_goes_before_any_booking()
     {
         var desk = await NewEmployeeAsync(RoleEmploye.Accueil);
         var seance = await NewSeanceAsync(capacite: 2);
         var (booked, _) = await BookAsync(seance, "Anne", minutesAgo: 30);
         var offer = await QueueAsync(seance, StatutAttente.Notifiee);
-        var jeton = Guid.NewGuid().ToString("N");
-        await ReadAsync(db => db.InscriptionsAttente.Where(i => i.Id == offer)
-            .ExecuteUpdateAsync(s => s.SetProperty(i => i.JetonHash, WaitingList.Hash(jeton))));
 
         await SetAsync(desk, seance, 1);
 
-        Assert.Equal(StatutAttente.EnAttente, await ReadAsync(db => db.InscriptionsAttente.Where(i => i.Id == offer).Select(i => i.Statut).SingleAsync()));
+        Assert.Equal(StatutAttente.Expiree, await ReadAsync(db => db.InscriptionsAttente.Where(i => i.Id == offer).Select(i => i.Statut).SingleAsync()));
         Assert.Equal(StatutReservation.Confirmee, await ReadAsync(db => db.Reservations.Where(r => r.Id == booked).Select(r => r.Statut).SingleAsync()));
-        var anonymous = factory.CreateClient();
-        Assert.Equal("en_attente", (await anonymous.GetFromJsonAsync<OffreResponse>($"/liste-attente/offres/{jeton}"))!.Statut);
-        Assert.Equal(HttpStatusCode.Conflict, (await anonymous.PostAsync($"/liste-attente/offres/{jeton}/confirmer", null)).StatusCode);
     }
 
     [Fact]

@@ -167,7 +167,7 @@ function Line({ line }: { line: CartLine }) {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel={`Une ${label} de plus`}
-            aria-disabled={line.quantite >= MAX_QUANTITE}
+            accessibilityState={{ disabled: line.quantite >= MAX_QUANTITE }}
             disabled={line.quantite >= MAX_QUANTITE}
             onPress={() => cart.setQuantite(line.formuleId, line.quantite + 1)}
             style={[styles.step, line.quantite >= MAX_QUANTITE && styles.disabled]}

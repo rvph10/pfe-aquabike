@@ -63,6 +63,8 @@ builder.Services.AddSingleton<AbonnementExpiration>();
 builder.Services.AddHostedService(services => services.GetRequiredService<AbonnementExpiration>());
 builder.Services.AddSingleton<WaitingListExpiration>();
 builder.Services.AddHostedService(services => services.GetRequiredService<WaitingListExpiration>());
+builder.Services.AddSingleton<PaymentIntentExpiration>();
+builder.Services.AddHostedService(services => services.GetRequiredService<PaymentIntentExpiration>());
 
 builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = ApiProblem.AddCodeIfMissing);
 builder.Services.AddValidation();

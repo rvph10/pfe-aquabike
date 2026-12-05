@@ -222,6 +222,26 @@ public class AchatTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Phone_payment_left_unpaid_for_30_minutes_is_cancelled_at_stripe()
+    {
+        var (http, _) = await NewClientAsync();
+        var (_, formules) = await NewActiviteAsync(Pass(105));
+        var abandoned = await BoughtOnPhoneAsync(http, formules[0].Id);
+        var paid = await BoughtOnPhoneAsync(http, formules[0].Id);
+        await SendPaymentIntentWebhook("payment_intent.succeeded", paid.Reference);
+        var website = await BoughtAsync(http, formules[0].Id);
+        factory.Clock.Advance(TimeSpan.FromMinutes(31));
+        var recent = await BoughtOnPhoneAsync(http, formules[0].Id);
+
+        await factory.Services.GetRequiredService<PaymentIntentExpiration>().CancelAsync(CancellationToken.None);
+
+        Assert.Contains(abandoned.Reference, factory.Stripe.Cancelled);
+        Assert.DoesNotContain(paid.Reference, factory.Stripe.Cancelled);
+        Assert.DoesNotContain(website.Reference, factory.Stripe.Cancelled);
+        Assert.DoesNotContain(recent.Reference, factory.Stripe.Cancelled);
+    }
+
+    [Fact]
     public async Task Paid_order_sends_one_receipt_email()
     {
         var (http, id) = await NewClientAsync();

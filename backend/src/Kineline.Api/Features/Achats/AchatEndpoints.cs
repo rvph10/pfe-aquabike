@@ -24,8 +24,8 @@ public record AchatStatut(string Statut, decimal Total, CarteAchetee[] Cartes);
 
 public static class AchatEndpoints
 {
-    // Stripe's shortest allowed lifetime for a Checkout session.
-    private static readonly TimeSpan SessionLifetime = TimeSpan.FromMinutes(30);
+    // Stripe's shortest allowed lifetime for a Checkout session. PaymentIntentExpiration gives phone orders as long.
+    internal static readonly TimeSpan SessionLifetime = TimeSpan.FromMinutes(30);
 
     public static void MapAchatEndpoints(this IEndpointRouteBuilder app)
     {

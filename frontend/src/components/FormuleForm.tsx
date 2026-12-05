@@ -1,0 +1,181 @@
+import { useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+
+import { api, ApiError } from '../api/client';
+import { colors, fonts, space } from '../theme';
+import { Button } from './Button';
+import { Choices } from './Choices';
+import { LinkButton } from './LinkButton';
+import { TextField } from './TextField';
+
+export type ActiviteChoix = { id: number; nom: string; actif: boolean };
+
+export type Formule = {
+  id: number;
+  activiteId: number;
+  activite: string;
+  nom: string;
+  nbSeances: number | null;
+  validiteSemaines: number;
+  prix: number;
+  estEssai: boolean;
+  valableDes: string;
+  actif: boolean;
+  vendus: number;
+};
+
+export function FormuleForm({
+  title,
+  activites = [],
+  formule,
+  activite,
+  onCancel,
+  onSaved,
+}: {
+  title: string;
+  activites?: ActiviteChoix[];
+  formule?: Formule;
+  // Set when the formula is created for one activity only: the activity is not asked.
+  activite?: { id: number; nom: string };
+  onCancel: () => void;
+  onSaved: () => void;
+}) {
+  const [activiteId, setActiviteId] = useState(formule?.activiteId ?? activite?.id);
+  const [nom, setNom] = useState(formule?.nom ?? '');
+  const [illimite, setIllimite] = useState(formule !== undefined && formule.nbSeances === null ? 1 : 0);
+  const [nbSeances, setNbSeances] = useState(formule?.nbSeances?.toString() ?? '');
+  const [validite, setValidite] = useState(formule?.validiteSemaines.toString() ?? '');
+  const [prix, setPrix] = useState(formule?.prix.toString().replace('.', ',') ?? '');
+  const [essai, setEssai] = useState(formule?.estEssai ? 1 : 0);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [formError, setFormError] = useState<string>();
+  const [sending, setSending] = useState(false);
+
+  const save = async () => {
+    const found: Record<string, string> = {};
+    const seances = Number(nbSeances);
+    const semaines = Number(validite);
+    const euros = Number(prix.trim().replace(',', '.'));
+    if (activiteId === undefined) found.activite = "Choisissez l'activité.";
+    if (nom.trim() === '') found.nom = 'Indiquez le nom, par exemple « 10 séances ».';
+    if (illimite === 0 && (!Number.isInteger(seances) || seances < 1 || seances > 500))
+      found.nbSeances = 'Entre 1 et 500 séances.';
+    if (!Number.isInteger(semaines) || semaines < 1 || semaines > 156) found.validite = 'Entre 1 et 156 semaines.';
+    if (prix.trim() === '' || Number.isNaN(euros) || euros < 0.5 || euros > 10000) found.prix = 'Indiquez un prix d\'au moins 0,50 €, par exemple 120 ou 12,50.';
+    setErrors(found);
+    setFormError(undefined);
+    if (Object.keys(found).length > 0) return;
+
+    setSending(true);
+    const body = {
+      activiteId,
+      nom: nom.trim(),
+      nbSeances: illimite === 1 ? null : seances,
+      validiteSemaines: semaines,
+      prix: Math.round(euros * 100) / 100,
+      estEssai: essai === 1,
+    };
+    try {
+      if (formule === undefined) await api('/formules', { method: 'POST', body });
+      else await api(`/formules/${formule.id}`, { method: 'PUT', body });
+      onSaved();
+    } catch (failure) {
+      setFormError((failure as ApiError).message);
+      setSending(false);
+    }
+  };
+
+  return (
+    <View style={styles.form}>
+      <Text role="heading" style={styles.formTitle}>
+        {title}
+      </Text>
+      {activite === undefined && (
+        <Choices
+          label="Activité"
+          choices={activites.filter((choice) => choice.actif || choice.id === formule?.activiteId).map((choice) => ({ key: choice.id, label: choice.nom }))}
+          value={activiteId}
+          onChange={setActiviteId}
+          error={errors.activite}
+        />
+      )}
+      <TextField label="Nom" value={nom} onChangeText={setNom} maxLength={80} placeholder="10 séances" error={errors.nom} />
+      <Choices
+        label="Nombre de séances"
+        choices={[
+          { key: 0, label: 'Nombre fixe' },
+          { key: 1, label: 'Illimité' },
+        ]}
+        value={illimite}
+        onChange={setIllimite}
+      />
+      <View style={styles.fields}>
+        {illimite === 0 && (
+          <View style={styles.cell}>
+            <TextField label="Séances" value={nbSeances} onChangeText={setNbSeances} keyboardType="number-pad" error={errors.nbSeances} />
+          </View>
+        )}
+        <View style={styles.cell}>
+          <TextField label="Validité (semaines)" value={validite} onChangeText={setValidite} keyboardType="number-pad" error={errors.validite} />
+        </View>
+        <View style={styles.cell}>
+          <TextField label="Prix (€)" value={prix} onChangeText={setPrix} keyboardType="decimal-pad" error={errors.prix} />
+        </View>
+      </View>
+      <Choices
+        label="Séance d'essai (une seule par client)"
+        choices={[
+          { key: 0, label: 'Non' },
+          { key: 1, label: 'Oui' },
+        ]}
+        value={essai}
+        onChange={setEssai}
+      />
+      {formError !== undefined && (
+        <Text role="alert" style={styles.error}>
+          {formError}
+        </Text>
+      )}
+      <View style={styles.fields}>
+        <View style={styles.cell}>
+          <Button label="Enregistrer la formule" loading={sending} onPress={save} />
+        </View>
+        <View style={[styles.cell, styles.cancel]}>
+          <LinkButton label="Annuler" onPress={onCancel} />
+        </View>
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  form: {
+    maxWidth: 720,
+    gap: space.l,
+    padding: space.l,
+    backgroundColor: colors.surfaceAlt,
+  },
+  formTitle: {
+    fontFamily: fonts.extrabold,
+    fontSize: 15,
+    textTransform: 'uppercase',
+    color: colors.primary,
+  },
+  fields: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.l,
+  },
+  cell: {
+    flexGrow: 1,
+    flexBasis: 180,
+  },
+  cancel: {
+    justifyContent: 'center',
+  },
+  error: {
+    fontFamily: fonts.regular,
+    fontSize: 14,
+    color: colors.error,
+  },
+});

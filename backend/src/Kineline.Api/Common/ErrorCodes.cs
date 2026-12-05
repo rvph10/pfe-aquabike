@@ -28,6 +28,7 @@ public static class ErrorCodes
     public const string TrialAlreadyUsed = "trial_already_used";
     public const string NameTaken = "name_taken";
     public const string SlotTaken = "slot_taken";
+    public const string ActivityIncomplete = "activity_incomplete";
     public const string AlreadyWaiting = "already_waiting";
     public const string SessionNotFull = "session_not_full";
     public const string OfferClosed = "offer_closed";

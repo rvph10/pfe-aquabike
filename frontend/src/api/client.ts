@@ -30,6 +30,7 @@ export type ErrorCode =
   | 'trial_already_used'
   | 'name_taken'
   | 'slot_taken'
+  | 'activity_incomplete'
   | 'already_waiting'
   | 'session_not_full'
   | 'offer_closed'

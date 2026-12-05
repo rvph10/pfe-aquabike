@@ -193,6 +193,21 @@ public class SeanceCapacityTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Editing_the_activity_keeps_a_session_short_of_a_machine()
+    {
+        var admin = await NewEmployeeAsync(RoleEmploye.Admin);
+        var seance = await NewSeanceAsync(capacite: 16);
+        await SetAsync(admin, seance, 15);
+        var nom = await ReadAsync(db => db.Activites.Where(a => a.Id == seance.ActiviteId).Select(a => a.Nom).SingleAsync());
+
+        await admin.PutAsJsonAsync($"/activites/{seance.ActiviteId}", new { nom, capacite = 18, dureeMinutes = 45, actif = true });
+        Assert.Equal(15, await ReadAsync(db => db.Seances.Where(s => s.Id == seance.Id).Select(s => s.Capacite).SingleAsync()));
+
+        await admin.PutAsJsonAsync($"/activites/{seance.ActiviteId}", new { nom, capacite = 12, dureeMinutes = 45, actif = true });
+        Assert.Equal(12, await ReadAsync(db => db.Seances.Where(s => s.Id == seance.Id).Select(s => s.Capacite).SingleAsync()));
+    }
+
+    [Fact]
     public async Task Places_stay_between_one_and_the_activity_capacity()
     {
         var admin = await NewEmployeeAsync(RoleEmploye.Admin);

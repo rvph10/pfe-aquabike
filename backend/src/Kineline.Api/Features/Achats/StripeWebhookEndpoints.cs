@@ -38,14 +38,19 @@ public static class StripeWebhookEndpoints
             return ApiProblem.Create(StatusCodes.Status400BadRequest, ErrorCodes.ValidationFailed, "Signature Stripe invalide.");
         }
 
-        if (stripeEvent.Data.Object is not Session session)
+        // The website pays with a Checkout session, the phone app with a PaymentIntent. A session's own
+        // PaymentIntent events match no reference and change nothing.
+        var (reference, paid, failed) = stripeEvent.Data.Object switch
         {
-            return TypedResults.Ok();
-        }
-
-        var paid = stripeEvent.Type is EventTypes.CheckoutSessionCompleted or EventTypes.CheckoutSessionAsyncPaymentSucceeded
-            && session.PaymentStatus == "paid";
-        var failed = stripeEvent.Type is EventTypes.CheckoutSessionExpired or EventTypes.CheckoutSessionAsyncPaymentFailed;
+            Session session => (session.Id,
+                stripeEvent.Type is EventTypes.CheckoutSessionCompleted or EventTypes.CheckoutSessionAsyncPaymentSucceeded
+                    && session.PaymentStatus == "paid",
+                stripeEvent.Type is EventTypes.CheckoutSessionExpired or EventTypes.CheckoutSessionAsyncPaymentFailed),
+            PaymentIntent intent => (intent.Id,
+                stripeEvent.Type == EventTypes.PaymentIntentSucceeded,
+                stripeEvent.Type == EventTypes.PaymentIntentCanceled),
+            _ => ("", false, false),
+        };
         if (!paid && !failed)
         {
             return TypedResults.Ok();
@@ -53,7 +58,7 @@ public static class StripeWebhookEndpoints
 
         var paiements = await db.Paiements
             .Include(p => p.Abonnement).ThenInclude(a => a.Formule).ThenInclude(f => f.Activite)
-            .Where(p => p.Reference == session.Id && p.Statut == StatutPaiement.EnAttente)
+            .Where(p => p.Reference == reference && p.Statut == StatutPaiement.EnAttente)
             .ToListAsync(ct);
         foreach (var paiement in paiements)
         {

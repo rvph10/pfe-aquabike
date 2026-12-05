@@ -55,7 +55,7 @@ Les tests n'ont pas besoin de Stripe. Pour payer dans l'app, avec les clés de t
 dotnet user-secrets set "Stripe:SecretKey" "sk_test_..." --project backend/src/Kineline.Api
 brew install stripe/stripe-cli/stripe && stripe login
 dotnet user-secrets set "Stripe:WebhookSecret" "$(stripe listen --print-secret | grep -oE 'whsec_[A-Za-z0-9]+')" --project backend/src/Kineline.Api
-stripe listen --events checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired --forward-to localhost:5000/stripe/webhook
+stripe listen --events checkout.session.completed,checkout.session.async_payment_succeeded,checkout.session.async_payment_failed,checkout.session.expired,payment_intent.succeeded,payment_intent.canceled --forward-to localhost:5000/stripe/webhook
 ```
 
-Dans `frontend/.env` : `EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_...`. Carte de test : `4242 4242 4242 4242`. Le formulaire de paiement ne fonctionne que sur le web.
+Dans `frontend/.env` : `EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY=pk_test_...`. Carte de test : `4242 4242 4242 4242`. Sur téléphone, le paiement s'ouvre dans la fenêtre Stripe de l'app.

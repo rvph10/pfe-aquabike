@@ -1,6 +1,7 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Modal, PanResponder, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { isStaff, useAuth } from '../auth/AuthProvider';
 import { CartLine, useCart } from '../cart/CartProvider';
@@ -22,6 +23,7 @@ export function CartDrawer() {
   const cart = useCart();
   const { width } = useWindowDimensions();
   const panelWidth = Math.min(MAX_WIDTH, width);
+  const { top, bottom } = useSafeAreaInsets();
   const offset = useRef(new Animated.Value(panelWidth)).current;
   // Stays true while the closing animation runs, so the panel slides out before the Modal goes.
   const [mounted, setMounted] = useState(cart.isOpen);
@@ -64,7 +66,7 @@ export function CartDrawer() {
         role="dialog"
         aria-modal
         accessibilityLabel="Mon panier"
-        style={[styles.panel, { width: panelWidth, transform: [{ translateX: offset }] }]}
+        style={[styles.panel, { width: panelWidth, paddingTop: top, paddingBottom: bottom, transform: [{ translateX: offset }] }]}
       >
         <Panel />
       </Animated.View>

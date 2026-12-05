@@ -1,6 +1,6 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { api, ApiError } from '../api/client';
 import { useCart } from '../cart/CartProvider';
@@ -17,6 +17,8 @@ import { formatPrice } from '../utils/prices';
 const WIDE = 900;
 const MAX_WIDTH = 1200;
 
+type Achat = { reference: string; clientSecret: string };
+
 type Me = { email: string | null; nom: string | null; prenom: string | null };
 
 const steps = ['Panier', 'Récapitulatif', 'Paiement'];
@@ -30,12 +32,12 @@ export default function Payment() {
   const wide = width >= WIDE;
   const [me, setMe] = useState<Me>();
   const [meError, setMeError] = useState<string>();
-  const [clientSecret, setClientSecret] = useState<string>();
+  const [achat, setAchat] = useState<Achat>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
 
   // An order is made for one cart: once the cart changes, the client pays a new one.
-  useEffect(() => setClientSecret(undefined), [cart.lines]);
+  useEffect(() => setAchat(undefined), [cart.lines]);
 
   useEffect(() => {
     api<Me>('/me').then(setMe, (e) => setMeError(e instanceof ApiError ? e.message : 'Une erreur est survenue.'));
@@ -50,8 +52,8 @@ export default function Payment() {
     setError(undefined);
     try {
       const formuleIds = cart.lines.flatMap((line) => Array<number>(line.quantite).fill(line.formuleId));
-      const achat = await api<{ clientSecret: string }>('/achats', { method: 'POST', body: { formuleIds } });
-      setClientSecret(achat.clientSecret);
+      // The phone app pays in Stripe's native sheet, which needs a PaymentIntent.
+      setAchat(await api<Achat>('/achats', { method: 'POST', body: { formuleIds, mobile: Platform.OS !== 'web' } }));
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Une erreur est survenue. Réessayez.');
     } finally {
@@ -150,10 +152,10 @@ export default function Payment() {
                   <Text style={styles.totalPrice}>{formatPrice(cart.total)}</Text>
                 </View>
 
-                {clientSecret === undefined ? (
+                {achat === undefined ? (
                   <Button label={`Payer ${formatPrice(cart.total)}`} onPress={pay} loading={busy} />
                 ) : (
-                  <StripeForm clientSecret={clientSecret} />
+                  <StripeForm clientSecret={achat.clientSecret} reference={achat.reference} total={cart.total} />
                 )}
                 <Button label="Retour au panier" variant="secondary" onPress={cart.open} />
                 {error !== undefined && (

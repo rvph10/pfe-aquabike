@@ -274,7 +274,7 @@ export default function SeanceScreen() {
   return (
     <View style={styles.root}>
       <AppHeader />
-      <ScrollView style={styles.scroll} contentContainerStyle={[styles.page, styles.content]}>
+      <ScrollView automaticallyAdjustKeyboardInsets style={styles.scroll} contentContainerStyle={[styles.page, styles.content]}>
         {booking === undefined && <LinkButton label="Retour au planning" onPress={back} />}
         {body}
       </ScrollView>

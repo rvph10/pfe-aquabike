@@ -1,5 +1,6 @@
 import { ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, fonts, space } from '../theme';
 import { CoverImage } from './CoverImage';
@@ -8,16 +9,19 @@ import { Logo } from './Logo';
 const WIDE = 900;
 const PHOTO = require('../../assets/images/bassin.jpg');
 const PHOTO_RATIO = 1000 / 1250;
+const BANNER_HEIGHT = 220;
 
 // Form on the left and pool photo on the right; the photo moves on top on phones.
 export function AuthLayout({ children, footer }: { children: ReactNode; footer?: ReactNode }) {
   const { width } = useWindowDimensions();
+  const { top } = useSafeAreaInsets();
   const wide = width >= WIDE;
 
   return (
     <View style={[styles.root, wide && styles.rootWide]}>
       {!wide && (
-        <View style={styles.banner}>
+        // The photo runs under the notch, so the banner grows by its height.
+        <View style={[styles.banner, { height: BANNER_HEIGHT + top }]}>
           <CoverImage source={PHOTO} aspectRatio={PHOTO_RATIO} focusY={0.72} />
           <View style={styles.bannerLogo}>
             <Logo height={24} />
@@ -25,7 +29,7 @@ export function AuthLayout({ children, footer }: { children: ReactNode; footer?:
         </View>
       )}
 
-      <ScrollView style={styles.main} contentContainerStyle={[styles.content, wide && styles.contentWide]} keyboardShouldPersistTaps="handled">
+      <ScrollView automaticallyAdjustKeyboardInsets style={styles.main} contentContainerStyle={[styles.content, wide && styles.contentWide]} keyboardShouldPersistTaps="handled">
         {wide && <Logo height={32} />}
         <View style={styles.form}>{children}</View>
         {footer}
@@ -59,7 +63,6 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
   },
   banner: {
-    height: 220,
     overflow: 'hidden',
     justifyContent: 'flex-end',
     backgroundColor: colors.primarySoft,

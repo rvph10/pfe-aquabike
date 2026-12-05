@@ -181,7 +181,7 @@ export default function DeclareIllness() {
                 )}
               </View>
 
-              <View style={styles.dates}>
+              <View style={[styles.dates, wide && styles.datesWide]}>
                 <View style={styles.date}>
                   <DateField label="Du" value={start} onChange={setStart} initialDate={today()} error={errors.start} />
                 </View>
@@ -344,8 +344,10 @@ const styles = StyleSheet.create({
     color: colors.muted,
   },
   dates: {
-    flexDirection: 'row',
     gap: space.m,
+  },
+  datesWide: {
+    flexDirection: 'row',
   },
   date: {
     flex: 1,

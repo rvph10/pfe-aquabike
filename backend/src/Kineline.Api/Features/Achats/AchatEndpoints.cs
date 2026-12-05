@@ -11,7 +11,8 @@ using Stripe.Checkout;
 namespace Kineline.Api.Features.Achats;
 
 // The same id may appear several times to buy the same pass twice.
-public record AchatRequest([Required, MinLength(1), MaxLength(20)] long[] FormuleIds);
+// `Mobile`: the phone app pays with Stripe's native payment sheet, which needs a PaymentIntent instead of a Checkout session.
+public record AchatRequest([Required, MinLength(1), MaxLength(20)] long[] FormuleIds, bool Mobile = false);
 
 // `ClientSecret` lets the app show Stripe's payment form for this order.
 public record AchatResponse(string Reference, decimal Total, string ClientSecret);
@@ -23,8 +24,8 @@ public record AchatStatut(string Statut, decimal Total, CarteAchetee[] Cartes);
 
 public static class AchatEndpoints
 {
-    // Stripe's shortest allowed lifetime for a Checkout session.
-    private static readonly TimeSpan SessionLifetime = TimeSpan.FromMinutes(30);
+    // Stripe's shortest allowed lifetime for a Checkout session. PaymentIntentExpiration gives phone orders as long.
+    internal static readonly TimeSpan SessionLifetime = TimeSpan.FromMinutes(30);
 
     public static void MapAchatEndpoints(this IEndpointRouteBuilder app)
     {
@@ -75,13 +76,50 @@ public static class AchatEndpoints
         }
 
         var email = await db.Users.Where(u => u.Id == clientId).Select(u => u.Email).FirstAsync(ct);
-        var returnUrl = options.Value.ReturnUrl.TrimEnd('/');
+        var (reference, clientSecret) = request.Mobile
+            ? await CreatePaymentIntentAsync(request.FormuleIds, formules, clientId, stripe, ct)
+            : await CreateCheckoutSessionAsync(request.FormuleIds, formules, clientId, email, stripe, options.Value, time, ct);
+
+        var now = time.GetUtcNow();
+        var paiements = request.FormuleIds.Select(id => formules[id]).Select(formule => new Paiement
+        {
+            Abonnement = new Abonnement
+            {
+                ClientId = clientId,
+                FormuleId = formule.Id,
+                Formule = formule,
+                AcheteLe = now,
+                NbSeances = formule.NbSeances,
+                PrixPaye = formule.Prix,
+                Statut = StatutAbonnement.EnAttentePaiement,
+            },
+            Montant = formule.Prix,
+            Moyen = MoyenPaiement.EnLigne,
+            Reference = reference,
+        }).ToList();
+        db.Paiements.AddRange(paiements);
+        await db.SaveChangesAsync(ct);
+
+        return TypedResults.Created((string?)null, new AchatResponse(reference, paiements.Sum(p => p.Montant), clientSecret));
+    }
+
+    private static async Task<(string Reference, string ClientSecret)> CreateCheckoutSessionAsync(
+        long[] formuleIds,
+        Dictionary<long, Formule> formules,
+        Guid clientId,
+        string? email,
+        IStripeClient stripe,
+        StripeOptions options,
+        TimeProvider time,
+        CancellationToken ct)
+    {
+        var returnUrl = options.ReturnUrl.TrimEnd('/');
         var sessionOptions = new SessionCreateOptions
         {
             // The payment form is shown inside the summary screen, not on a Stripe page.
             UiMode = "form",
             Mode = "payment",
-            LineItems = request.FormuleIds
+            LineItems = formuleIds
                 .GroupBy(id => id)
                 .Select(group => new SessionLineItemOptions
                 {
@@ -111,28 +149,27 @@ public static class AchatEndpoints
         // The payment methods are the ones turned on in the Stripe dashboard. This library version has no typed property for this one.
         sessionOptions.AddExtraParam("integration_identifier", "custom_embedded_web_0001");
         var session = await new SessionService(stripe).CreateAsync(sessionOptions, cancellationToken: ct);
+        return (session.Id, session.ClientSecret);
+    }
 
-        var now = time.GetUtcNow();
-        var paiements = request.FormuleIds.Select(id => formules[id]).Select(formule => new Paiement
+    private static async Task<(string Reference, string ClientSecret)> CreatePaymentIntentAsync(
+        long[] formuleIds,
+        Dictionary<long, Formule> formules,
+        Guid clientId,
+        IStripeClient stripe,
+        CancellationToken ct)
+    {
+        var intent = await new PaymentIntentService(stripe).CreateAsync(new PaymentIntentCreateOptions
         {
-            Abonnement = new Abonnement
-            {
-                ClientId = clientId,
-                FormuleId = formule.Id,
-                Formule = formule,
-                AcheteLe = now,
-                NbSeances = formule.NbSeances,
-                PrixPaye = formule.Prix,
-                Statut = StatutAbonnement.EnAttentePaiement,
-            },
-            Montant = formule.Prix,
-            Moyen = MoyenPaiement.EnLigne,
-            Reference = session.Id,
-        }).ToList();
-        db.Paiements.AddRange(paiements);
-        await db.SaveChangesAsync(ct);
-
-        return TypedResults.Created((string?)null, new AchatResponse(session.Id, paiements.Sum(p => p.Montant), session.ClientSecret));
+            Amount = formuleIds.Sum(id => (long)(formules[id].Prix * 100)),
+            Currency = "eur",
+            Description = string.Join(", ", formuleIds.Select(id => $"{formules[id].Activite.Nom} · {formules[id].Nom}")),
+            Metadata = new Dictionary<string, string> { ["client_id"] = clientId.ToString() },
+            // The methods turned on in the Stripe dashboard. Bancontact and Klarna go through the bank's or Klarna's page,
+            // which sends the client back to the app (returnURL in StripeForm).
+            AutomaticPaymentMethods = new PaymentIntentAutomaticPaymentMethodsOptions { Enabled = true },
+        }, cancellationToken: ct);
+        return (intent.Id, intent.ClientSecret);
     }
 
     // Read by the "payment done" screen until the webhook has confirmed the payment.

@@ -74,11 +74,20 @@ public class AchatTests(ApiFactory factory)
     private static Task<HttpResponseMessage> Buy(HttpClient http, params long[] formuleIds) =>
         http.PostAsJsonAsync("/achats", new { formuleIds });
 
+    private static async Task<AchatResponse> BoughtOnPhoneAsync(HttpClient http, params long[] formuleIds) =>
+        (await (await http.PostAsJsonAsync("/achats", new { formuleIds, mobile = true })).Content.ReadFromJsonAsync<AchatResponse>())!;
+
     private async Task<AchatResponse> BoughtAsync(HttpClient http, params long[] formuleIds) =>
         (await (await Buy(http, formuleIds)).Content.ReadFromJsonAsync<AchatResponse>())!;
 
     // Sends a Checkout session event signed like Stripe does: HMAC-SHA256 of "timestamp.payload".
-    private Task<HttpResponseMessage> SendWebhook(string type, string sessionId, string paymentStatus = "paid", string secret = ApiFactory.StripeWebhookSecret)
+    private Task<HttpResponseMessage> SendWebhook(string type, string sessionId, string paymentStatus = "paid", string secret = ApiFactory.StripeWebhookSecret) =>
+        SendEvent(type, new { id = sessionId, @object = "checkout.session", payment_status = paymentStatus }, secret);
+
+    private Task<HttpResponseMessage> SendPaymentIntentWebhook(string type, string intentId) =>
+        SendEvent(type, new { id = intentId, @object = "payment_intent" }, ApiFactory.StripeWebhookSecret);
+
+    private Task<HttpResponseMessage> SendEvent(string type, object data, string secret)
     {
         var payload = JsonSerializer.Serialize(new
         {
@@ -88,7 +97,7 @@ public class AchatTests(ApiFactory factory)
             created = 1,
             livemode = false,
             type,
-            data = new { @object = new { id = sessionId, @object = "checkout.session", payment_status = paymentStatus } },
+            data = new { @object = data },
         });
         var timestamp = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var signature = Convert.ToHexStringLower(HMACSHA256.HashData(Encoding.UTF8.GetBytes(secret), Encoding.UTF8.GetBytes($"{timestamp}.{payload}")));
@@ -163,6 +172,74 @@ public class AchatTests(ApiFactory factory)
         var carte = (await http.GetFromJsonAsync<AbonnementResponse[]>("/abonnements"))!.Single(a => a.Id == statut.Cartes[0].AbonnementId);
         Assert.Equal("actif", carte.Statut);
         Assert.Null(carte.DateDebut);
+    }
+
+    [Fact]
+    public async Task Buying_from_the_phone_creates_a_payment_intent_for_the_total()
+    {
+        var (http, _) = await NewClientAsync();
+        var (_, formules) = await NewActiviteAsync(Pass(105), Pass(250));
+
+        var achat = await BoughtOnPhoneAsync(http, formules[0].Id, formules[0].Id, formules[1].Id);
+
+        Assert.StartsWith("pi_test_", achat.Reference);
+        Assert.Equal($"{achat.Reference}_secret_test", achat.ClientSecret);
+        var sent = factory.Stripe.Requests[achat.Reference];
+        Assert.Contains("amount=46000", sent);
+        Assert.Contains("currency=eur", sent);
+        Assert.Contains("automatic_payment_methods[enabled]=true", sent);
+        Assert.DoesNotContain("allow_redirects", sent);
+        Assert.Equal("en_attente", (await http.GetFromJsonAsync<AchatStatut>($"/achats/{achat.Reference}"))!.Statut);
+    }
+
+    [Fact]
+    public async Task Paid_payment_intent_activates_the_cards_once()
+    {
+        var (http, _) = await NewClientAsync();
+        var (_, formules) = await NewActiviteAsync(Pass(105));
+        var achat = await BoughtOnPhoneAsync(http, formules[0].Id);
+
+        Assert.Equal(HttpStatusCode.OK, (await SendPaymentIntentWebhook("payment_intent.succeeded", achat.Reference)).StatusCode);
+        await SendPaymentIntentWebhook("payment_intent.succeeded", achat.Reference);
+
+        var statut = (await http.GetFromJsonAsync<AchatStatut>($"/achats/{achat.Reference}"))!;
+        Assert.Equal("valide", statut.Statut);
+        var carte = (await http.GetFromJsonAsync<AbonnementResponse[]>("/abonnements"))!.Single(a => a.Id == statut.Cartes[0].AbonnementId);
+        Assert.Equal("actif", carte.Statut);
+    }
+
+    [Fact]
+    public async Task Cancelled_payment_intent_cancels_the_order()
+    {
+        var (http, _) = await NewClientAsync();
+        var (_, formules) = await NewActiviteAsync(Pass(105));
+        var achat = await BoughtOnPhoneAsync(http, formules[0].Id);
+
+        await SendPaymentIntentWebhook("payment_intent.payment_failed", achat.Reference);
+        Assert.Equal("en_attente", (await http.GetFromJsonAsync<AchatStatut>($"/achats/{achat.Reference}"))!.Statut);
+
+        await SendPaymentIntentWebhook("payment_intent.canceled", achat.Reference);
+        Assert.Equal("annule", (await http.GetFromJsonAsync<AchatStatut>($"/achats/{achat.Reference}"))!.Statut);
+    }
+
+    [Fact]
+    public async Task Phone_payment_left_unpaid_for_30_minutes_is_cancelled_at_stripe()
+    {
+        var (http, _) = await NewClientAsync();
+        var (_, formules) = await NewActiviteAsync(Pass(105));
+        var abandoned = await BoughtOnPhoneAsync(http, formules[0].Id);
+        var paid = await BoughtOnPhoneAsync(http, formules[0].Id);
+        await SendPaymentIntentWebhook("payment_intent.succeeded", paid.Reference);
+        var website = await BoughtAsync(http, formules[0].Id);
+        factory.Clock.Advance(TimeSpan.FromMinutes(31));
+        var recent = await BoughtOnPhoneAsync(http, formules[0].Id);
+
+        await factory.Services.GetRequiredService<PaymentIntentExpiration>().CancelAsync(CancellationToken.None);
+
+        Assert.Contains(abandoned.Reference, factory.Stripe.Cancelled);
+        Assert.DoesNotContain(paid.Reference, factory.Stripe.Cancelled);
+        Assert.DoesNotContain(website.Reference, factory.Stripe.Cancelled);
+        Assert.DoesNotContain(recent.Reference, factory.Stripe.Cancelled);
     }
 
     [Fact]

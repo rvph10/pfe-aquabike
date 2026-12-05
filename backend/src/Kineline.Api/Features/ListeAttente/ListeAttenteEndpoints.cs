@@ -12,7 +12,8 @@ namespace Kineline.Api.Features.ListeAttente;
 
 public record WaitingPosition(int Position);
 
-// `Statut`: "ouverte", "confirmee", "refusee", "expiree" or "annulee" (the session was cancelled).
+// `Statut`: "ouverte", "confirmee", "refusee", "expiree", "en_attente" (the place was taken off the session, the client
+// waits again) or "annulee" (the session was cancelled).
 // `Credit` is the pass a confirmation would use, only while the offer is open; null if the client has none left.
 public record OffreResponse(
     string Statut,
@@ -158,6 +159,7 @@ public static class ListeAttenteEndpoints
             _ when seance.Statut == StatutSeance.Annulee => "annulee",
             StatutAttente.Retiree => "refusee",
             StatutAttente.Notifiee when inscription.ExpireLe > time.GetUtcNow() => "ouverte",
+            StatutAttente.EnAttente => "en_attente",
             _ => "expiree",
         };
         var credit = statut == "ouverte"

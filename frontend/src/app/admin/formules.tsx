@@ -9,6 +9,7 @@ import { Dialog } from '../../components/Dialog';
 import { LinkButton } from '../../components/LinkButton';
 import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
+import { SectionTitle } from '../../components/SectionTitle';
 import { StaffLayout } from '../../components/StaffLayout';
 import { Column, Table, TableRow } from '../../components/Table';
 import { Tag } from '../../components/Tag';
@@ -157,8 +158,8 @@ function FormuleDialog({
   );
 }
 
-// Waiting formulas first, as they need the admin; then those on sale; then the archived ones, folded:
-// they only matter to put one back on sale. A waiting formula was never sold, so it can still change.
+// Waiting formulas first, as they need the admin; then those on sale. The archived ones get their own table,
+// folded: they only matter to put one back on sale. A waiting formula was never sold, so it can still change.
 function FormuleGroup({
   activite,
   formules,
@@ -174,22 +175,14 @@ function FormuleGroup({
   const waiting = formules.filter((formule) => !formule.actif && formule.vendus === 0);
   const onSale = formules.filter((formule) => formule.actif);
   const archived = formules.filter((formule) => !formule.actif && formule.vendus > 0);
-  const shown = [...waiting, ...onSale, ...(showArchived ? archived : [])];
+  const current = [...waiting, ...onSale];
 
   return (
     <View style={styles.group}>
-      {waiting.length === 0 && onSale.length === 0 && <Paragraph>Aucune formule en vente.</Paragraph>}
-      {shown.length > 0 && (
-        <Table
-          label={`Formules ${activite.nom}`}
-          columns={COLUMNS}
-          minWidth={TABLE}
-          maxBodyHeight={shown.length > MAX_ROWS ? ROWS_MAX_HEIGHT : undefined}
-        >
-          {shown.map((formule, index) => (
-            <FormuleRow key={formule.id} index={index} formule={formule} activites={activites} onChanged={onChanged} />
-          ))}
-        </Table>
+      {current.length === 0 ? (
+        <Paragraph>Aucune formule en vente.</Paragraph>
+      ) : (
+        <FormuleTable label={`Formules ${activite.nom}`} formules={current} activites={activites} onChanged={onChanged} />
       )}
       {archived.length > 0 && (
         <LinkButton
@@ -203,7 +196,43 @@ function FormuleGroup({
           onPress={() => setShowArchived(!showArchived)}
         />
       )}
+      {showArchived && archived.length > 0 && (
+        <View style={styles.archivedGroup}>
+          <SectionTitle>Formules archivées</SectionTitle>
+          <FormuleTable
+            label={`Formules archivées ${activite.nom}`}
+            formules={archived}
+            activites={activites}
+            onChanged={onChanged}
+          />
+        </View>
+      )}
     </View>
+  );
+}
+
+function FormuleTable({
+  label,
+  formules,
+  activites,
+  onChanged,
+}: {
+  label: string;
+  formules: Formule[];
+  activites: ActiviteChoix[];
+  onChanged: () => void;
+}) {
+  return (
+    <Table
+      label={label}
+      columns={COLUMNS}
+      minWidth={TABLE}
+      maxBodyHeight={formules.length > MAX_ROWS ? ROWS_MAX_HEIGHT : undefined}
+    >
+      {formules.map((formule, index) => (
+        <FormuleRow key={formule.id} index={index} formule={formule} activites={activites} onChanged={onChanged} />
+      ))}
+    </Table>
   );
 }
 
@@ -238,7 +267,7 @@ function FormuleRow({
         <View key="nom" style={styles.name}>
           <Text style={[styles.rowTitle, !formule.actif && styles.archived]}>{formule.nom}</Text>
           {formule.estEssai && <Tag label="Essai" tone="soft" />}
-          {!formule.actif && (formule.vendus === 0 ? <Tag label="En attente" /> : <Tag label="Archivée" tone="neutral" />)}
+          {!formule.actif && (formule.vendus === 0 ? <Tag label="En attente" /> : <Tag label="Archivée" />)}
         </View>,
         <Text key="seances" style={styles.value}>
           {formule.nbSeances === null ? 'Illimitées' : plural(formule.nbSeances, 'séance', 'séances')}
@@ -316,6 +345,10 @@ const styles = StyleSheet.create({
   },
   archived: {
     color: colors.muted,
+  },
+  archivedGroup: {
+    gap: space.s,
+    marginTop: space.l,
   },
   value: {
     fontFamily: fonts.regular,

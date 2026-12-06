@@ -92,6 +92,8 @@ const WAITING_ORDER: Record<Card['statut'], number> = { actif: 0, en_file: 1, en
 type Group = { activite: string; current: Card | undefined };
 
 const SWIPE_DISTANCE = 50;
+// The phone app swaps the arrows for dots under the card, and the sick-note box for a list line.
+const APP = Platform.OS !== 'web';
 
 // Hovered on a computer, pressed on a phone. `hovered` only exists on web.
 function isActive(state: { pressed: boolean; hovered?: boolean }): boolean {
@@ -229,14 +231,28 @@ function MyCards() {
                 </View>
               )}
               <Button label="Acheter une formule" onPress={() => router.navigate('/')} />
-              <Pressable
-                accessibilityRole="link"
-                onPress={() => router.navigate('/declarer-maladie')}
-                style={(state) => [styles.sick, isActive(state) && styles.sickActive]}
-              >
-                <Text style={styles.sickTitle}>Malade ?</Text>
-                <Text style={styles.sickText}>Faites prolonger votre carte avec un certificat</Text>
-              </Pressable>
+              {APP ? (
+                <Pressable
+                  accessibilityRole="link"
+                  onPress={() => router.navigate('/declarer-maladie')}
+                  style={(state) => [styles.sickRow, isActive(state) && styles.sickActive]}
+                >
+                  <View style={styles.sickRowText}>
+                    <Text style={styles.sickRowTitle}>Déclarer une maladie</Text>
+                    <Text style={styles.small}>Faites prolonger votre carte avec un certificat</Text>
+                  </View>
+                  <Text style={styles.chevron}>›</Text>
+                </Pressable>
+              ) : (
+                <Pressable
+                  accessibilityRole="link"
+                  onPress={() => router.navigate('/declarer-maladie')}
+                  style={(state) => [styles.sick, isActive(state) && styles.sickActive]}
+                >
+                  <Text style={styles.sickTitle}>Malade ?</Text>
+                  <Text style={styles.sickText}>Faites prolonger votre carte avec un certificat</Text>
+                </Pressable>
+              )}
             </View>
           </View>
         )}
@@ -379,11 +395,29 @@ function Pager({
   ) : (
     <View style={styles.pager}>
       <View {...swipe.panHandlers}>{children}</View>
-      <View style={styles.pagerControls}>
-        {back}
-        {counter}
-        {forward}
-      </View>
+      {APP ? (
+        <View role="tablist" accessibilityLabel={`Carte ${position + 1} sur ${count}`} style={styles.dots}>
+          {Array.from({ length: count }, (_, dot) => (
+            <Pressable
+              key={dot}
+              role="tab"
+              aria-selected={dot === position}
+              accessibilityLabel={`Carte ${dot + 1} sur ${count}`}
+              onPress={() => onChange(dot)}
+              hitSlop={space.s}
+              style={styles.dotTouch}
+            >
+              <View style={[styles.dot, dot === position && styles.dotSelected]} />
+            </Pressable>
+          ))}
+        </View>
+      ) : (
+        <View style={styles.pagerControls}>
+          {back}
+          {counter}
+          {forward}
+        </View>
+      )}
     </View>
   );
 }
@@ -679,6 +713,23 @@ const styles = StyleSheet.create({
   pagerCard: {
     flex: 1,
   },
+  dots: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: space.xs,
+  },
+  dotTouch: {
+    padding: space.xs,
+  },
+  dot: {
+    width: 8,
+    height: 8,
+    backgroundColor: colors.border,
+  },
+  dotSelected: {
+    width: 22,
+    backgroundColor: colors.primary,
+  },
   pagerControls: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -821,6 +872,30 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.xl,
     borderWidth: 2,
     borderColor: colors.primary,
+  },
+  sickRow: {
+    minHeight: 64,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.m,
+    paddingVertical: space.m,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderColor: colors.border,
+  },
+  sickRowText: {
+    flex: 1,
+    gap: 2,
+  },
+  sickRowTitle: {
+    fontFamily: fonts.semibold,
+    fontSize: 17,
+    color: colors.text,
+  },
+  chevron: {
+    fontFamily: fonts.semibold,
+    fontSize: 22,
+    color: colors.muted,
   },
   sickActive: {
     backgroundColor: colors.surfaceAlt,

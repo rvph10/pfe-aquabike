@@ -9,7 +9,6 @@ import { CartButtonSpacer } from '../../../components/CartButton';
 import { isActive } from '../../../components/isActive';
 import { LinkButton } from '../../../components/LinkButton';
 import { Paragraph } from '../../../components/Paragraph';
-import { SignInPrompt } from '../../../components/SignInPrompt';
 import { TextField } from '../../../components/TextField';
 import { colors, fonts, sizes, space } from '../../../theme';
 import { toLongDate } from '../../../utils/dates';
@@ -26,16 +25,7 @@ type Me = {
 };
 
 // The phone version of the account: who is signed in, their details in one group, help in another, then sign out.
-export default function ProfileScreen() {
-  const { status } = useAuth();
-  return status === 'signedIn' ? (
-    <Profile />
-  ) : (
-    <SignInPrompt text="Connectez-vous pour réserver vos séances, suivre vos réservations et le solde de vos cartes." />
-  );
-}
-
-function Profile() {
+export default function Profile() {
   const router = useRouter();
   const { signOut } = useAuth();
   const [me, setMe] = useState<Me>();

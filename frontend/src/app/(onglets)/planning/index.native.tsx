@@ -225,7 +225,7 @@ export default function PlanningScreen() {
               <Paragraph>{closed(selected) ? 'Pas de cours ce jour-là.' : `Pas de cours ${activity} ce jour-là.`}</Paragraph>
             ) : (
               shown.map((seance) => (
-                <SeanceRow key={seance.id} seance={seance} onPress={() => router.push(signedIn ? `/seance/${seance.id}` : '/login')} />
+                <SeanceRow key={seance.id} seance={seance} onPress={() => router.push(`/seance/${seance.id}`)} />
               ))
             )}
           </View>

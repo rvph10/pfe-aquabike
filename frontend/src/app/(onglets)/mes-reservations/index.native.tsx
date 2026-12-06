@@ -3,13 +3,11 @@ import { useCallback, useState } from 'react';
 import { Alert, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { api, ApiError } from '../../../api/client';
-import { useAuth } from '../../../auth/AuthProvider';
 import { Button } from '../../../components/Button';
 import { CartButtonSpacer } from '../../../components/CartButton';
 import { isActive } from '../../../components/isActive';
 import { LinkButton } from '../../../components/LinkButton';
 import { Paragraph } from '../../../components/Paragraph';
-import { SignInPrompt } from '../../../components/SignInPrompt';
 import { colors, fonts, sizes, space } from '../../../theme';
 import { dayOf, formatDayNumber, formatDeadline, formatLongDay, formatTime, formatWeekday, today } from '../../../utils/dates';
 
@@ -26,16 +24,7 @@ type Reservation = {
 type Tab = 'coming' | 'past';
 
 // The phone version of C4 (UC07, UC08): the client's sessions, one line each, cancelled from the line itself.
-export default function MyReservationsScreen() {
-  const { status } = useAuth();
-  return status === 'signedIn' ? (
-    <MyReservations />
-  ) : (
-    <SignInPrompt text="Connectez-vous pour voir vos séances réservées et les annuler si besoin." />
-  );
-}
-
-function MyReservations() {
+export default function MyReservations() {
   const router = useRouter();
   const [reservations, setReservations] = useState<Reservation[]>();
   const [loadError, setLoadError] = useState<string>();

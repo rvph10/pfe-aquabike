@@ -5,8 +5,7 @@ import { colors, fonts } from '../../theme';
 // Started without a link, the app opens on the planning rather than on the prices.
 export const unstable_settings = { anchor: 'planning' };
 
-// The same five tabs signed in or not: a change of tabs would reset the tab bar. A visitor gets a sign-in invite
-// in the tabs that need an account.
+// Only a signed-in user sees the tabs: the app has no visitor access.
 const tabs = [
   {
     name: 'planning',

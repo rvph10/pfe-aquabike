@@ -8,8 +8,9 @@ export function Title({ children, color = colors.primary }: { children: string; 
   const { width } = useWindowDimensions();
   const size = width >= WIDE_SCREEN ? 54 : 38;
 
+  // With a line height equal to the font size, iOS crops the accent of a capital on the first line (RÉSERVEZ).
   return (
-    <Text role="heading" style={[styles.title, { fontSize: size, lineHeight: size, color }]}>
+    <Text role="heading" style={[styles.title, { fontSize: size, lineHeight: size, paddingTop: size * 0.2, color }]}>
       {children}
     </Text>
   );

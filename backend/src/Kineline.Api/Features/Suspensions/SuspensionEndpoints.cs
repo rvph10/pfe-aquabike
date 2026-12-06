@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Kineline.Api.Common;
 using Kineline.Api.Data;
+using Kineline.Api.Features.Abonnements;
 using Kineline.Api.Infrastructure;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
@@ -73,10 +74,10 @@ public static class SuspensionEndpoints
         }
         // Weeks of absence, rounded up.
         var weeks = (request.DateFin.DayNumber - request.DateDebut.DayNumber + 7) / 7;
-        if (weeks > SuspensionReviewEndpoints.MaxWeeks)
+        if (weeks > AbonnementExtension.MaxWeeks)
         {
             return ApiProblem.Create(StatusCodes.Status400BadRequest, ErrorCodes.ValidationFailed,
-                $"Une suspension couvre au plus {SuspensionReviewEndpoints.MaxWeeks} semaines.");
+                $"Une suspension couvre au plus {AbonnementExtension.MaxWeeks} semaines.");
         }
         if (!request.Consentement)
         {

@@ -11,7 +11,7 @@ import { Tag } from '../../components/Tag';
 import { TextField } from '../../components/TextField';
 import { Title } from '../../components/Title';
 import { colors, fonts, sizes, space } from '../../theme';
-import { addDays, Day, dayOf, formatRange, formatShortDate, formatTime, toLongDate, today } from '../../utils/dates';
+import { Day, dayOf, extendedEnd, formatRange, formatShortDate, formatTime, MAX_EXTENSION_WEEKS, toLongDate } from '../../utils/dates';
 
 type Demande = {
   id: number;
@@ -31,16 +31,9 @@ type Demande = {
 };
 
 const WIDE = 900;
-const MAX_WEEKS = 52;
 
 function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
-}
-
-// Same rule as the server: a card that ended while the request waited is extended from today.
-function extendedEnd(finCarte: Day, weeks: number): Day {
-  const from = finCarte >= today() ? finCarte : addDays(today(), -1);
-  return addDays(from, 7 * weeks);
 }
 
 function instant(value: string): string {
@@ -229,8 +222,8 @@ function Review({ demande, onDecided }: { demande: Demande; onDecided: (id: numb
   }
 
   async function decide(accepter: boolean) {
-    if (accepter && (granted === null || granted < 1 || granted > MAX_WEEKS)) {
-      setWeeksError(`Indiquez une durée de 1 à ${MAX_WEEKS} semaines.`);
+    if (accepter && (granted === null || granted < 1 || granted > MAX_EXTENSION_WEEKS)) {
+      setWeeksError(`Indiquez une durée de 1 à ${MAX_EXTENSION_WEEKS} semaines.`);
       return;
     }
     setWeeksError(undefined);

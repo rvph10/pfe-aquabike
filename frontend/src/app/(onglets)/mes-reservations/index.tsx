@@ -1,16 +1,14 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { api, ApiError } from '../../../api/client';
-import { useAuth } from '../../../auth/AuthProvider';
 import { AppHeader } from '../../../components/AppHeader';
 import { Button } from '../../../components/Button';
 import { CancelTag } from '../../../components/CancelTag';
 import { CartButtonSpacer } from '../../../components/CartButton';
 import { LinkButton } from '../../../components/LinkButton';
 import { Paragraph } from '../../../components/Paragraph';
-import { SignInPrompt } from '../../../components/SignInPrompt';
 import { SeanceDialog } from '../../../components/SeanceDialog';
 import { Tag } from '../../../components/Tag';
 import { Title } from '../../../components/Title';
@@ -38,13 +36,7 @@ type Reservation = {
 type Tab = 'coming' | 'past';
 
 // C4 (UC07, UC08): the client's bookings, and cancelling one before its deadline.
-// A visitor only reaches this tab in the app, where it invites them to sign in.
 export default function MyReservationsScreen() {
-  const { status } = useAuth();
-  return status === 'signedIn' ? <MyReservations /> : <SignInPrompt text="Connectez-vous pour voir vos séances réservées et les annuler si besoin." />;
-}
-
-function MyReservations() {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const wide = width >= WIDE;
@@ -104,15 +96,11 @@ function MyReservations() {
   );
 
   return (
-    <View style={styles.root} collapsable={false}>
+    <View style={styles.root}>
       <AppHeader />
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={[styles.page, styles.content]}
-        contentInsetAdjustmentBehavior="automatic"
-      >
+      <ScrollView style={styles.scroll} contentContainerStyle={[styles.page, styles.content]}>
         <View style={[styles.top, wide && styles.topWide]}>
-          {Platform.OS === 'web' && <Title>Mes réservations</Title>}
+          <Title>Mes réservations</Title>
           <View role="tablist" style={styles.tabs}>
             <TabButton label="À venir" selected={tab === 'coming'} onPress={() => setTab('coming')} />
             <TabButton label="Passées" selected={tab === 'past'} onPress={() => setTab('past')} />
@@ -292,7 +280,7 @@ const styles = StyleSheet.create({
   },
   content: {
     gap: space.xl,
-    paddingTop: Platform.OS === 'web' ? space.xxxl : space.l,
+    paddingTop: space.xxxl,
     paddingBottom: space.huge,
   },
   top: {

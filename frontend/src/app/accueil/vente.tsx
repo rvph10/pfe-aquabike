@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View, ViewStyle } from 'react-native';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, ViewStyle } from 'react-native';
 
 import { api, ApiError } from '../../api/client';
 import { ActivityTabs } from '../../components/ActivityTabs';
@@ -19,6 +19,8 @@ import { colors, fonts, sizes, space } from '../../theme';
 import { formatPrice } from '../../utils/prices';
 
 const WIDE = 1100;
+// About four passes and a half: the cut one shows the list goes on, and a long list keeps the payment step in sight.
+const OPTIONS_MAX_HEIGHT = 380;
 
 type Formule = FormuleOnSale & { activite: string };
 
@@ -190,27 +192,29 @@ export default function SaleScreen() {
                   setFormule(null);
                 }}
               />
-              <View role="radiogroup" accessibilityLabel="Formules" style={styles.options}>
-                {choices.map((choice) => {
-                  const checked = choice.id === formule?.id;
-                  return (
-                    <Pressable
-                      key={choice.id}
-                      accessibilityRole="radio"
-                      aria-checked={checked}
-                      onPress={() => setFormule(choice)}
-                      style={(state) => [styles.option, checked ? styles.optionChecked : isActive(state) && styles.optionHovered]}
-                    >
-                      <View style={styles.check}>{checked && <View style={styles.checkMark} />}</View>
-                      <View style={styles.optionText}>
-                        <Text style={styles.strong}>{choice.nom}</Text>
-                        <Text style={styles.small}>{validity(choice)}</Text>
-                      </View>
-                      <Text style={styles.price}>{formatPrice(choice.prix)}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+              <ScrollView style={styles.optionsScroll}>
+                <View role="radiogroup" accessibilityLabel="Formules" style={styles.options}>
+                  {choices.map((choice) => {
+                    const checked = choice.id === formule?.id;
+                    return (
+                      <Pressable
+                        key={choice.id}
+                        accessibilityRole="radio"
+                        aria-checked={checked}
+                        onPress={() => setFormule(choice)}
+                        style={(state) => [styles.option, checked ? styles.optionChecked : isActive(state) && styles.optionHovered]}
+                      >
+                        <View style={styles.check}>{checked && <View style={styles.checkMark} />}</View>
+                        <View style={styles.optionText}>
+                          <Text style={styles.strong}>{choice.nom}</Text>
+                          <Text style={styles.small}>{validity(choice)}</Text>
+                        </View>
+                        <Text style={styles.price}>{formatPrice(choice.prix)}</Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
+              </ScrollView>
             </>
           )}
 
@@ -381,11 +385,14 @@ const styles = StyleSheet.create({
   chipLabelChecked: {
     color: colors.surface,
   },
+  optionsScroll: {
+    maxHeight: OPTIONS_MAX_HEIGHT,
+    borderWidth: sizes.border,
+    borderColor: colors.border,
+  },
   options: {
     gap: space.xs,
     padding: space.s,
-    borderWidth: sizes.border,
-    borderColor: colors.border,
   },
   option: {
     flexDirection: 'row',

@@ -1,6 +1,6 @@
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Pressable, ScrollView, ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
 
 import { api, ApiError } from '../../api/client';
 import { Button } from '../../components/Button';
@@ -17,6 +17,8 @@ import { addDays, Day, dayOf, formatLongDay, formatTime, isNow, today, toLongDat
 
 // Four and a half rows of 80 px: the cut row shows that the list scrolls.
 const ROSTER_HEIGHT = 360;
+// About four sessions and a half, for the same reason: a busy day does not push the page far down.
+const SESSIONS_HEIGHT = 560;
 
 type SeanceDuJour = {
   id: number;
@@ -87,6 +89,19 @@ export default function Aujourdhui() {
   const [loadError, setLoadError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
   const reload = () => setAttempt((count) => count + 1);
+  const listScroll = useRef<ScrollViewInstance>(null);
+  const rows = useRef(new Map<number, { y: number; height: number }>());
+  const listView = useRef({ offset: 0, height: 0 });
+
+  // The banner or the day's default can pick a session out of the list's sight: the list scrolls to it.
+  const reveal = useCallback((id: number | undefined) => {
+    const row = id === undefined ? undefined : rows.current.get(id);
+    const { offset, height } = listView.current;
+    if (row === undefined || height === 0) return;
+    if (row.y < offset) listScroll.current?.scrollTo({ y: row.y, animated: true });
+    else if (row.y + row.height > offset + height) listScroll.current?.scrollTo({ y: row.y + row.height - height, animated: true });
+  }, []);
+  useEffect(() => reveal(selected), [reveal, selected]);
 
   useFocusEffect(
     useCallback(() => {
@@ -138,41 +153,56 @@ export default function Aujourdhui() {
         <>
           {day === today() && <NowBanner seances={jour.seances} onOpen={setSelected} />}
           <View style={styles.columns}>
-            <View role="list" style={styles.list}>
-              {jour.seances.map((seance) => {
-                const current = isNow(seance) && !seance.annulee;
-                const chosen = seance.id === selected;
-                return (
-                  <Pressable
-                    key={seance.id}
-                    role="listitem"
-                    accessibilityRole="button"
-                    aria-selected={chosen}
-                    disabled={seance.annulee}
-                    onPress={() => setSelected(seance.id)}
-                    style={(state) => [
-                      styles.seance,
-                      current && styles.seanceNow,
-                      chosen ? styles.seanceChosen : !seance.annulee && isActive(state) && styles.seanceHovered,
-                    ]}
-                  >
-                    <View style={styles.seanceTop}>
-                      <Text style={[styles.seanceTime, chosen && styles.onDark]}>
-                        {formatTime(seance.debut)} – {formatTime(seance.fin)}
-                      </Text>
-                      {current && <Tag label="En cours" />}
-                      {seance.annulee && <Tag label="Annulée" tone="neutral" />}
-                    </View>
-                    <Tag label={seance.activite} tone="soft" />
-                    {!seance.annulee && (
-                      <Text style={[styles.small, chosen && styles.onDark]}>
-                        {seance.inscrits}/{seance.capacite} inscrits · {seance.pointes} pointés
-                      </Text>
-                    )}
-                  </Pressable>
-                );
-              })}
-            </View>
+            <ScrollView
+              ref={listScroll}
+              style={styles.listScroll}
+              scrollEventThrottle={100}
+              onScroll={(event) => (listView.current.offset = event.nativeEvent.contentOffset.y)}
+              onLayout={(event) => {
+                listView.current.height = event.nativeEvent.layout.height;
+                reveal(selected);
+              }}
+            >
+              <View role="list" style={styles.list}>
+                {jour.seances.map((seance) => {
+                  const current = isNow(seance) && !seance.annulee;
+                  const chosen = seance.id === selected;
+                  return (
+                    <Pressable
+                      key={seance.id}
+                      role="listitem"
+                      accessibilityRole="button"
+                      aria-selected={chosen}
+                      disabled={seance.annulee}
+                      onPress={() => setSelected(seance.id)}
+                      onLayout={(event) => {
+                        rows.current.set(seance.id, event.nativeEvent.layout);
+                        if (chosen) reveal(seance.id);
+                      }}
+                      style={(state) => [
+                        styles.seance,
+                        current && styles.seanceNow,
+                        chosen ? styles.seanceChosen : !seance.annulee && isActive(state) && styles.seanceHovered,
+                      ]}
+                    >
+                      <View style={styles.seanceTop}>
+                        <Text style={[styles.seanceTime, chosen && styles.onDark]}>
+                          {formatTime(seance.debut)} – {formatTime(seance.fin)}
+                        </Text>
+                        {current && <Tag label="En cours" />}
+                        {seance.annulee && <Tag label="Annulée" tone="neutral" />}
+                      </View>
+                      <Tag label={seance.activite} tone="soft" />
+                      {!seance.annulee && (
+                        <Text style={[styles.small, chosen && styles.onDark]}>
+                          {seance.inscrits}/{seance.capacite} inscrits · {seance.pointes} pointés
+                        </Text>
+                      )}
+                    </Pressable>
+                  );
+                })}
+              </View>
+            </ScrollView>
             {selected !== undefined && <Attendance key={selected} seanceId={selected} onChanged={reload} />}
           </View>
         </>
@@ -535,10 +565,13 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: space.xl,
   },
-  list: {
+  listScroll: {
     flexGrow: 1,
     flexBasis: 260,
     maxWidth: 360,
+    maxHeight: SESSIONS_HEIGHT,
+  },
+  list: {
     gap: space.s,
   },
   seance: {

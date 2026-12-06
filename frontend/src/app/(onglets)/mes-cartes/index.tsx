@@ -1,11 +1,10 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LayoutChangeEvent, PanResponder, Platform, Pressable, ScrollView, ScrollViewInstance, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { LayoutChangeEvent, PanResponder, Pressable, ScrollView, ScrollViewInstance, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { api, ApiError } from '../../../api/client';
 import { AppHeader } from '../../../components/AppHeader';
 import { Button } from '../../../components/Button';
-import { EmptyState } from '../../../components/EmptyState';
 import { CartButtonSpacer } from '../../../components/CartButton';
 import { LinkButton } from '../../../components/LinkButton';
 import { Paragraph } from '../../../components/Paragraph';
@@ -91,8 +90,6 @@ const WAITING_ORDER: Record<Card['statut'], number> = { actif: 0, en_file: 1, en
 type Group = { activite: string; current: Card | undefined };
 
 const SWIPE_DISTANCE = 50;
-// The phone app swaps the arrows for dots under the card, and the sick-note box for a list line.
-const APP = Platform.OS !== 'web';
 
 // Hovered on a computer, pressed on a phone. `hovered` only exists on web.
 function isActive(state: { pressed: boolean; hovered?: boolean }): boolean {
@@ -163,14 +160,10 @@ export default function MyCards() {
   const inUse = new Set(groups.map((item) => item.current?.id));
 
   return (
-    <View style={styles.root} collapsable={false}>
+    <View style={styles.root}>
       <AppHeader />
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={[styles.page, styles.content]}
-        contentInsetAdjustmentBehavior="automatic"
-      >
-        {Platform.OS === 'web' && <Title>Mes cartes</Title>}
+      <ScrollView style={styles.scroll} contentContainerStyle={[styles.page, styles.content]}>
+        <Title>Mes cartes</Title>
 
         {loadError !== undefined && cards === undefined ? (
           <View style={styles.column}>
@@ -184,9 +177,7 @@ export default function MyCards() {
         ) : (
           <View style={[styles.layout, wide && styles.layoutWide]}>
             <View style={[styles.column, wide && styles.main]} onLayout={(event) => setMainHeight(event.nativeEvent.layout.height)}>
-              {group === undefined && APP ? (
-                <EmptyState picture="wallet" title="Aucune carte active" text="Une formule vous donne des séances à réserver dans le planning." />
-              ) : group === undefined ? (
+              {group === undefined ? (
                 <View style={styles.none}>
                   <Text style={styles.noneTitle}>Aucune carte active</Text>
                   <Paragraph>Choisissez une formule pour réserver vos séances.</Paragraph>
@@ -226,28 +217,14 @@ export default function MyCards() {
                 </View>
               )}
               <Button label="Acheter une formule" onPress={() => router.navigate('/')} />
-              {APP ? (
-                <Pressable
-                  accessibilityRole="link"
-                  onPress={() => router.navigate('/declarer-maladie')}
-                  style={(state) => [styles.sickRow, isActive(state) && styles.sickActive]}
-                >
-                  <View style={styles.sickRowText}>
-                    <Text style={styles.sickRowTitle}>Déclarer une maladie</Text>
-                    <Text style={styles.small}>Faites prolonger votre carte avec un certificat</Text>
-                  </View>
-                  <Text style={styles.chevron}>›</Text>
-                </Pressable>
-              ) : (
-                <Pressable
-                  accessibilityRole="link"
-                  onPress={() => router.navigate('/declarer-maladie')}
-                  style={(state) => [styles.sick, isActive(state) && styles.sickActive]}
-                >
-                  <Text style={styles.sickTitle}>Malade ?</Text>
-                  <Text style={styles.sickText}>Faites prolonger votre carte avec un certificat</Text>
-                </Pressable>
-              )}
+              <Pressable
+                accessibilityRole="link"
+                onPress={() => router.navigate('/declarer-maladie')}
+                style={(state) => [styles.sick, isActive(state) && styles.sickActive]}
+              >
+                <Text style={styles.sickTitle}>Malade ?</Text>
+                <Text style={styles.sickText}>Faites prolonger votre carte avec un certificat</Text>
+              </Pressable>
             </View>
           </View>
         )}
@@ -390,29 +367,11 @@ function Pager({
   ) : (
     <View style={styles.pager}>
       <View {...swipe.panHandlers}>{children}</View>
-      {APP ? (
-        <View role="tablist" accessibilityLabel={`Carte ${position + 1} sur ${count}`} style={styles.dots}>
-          {Array.from({ length: count }, (_, dot) => (
-            <Pressable
-              key={dot}
-              role="tab"
-              aria-selected={dot === position}
-              accessibilityLabel={`Carte ${dot + 1} sur ${count}`}
-              onPress={() => onChange(dot)}
-              hitSlop={space.s}
-              style={styles.dotTouch}
-            >
-              <View style={[styles.dot, dot === position && styles.dotSelected]} />
-            </Pressable>
-          ))}
-        </View>
-      ) : (
-        <View style={styles.pagerControls}>
-          {back}
-          {counter}
-          {forward}
-        </View>
-      )}
+      <View style={styles.pagerControls}>
+        {back}
+        {counter}
+        {forward}
+      </View>
     </View>
   );
 }
@@ -570,7 +529,7 @@ const styles = StyleSheet.create({
   },
   content: {
     gap: space.xl,
-    paddingTop: Platform.OS === 'web' ? space.xxxl : space.l,
+    paddingTop: space.xxxl,
     paddingBottom: space.huge,
   },
   error: {
@@ -707,23 +666,6 @@ const styles = StyleSheet.create({
   },
   pagerCard: {
     flex: 1,
-  },
-  dots: {
-    flexDirection: 'row',
-    justifyContent: 'center',
-    gap: space.xs,
-  },
-  dotTouch: {
-    padding: space.xs,
-  },
-  dot: {
-    width: 8,
-    height: 8,
-    backgroundColor: colors.border,
-  },
-  dotSelected: {
-    width: 22,
-    backgroundColor: colors.primary,
   },
   pagerControls: {
     flexDirection: 'row',
@@ -867,30 +809,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.xl,
     borderWidth: 2,
     borderColor: colors.primary,
-  },
-  sickRow: {
-    minHeight: 64,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.m,
-    paddingVertical: space.m,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  sickRowText: {
-    flex: 1,
-    gap: 2,
-  },
-  sickRowTitle: {
-    fontFamily: fonts.semibold,
-    fontSize: 17,
-    color: colors.text,
-  },
-  chevron: {
-    fontFamily: fonts.semibold,
-    fontSize: 22,
-    color: colors.muted,
   },
   sickActive: {
     backgroundColor: colors.surfaceAlt,

@@ -1,5 +1,5 @@
 import { createContext, ReactNode, useContext, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { colors, fonts, sizes, space } from '../theme';
 
@@ -13,9 +13,23 @@ function columnStyle(column: Column) {
 }
 
 // Rows under a teal header. Narrower than `minWidth`, each row stacks its cells, each with its column's name.
-export function Table({ label, columns, minWidth, children }: { label: string; columns: Column[]; minWidth: number; children: ReactNode }) {
+// Past `maxBodyHeight` the rows scroll under the header, which stays in place.
+export function Table({
+  label,
+  columns,
+  minWidth,
+  maxBodyHeight,
+  children,
+}: {
+  label: string;
+  columns: Column[];
+  minWidth: number;
+  maxBodyHeight?: number;
+  children: ReactNode;
+}) {
   const [width, setWidth] = useState<number>();
   const wide = width !== undefined && width >= minWidth;
+  const rows = <LayoutContext.Provider value={{ columns, wide }}>{children}</LayoutContext.Provider>;
 
   return (
     <View role="table" accessibilityLabel={label} style={styles.frame} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
@@ -28,7 +42,7 @@ export function Table({ label, columns, minWidth, children }: { label: string; c
           ))}
         </View>
       )}
-      <LayoutContext.Provider value={{ columns, wide }}>{children}</LayoutContext.Provider>
+      {maxBodyHeight === undefined ? rows : <ScrollView style={{ maxHeight: maxBodyHeight }}>{rows}</ScrollView>}
     </View>
   );
 }

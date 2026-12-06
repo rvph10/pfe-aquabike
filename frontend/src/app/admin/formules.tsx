@@ -20,6 +20,9 @@ type Tarifs = { activites: ActiviteChoix[]; formules: Formule[] };
 
 const TABLE = 860;
 const DIALOG_WIDTH = 640;
+// From six formulas the list scrolls: five rows and a half stay in sight, the cut one shows there is more.
+const MAX_ROWS = 5;
+const ROWS_MAX_HEIGHT = 420;
 const COLUMNS: Column[] = [
   { label: 'Formule' },
   { label: 'Séances', width: 130 },
@@ -177,7 +180,12 @@ function FormuleGroup({
     <View style={styles.group}>
       {waiting.length === 0 && onSale.length === 0 && <Paragraph>Aucune formule en vente.</Paragraph>}
       {shown.length > 0 && (
-        <Table label={`Formules ${activite.nom}`} columns={COLUMNS} minWidth={TABLE}>
+        <Table
+          label={`Formules ${activite.nom}`}
+          columns={COLUMNS}
+          minWidth={TABLE}
+          maxBodyHeight={shown.length > MAX_ROWS ? ROWS_MAX_HEIGHT : undefined}
+        >
           {shown.map((formule, index) => (
             <FormuleRow key={formule.id} index={index} formule={formule} activites={activites} onChanged={onChanged} />
           ))}

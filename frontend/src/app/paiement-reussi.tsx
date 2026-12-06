@@ -66,7 +66,7 @@ export default function PaymentDone() {
   return (
     <View style={styles.root}>
       <AppHeader />
-      <ScrollView style={styles.scroll} contentContainerStyle={[styles.page, styles.content]} contentInsetAdjustmentBehavior="automatic">
+      <ScrollView style={styles.scroll} contentContainerStyle={[styles.page, styles.content]}>
         {ref === undefined ? (
           <Missing onHome={() => router.navigate('/')} />
         ) : error !== undefined && order === undefined ? (

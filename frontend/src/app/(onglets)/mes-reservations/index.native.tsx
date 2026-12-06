@@ -7,7 +7,7 @@ import { Button } from '../../../components/Button';
 import { CartButtonSpacer } from '../../../components/CartButton';
 import { EmptyState } from '../../../components/EmptyState';
 import { isActive } from '../../../components/isActive';
-import { colors, fonts, sizes, space } from '../../../theme';
+import { colors, fonts, radius, sizes, space } from '../../../theme';
 import { dayOf, formatDayNumber, formatDeadline, formatLongDay, formatTime, formatWeekday, today } from '../../../utils/dates';
 
 type Reservation = {
@@ -239,33 +239,37 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.xl,
     paddingTop: space.s,
   },
+  // The iOS segmented control: a grey track, the chosen segment raised in white.
   segments: {
     flexDirection: 'row',
-    borderWidth: sizes.border,
-    borderColor: colors.primary,
+    padding: 3,
+    borderRadius: radius.m,
+    backgroundColor: colors.surfaceAlt,
   },
   segment: {
     flex: 1,
-    height: 40,
+    minHeight: 38,
     alignItems: 'center',
     justifyContent: 'center',
+    borderRadius: radius.s,
   },
   segmentSelected: {
-    backgroundColor: colors.primary,
+    backgroundColor: colors.surface,
   },
   segmentActive: {
-    backgroundColor: colors.surfaceAlt,
+    opacity: 0.6,
   },
   segmentLabel: {
     fontFamily: fonts.semibold,
     fontSize: 14,
-    color: colors.primary,
+    color: colors.muted,
   },
   segmentLabelSelected: {
-    color: colors.surface,
+    color: colors.primary,
   },
   message: {
     padding: space.l,
+    borderRadius: radius.m,
     backgroundColor: colors.surfaceAlt,
     fontFamily: fonts.semibold,
     fontSize: 15,
@@ -344,7 +348,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: 15,
     color: colors.primary,
-    textDecorationLine: 'underline',
   },
   cancelLabelActive: {
     color: colors.error,

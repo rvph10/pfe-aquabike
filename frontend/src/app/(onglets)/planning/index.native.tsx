@@ -19,7 +19,7 @@ import { CartButtonSpacer } from '../../../components/CartButton';
 import { isActive } from '../../../components/isActive';
 import { EmptyState } from '../../../components/EmptyState';
 import { Tag } from '../../../components/Tag';
-import { colors, fonts, sizes, space } from '../../../theme';
+import { colors, fonts, radius, space } from '../../../theme';
 import { addDays, Day, dayOf, formatDayNumber, formatLongDay, formatMonth, formatTime, formatWeekday, today } from '../../../utils/dates';
 
 type PlanningSeance = {
@@ -301,6 +301,7 @@ const styles = StyleSheet.create({
   next: {
     gap: 2,
     padding: space.l,
+    borderRadius: radius.l,
     backgroundColor: colors.primary,
   },
   nextActive: {
@@ -336,15 +337,14 @@ const styles = StyleSheet.create({
     height: 40,
     justifyContent: 'center',
     paddingHorizontal: space.l,
-    borderWidth: sizes.border,
-    borderColor: colors.border,
+    borderRadius: 20,
+    backgroundColor: colors.surfaceAlt,
   },
   chipSelected: {
-    borderColor: colors.primary,
     backgroundColor: colors.primary,
   },
   chipActive: {
-    backgroundColor: colors.surfaceAlt,
+    backgroundColor: colors.border,
   },
   chipLabel: {
     fontFamily: fonts.semibold,
@@ -360,6 +360,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
+    borderRadius: radius.m,
   },
   daySelected: {
     backgroundColor: colors.primary,

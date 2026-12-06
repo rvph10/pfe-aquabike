@@ -10,7 +10,7 @@ import { isActive } from '../../../components/isActive';
 import { LinkButton } from '../../../components/LinkButton';
 import { Paragraph } from '../../../components/Paragraph';
 import { TextField } from '../../../components/TextField';
-import { colors, fonts, sizes, space } from '../../../theme';
+import { colors, fonts, radius, sizes, space } from '../../../theme';
 import { toLongDate } from '../../../utils/dates';
 
 const DESK_PHONE = '02 355 33 24';
@@ -268,6 +268,7 @@ const styles = StyleSheet.create({
   avatar: {
     width: 64,
     height: 64,
+    borderRadius: 32,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.primary,
@@ -305,6 +306,8 @@ const styles = StyleSheet.create({
   },
   group: {
     paddingLeft: space.l,
+    borderRadius: radius.l,
+    overflow: 'hidden',
     backgroundColor: colors.surface,
   },
   row: {

@@ -8,6 +8,7 @@ import { useAuth } from '../auth/AuthProvider';
 import { Button } from '../components/Button';
 import { LinkButton } from '../components/LinkButton';
 import { Paragraph } from '../components/Paragraph';
+import { PhoneField } from '../components/PhoneField';
 import { TextField } from '../components/TextField';
 import { Title } from '../components/Title';
 import { colors, fonts, radius, space } from '../theme';
@@ -216,16 +217,7 @@ export default function CompleteProfile() {
         title="Un numéro pour vous joindre ?"
         text="Si une séance est annulée au dernier moment, l'accueil vous appelle. C'est facultatif."
       >
-        <TextField
-          label="Téléphone"
-          value={telephone}
-          onChangeText={setTelephone}
-          autoFocus
-          keyboardType="phone-pad"
-          autoComplete="tel"
-          textContentType="telephoneNumber"
-          placeholder="0470 12 34 56"
-        />
+        <PhoneField label="Téléphone" value={telephone} onChange={setTelephone} autoFocus />
       </Question>
     );
   }

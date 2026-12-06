@@ -1,9 +1,13 @@
 import { NativeTabs } from 'expo-router/native-tabs';
+import { Platform } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, fonts } from '../../theme';
 
 // Started without a link, the app opens on the planning rather than on the prices.
 export const unstable_settings = { anchor: 'planning' };
+
+const TAB_BAR = 49;
 
 // The same five tabs signed in or not: a change of tabs would reset the tab bar. A visitor gets a sign-in invite
 // in the tabs that need an account.
@@ -41,6 +45,11 @@ const tabs = [
 ];
 
 export default function TabsLayout() {
+  const { top, bottom } = useSafeAreaInsets();
+  const ios = Platform.OS === 'ios';
+  // The tabs have no header, and the iOS 26 tab bar floats over the screen. iOS's automatic insets were wrong
+  // for a tab opened after another screen: the page keeps clear of both bars itself.
+  const content = { paddingTop: top, paddingBottom: ios ? bottom + TAB_BAR : 0, backgroundColor: colors.surface };
   return (
     <NativeTabs
       tintColor={colors.primary}
@@ -51,7 +60,7 @@ export default function TabsLayout() {
       }}
     >
       {tabs.map((tab) => (
-        <NativeTabs.Trigger key={tab.name} name={tab.name}>
+        <NativeTabs.Trigger key={tab.name} name={tab.name} disableAutomaticContentInsets={ios} contentStyle={content}>
           <NativeTabs.Trigger.Label>{tab.label}</NativeTabs.Trigger.Label>
           <NativeTabs.Trigger.Icon src={{ default: tab.icon, selected: tab.selected }} />
         </NativeTabs.Trigger>

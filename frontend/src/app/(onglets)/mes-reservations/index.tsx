@@ -1,21 +1,21 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Linking, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Linking, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import { api, ApiError } from '../../api/client';
-import { useAuth } from '../../auth/AuthProvider';
-import { AppHeader } from '../../components/AppHeader';
-import { Button } from '../../components/Button';
-import { CancelTag } from '../../components/CancelTag';
-import { CartButtonSpacer } from '../../components/CartButton';
-import { LinkButton } from '../../components/LinkButton';
-import { Paragraph } from '../../components/Paragraph';
-import { SignInPrompt } from '../../components/SignInPrompt';
-import { SeanceDialog } from '../../components/SeanceDialog';
-import { Tag } from '../../components/Tag';
-import { Title } from '../../components/Title';
-import { colors, fonts, sizes, space } from '../../theme';
-import { dayOf, formatDayNumber, formatDeadline, formatLongDay, formatTime, formatWeekday, today } from '../../utils/dates';
+import { api, ApiError } from '../../../api/client';
+import { useAuth } from '../../../auth/AuthProvider';
+import { AppHeader } from '../../../components/AppHeader';
+import { Button } from '../../../components/Button';
+import { CancelTag } from '../../../components/CancelTag';
+import { CartButtonSpacer } from '../../../components/CartButton';
+import { LinkButton } from '../../../components/LinkButton';
+import { Paragraph } from '../../../components/Paragraph';
+import { SignInPrompt } from '../../../components/SignInPrompt';
+import { SeanceDialog } from '../../../components/SeanceDialog';
+import { Tag } from '../../../components/Tag';
+import { Title } from '../../../components/Title';
+import { colors, fonts, sizes, space } from '../../../theme';
+import { dayOf, formatDayNumber, formatDeadline, formatLongDay, formatTime, formatWeekday, today } from '../../../utils/dates';
 
 const WIDE = 900;
 // Non-breaking spaces: the number must not be split across two lines.
@@ -41,7 +41,7 @@ type Tab = 'coming' | 'past';
 // A visitor only reaches this tab in the app, where it invites them to sign in.
 export default function MyReservationsScreen() {
   const { status } = useAuth();
-  return status === 'signedIn' ? <MyReservations /> : <SignInPrompt title="Mes réservations" text="Connectez-vous pour voir vos séances réservées et les annuler si besoin." />;
+  return status === 'signedIn' ? <MyReservations /> : <SignInPrompt text="Connectez-vous pour voir vos séances réservées et les annuler si besoin." />;
 }
 
 function MyReservations() {
@@ -104,11 +104,15 @@ function MyReservations() {
   );
 
   return (
-    <View style={styles.root}>
+    <View style={styles.root} collapsable={false}>
       <AppHeader />
-      <ScrollView style={styles.scroll} contentContainerStyle={[styles.page, styles.content]}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={[styles.page, styles.content]}
+        contentInsetAdjustmentBehavior="automatic"
+      >
         <View style={[styles.top, wide && styles.topWide]}>
-          <Title>Mes réservations</Title>
+          {Platform.OS === 'web' && <Title>Mes réservations</Title>}
           <View role="tablist" style={styles.tabs}>
             <TabButton label="À venir" selected={tab === 'coming'} onPress={() => setTab('coming')} />
             <TabButton label="Passées" selected={tab === 'past'} onPress={() => setTab('past')} />
@@ -288,7 +292,7 @@ const styles = StyleSheet.create({
   },
   content: {
     gap: space.xl,
-    paddingTop: space.xxxl,
+    paddingTop: Platform.OS === 'web' ? space.xxxl : space.l,
     paddingBottom: space.huge,
   },
   top: {

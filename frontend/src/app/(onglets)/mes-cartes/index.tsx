@@ -1,20 +1,20 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LayoutChangeEvent, PanResponder, Pressable, ScrollView, ScrollViewInstance, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { LayoutChangeEvent, PanResponder, Platform, Pressable, ScrollView, ScrollViewInstance, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import { api, ApiError } from '../../api/client';
-import { useAuth } from '../../auth/AuthProvider';
-import { AppHeader } from '../../components/AppHeader';
-import { Button } from '../../components/Button';
-import { CartButtonSpacer } from '../../components/CartButton';
-import { LinkButton } from '../../components/LinkButton';
-import { Paragraph } from '../../components/Paragraph';
-import { SignInPrompt } from '../../components/SignInPrompt';
-import { Tag } from '../../components/Tag';
-import { Title } from '../../components/Title';
-import { colors, fonts, sizes, space } from '../../theme';
-import { dayOf, formatShortDate, today, toLongDate } from '../../utils/dates';
-import { formatPrice } from '../../utils/prices';
+import { api, ApiError } from '../../../api/client';
+import { useAuth } from '../../../auth/AuthProvider';
+import { AppHeader } from '../../../components/AppHeader';
+import { Button } from '../../../components/Button';
+import { CartButtonSpacer } from '../../../components/CartButton';
+import { LinkButton } from '../../../components/LinkButton';
+import { Paragraph } from '../../../components/Paragraph';
+import { SignInPrompt } from '../../../components/SignInPrompt';
+import { Tag } from '../../../components/Tag';
+import { Title } from '../../../components/Title';
+import { colors, fonts, sizes, space } from '../../../theme';
+import { dayOf, formatShortDate, today, toLongDate } from '../../../utils/dates';
+import { formatPrice } from '../../../utils/prices';
 
 const WIDE = 900;
 const MAX_WIDTH = 1200;
@@ -120,7 +120,7 @@ function groupByActivity(cards: Card[]): Group[] {
 // A visitor only reaches this tab in the app, where it invites them to sign in.
 export default function MyCardsScreen() {
   const { status } = useAuth();
-  return status === 'signedIn' ? <MyCards /> : <SignInPrompt title="Mes cartes" text="Connectez-vous pour voir vos cartes et le nombre de séances qui vous restent." />;
+  return status === 'signedIn' ? <MyCards /> : <SignInPrompt text="Connectez-vous pour voir vos cartes et le nombre de séances qui vous restent." />;
 }
 
 function MyCards() {
@@ -168,10 +168,14 @@ function MyCards() {
   const inUse = new Set(groups.map((item) => item.current?.id));
 
   return (
-    <View style={styles.root}>
+    <View style={styles.root} collapsable={false}>
       <AppHeader />
-      <ScrollView style={styles.scroll} contentContainerStyle={[styles.page, styles.content]}>
-        <Title>Mes cartes</Title>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={[styles.page, styles.content]}
+        contentInsetAdjustmentBehavior="automatic"
+      >
+        {Platform.OS === 'web' && <Title>Mes cartes</Title>}
 
         {loadError !== undefined && cards === undefined ? (
           <View style={styles.column}>
@@ -537,7 +541,7 @@ const styles = StyleSheet.create({
   },
   content: {
     gap: space.xl,
-    paddingTop: space.xxxl,
+    paddingTop: Platform.OS === 'web' ? space.xxxl : space.l,
     paddingBottom: space.huge,
   },
   error: {

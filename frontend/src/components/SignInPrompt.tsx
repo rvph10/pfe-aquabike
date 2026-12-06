@@ -4,15 +4,13 @@ import { ScrollView, StyleSheet, View } from 'react-native';
 import { colors, space } from '../theme';
 import { Button } from './Button';
 import { Paragraph } from './Paragraph';
-import { Title } from './Title';
 
-// In the app a visitor sees every tab: those that need an account invite them to sign in.
-export function SignInPrompt({ title, text }: { title: string; text: string }) {
+// In the app a visitor sees every tab: those that need an account invite them to sign in. The tab's header names it.
+export function SignInPrompt({ text }: { text: string }) {
   const router = useRouter();
 
   return (
-    <ScrollView style={styles.root} contentContainerStyle={styles.page}>
-      <Title>{title}</Title>
+    <ScrollView style={styles.root} contentContainerStyle={styles.page} contentInsetAdjustmentBehavior="automatic">
       <Paragraph>{text}</Paragraph>
       <View style={styles.action}>
         <Button label="Se connecter" onPress={() => router.push('/login')} />
@@ -29,7 +27,7 @@ const styles = StyleSheet.create({
   page: {
     gap: space.l,
     paddingHorizontal: space.xl,
-    paddingVertical: space.xxxl,
+    paddingVertical: space.xl,
   },
   action: {
     marginTop: space.s,

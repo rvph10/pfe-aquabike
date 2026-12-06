@@ -16,7 +16,7 @@ const tabs = [
   },
   {
     name: 'mes-reservations',
-    label: 'Réservations',
+    label: 'Séances',
     icon: require('../../../assets/images/tabs/reservations.png'),
     selected: require('../../../assets/images/tabs/reservations-selected.png'),
   },
@@ -27,7 +27,7 @@ const tabs = [
     selected: require('../../../assets/images/tabs/cartes-selected.png'),
   },
   {
-    name: 'index',
+    name: '(tarifs)',
     label: 'Tarifs',
     icon: require('../../../assets/images/tabs/tarifs.png'),
     selected: require('../../../assets/images/tabs/tarifs-selected.png'),

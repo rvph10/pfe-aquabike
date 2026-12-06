@@ -2,18 +2,17 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { api, ApiError } from '../../api/client';
-import { useAuth } from '../../auth/AuthProvider';
-import { ActivityPicker } from '../../components/ActivityPicker';
-import { CartButtonSpacer } from '../../components/CartButton';
-import { DayPicker } from '../../components/DayPicker';
-import { isActive } from '../../components/isActive';
-import { LinkButton } from '../../components/LinkButton';
-import { Paragraph } from '../../components/Paragraph';
-import { placesLabel, SeanceStatus } from '../../components/SeanceStatus';
-import { Title } from '../../components/Title';
-import { colors, fonts, space } from '../../theme';
-import { addDays, Day, dayOf, formatLongDay, formatTime, today } from '../../utils/dates';
+import { api, ApiError } from '../../../api/client';
+import { useAuth } from '../../../auth/AuthProvider';
+import { ActivityPicker } from '../../../components/ActivityPicker';
+import { CartButtonSpacer } from '../../../components/CartButton';
+import { DayPicker } from '../../../components/DayPicker';
+import { isActive } from '../../../components/isActive';
+import { LinkButton } from '../../../components/LinkButton';
+import { Paragraph } from '../../../components/Paragraph';
+import { placesLabel, SeanceStatus } from '../../../components/SeanceStatus';
+import { colors, fonts, space } from '../../../theme';
+import { addDays, Day, dayOf, formatLongDay, formatTime, today } from '../../../utils/dates';
 
 type PlanningSeance = {
   id: number;
@@ -115,10 +114,9 @@ export default function PlanningScreen() {
     <ScrollView
       style={styles.root}
       contentContainerStyle={styles.page}
+      contentInsetAdjustmentBehavior="automatic"
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={colors.primary} />}
     >
-      <Title>Planning</Title>
-
       {next !== undefined && (
         <Pressable
           accessibilityRole="button"
@@ -224,7 +222,7 @@ const styles = StyleSheet.create({
   page: {
     gap: space.xl,
     paddingHorizontal: space.xl,
-    paddingTop: space.xl,
+    paddingTop: space.s,
   },
   next: {
     gap: space.xs,

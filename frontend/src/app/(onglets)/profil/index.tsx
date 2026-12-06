@@ -2,18 +2,18 @@ import { useRouter } from 'expo-router';
 import { ReactNode, useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import { api, ApiError } from '../../api/client';
-import { useAuth } from '../../auth/AuthProvider';
-import { AppHeader } from '../../components/AppHeader';
-import { Button } from '../../components/Button';
-import { CartButtonSpacer } from '../../components/CartButton';
-import { LinkButton } from '../../components/LinkButton';
-import { Paragraph } from '../../components/Paragraph';
-import { SignInPrompt } from '../../components/SignInPrompt';
-import { TextField } from '../../components/TextField';
-import { Title } from '../../components/Title';
-import { colors, fonts, sizes, space } from '../../theme';
-import { toLongDate } from '../../utils/dates';
+import { api, ApiError } from '../../../api/client';
+import { useAuth } from '../../../auth/AuthProvider';
+import { AppHeader } from '../../../components/AppHeader';
+import { Button } from '../../../components/Button';
+import { CartButtonSpacer } from '../../../components/CartButton';
+import { LinkButton } from '../../../components/LinkButton';
+import { Paragraph } from '../../../components/Paragraph';
+import { SignInPrompt } from '../../../components/SignInPrompt';
+import { TextField } from '../../../components/TextField';
+import { Title } from '../../../components/Title';
+import { colors, fonts, sizes, space } from '../../../theme';
+import { toLongDate } from '../../../utils/dates';
 
 const WIDE = 900;
 const MAX_WIDTH = 1200;
@@ -30,7 +30,7 @@ type Me = {
 // A visitor only reaches this tab in the app, where it invites them to sign in.
 export default function ProfileScreen() {
   const { status } = useAuth();
-  return status === 'signedIn' ? <Profile /> : <SignInPrompt title="Compte" text="Connectez-vous pour réserver vos séances, suivre vos réservations et le solde de vos cartes." />;
+  return status === 'signedIn' ? <Profile /> : <SignInPrompt text="Connectez-vous pour réserver vos séances, suivre vos réservations et le solde de vos cartes." />;
 }
 
 function Profile() {
@@ -49,10 +49,10 @@ function Profile() {
   useEffect(load, [load]);
 
   return (
-    <ScrollView automaticallyAdjustKeyboardInsets style={styles.root}>
+    <ScrollView automaticallyAdjustKeyboardInsets contentInsetAdjustmentBehavior="automatic" style={styles.root}>
       <AppHeader />
       <View style={styles.page}>
-        <Title>Profil</Title>
+        {Platform.OS === 'web' && <Title>Profil</Title>}
 
         {me === undefined ? (
           loadError === undefined ? (
@@ -192,7 +192,7 @@ const styles = StyleSheet.create({
     alignSelf: 'center',
     gap: space.xxl,
     paddingHorizontal: space.xl,
-    paddingVertical: space.xxxl,
+    paddingVertical: Platform.OS === 'web' ? space.xxxl : space.l,
   },
   loading: {
     alignSelf: 'flex-start',

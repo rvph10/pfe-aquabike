@@ -7,7 +7,7 @@ export default function TabsLayout() {
   const { status } = useAuth();
   return (
     <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Screen name="index" />
+      <Stack.Screen name="(tarifs)" />
       <Stack.Screen name="planning" />
       <Stack.Protected guard={status === 'signedIn'} redirectTo="/">
         <Stack.Screen name="mes-reservations" />

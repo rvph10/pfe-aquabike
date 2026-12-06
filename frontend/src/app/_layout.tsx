@@ -10,6 +10,7 @@ import { AuthProvider, isStaff, useAuth } from '../auth/AuthProvider';
 import { CartProvider } from '../cart/CartProvider';
 import { CartButton } from '../components/CartButton';
 import { CartDrawer } from '../components/CartDrawer';
+import { useWelcome, WelcomeProvider } from '../welcome/WelcomeProvider';
 import { colors, fonts } from '../theme';
 
 // On a phone, screens opened above the tabs get the iOS header and its back button; the web keeps its own header.
@@ -44,27 +45,47 @@ export default function RootLayout() {
 
   return (
     <AuthProvider>
-      <CartProvider>
-        <Screens />
-        <CartButton />
-        <CartDrawer />
-      </CartProvider>
+      <WelcomeProvider>
+        <CartProvider>
+          <Screens />
+          <CartButton />
+          <CartDrawer />
+        </CartProvider>
+      </WelcomeProvider>
     </AuthProvider>
   );
 }
 
 function Screens() {
   const { status, roles, profileRequired } = useAuth();
-  if (status === 'loading') return null;
+  const { seen } = useWelcome();
+  if (status === 'loading' || seen === undefined) return null;
 
   const signedIn = status === 'signedIn';
+  // First launch of the app, before signing in: the welcome screen comes before everything else.
+  const welcome = !signedIn && !seen;
   // Where a screen the user may not open sends them, signing in included; always a screen they may open.
-  // The front desk lands on the day's sessions.
-  const fallback = signedIn && profileRequired ? '/complete-profile' : signedIn && isStaff(roles) ? '/accueil/aujourdhui' : '/';
+  // The front desk lands on the day's sessions; in the app, everyone else on the planning.
+  const fallback =
+    signedIn && profileRequired
+      ? '/complete-profile'
+      : signedIn && isStaff(roles)
+        ? '/accueil/aujourdhui'
+        : welcome
+          ? '/bienvenue'
+          : Platform.OS === 'web'
+            ? '/'
+            : '/planning';
   return (
     <Stack screenOptions={{ headerShown: false }}>
-      <Stack.Protected guard={!signedIn || !profileRequired} redirectTo={fallback}>
+      <Stack.Protected guard={welcome} redirectTo="/planning">
+        <Stack.Screen name="bienvenue" />
+      </Stack.Protected>
+      <Stack.Protected guard={(!signedIn || !profileRequired) && !welcome} redirectTo={fallback}>
         <Stack.Screen name="(onglets)" />
+      </Stack.Protected>
+      {/* Opened from an email: no welcome screen in the way. */}
+      <Stack.Protected guard={!signedIn || !profileRequired} redirectTo={fallback}>
         <Stack.Screen name="place/[jeton]" options={{ ...pushed, title: 'Place libérée' }} />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn} redirectTo={fallback}>

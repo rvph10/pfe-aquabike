@@ -1,21 +1,50 @@
-import { Stack } from 'expo-router';
 import { NativeTabs } from 'expo-router/native-tabs';
 import { Platform } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useAuth } from '../../auth/AuthProvider';
 import { colors, fonts } from '../../theme';
 
-// expo-router only exports its route guard on Stack; NativeTabs accepts the same component.
-const { Protected } = Stack;
-
 // Started without a link, the app opens on the planning rather than on the prices.
-export const unstable_settings = { initialRouteName: 'planning' };
+export const unstable_settings = { anchor: 'planning' };
 
 const TAB_BAR = 49;
 
+// The same five tabs signed in or not: a change of tabs would reset the tab bar. A visitor gets a sign-in invite
+// in the tabs that need an account.
+const tabs = [
+  {
+    name: 'planning',
+    label: 'Planning',
+    icon: require('../../../assets/images/tabs/planning.png'),
+    selected: require('../../../assets/images/tabs/planning-selected.png'),
+  },
+  {
+    name: 'mes-reservations',
+    label: 'Réservations',
+    icon: require('../../../assets/images/tabs/reservations.png'),
+    selected: require('../../../assets/images/tabs/reservations-selected.png'),
+  },
+  {
+    name: 'mes-cartes',
+    label: 'Cartes',
+    icon: require('../../../assets/images/tabs/cartes.png'),
+    selected: require('../../../assets/images/tabs/cartes-selected.png'),
+  },
+  {
+    name: 'index',
+    label: 'Tarifs',
+    icon: require('../../../assets/images/tabs/tarifs.png'),
+    selected: require('../../../assets/images/tabs/tarifs-selected.png'),
+  },
+  {
+    name: 'profil',
+    label: 'Compte',
+    icon: require('../../../assets/images/tabs/compte.png'),
+    selected: require('../../../assets/images/tabs/compte-selected.png'),
+  },
+];
+
 export default function TabsLayout() {
-  const { status } = useAuth();
   const { top, bottom } = useSafeAreaInsets();
   const ios = Platform.OS === 'ios';
   // The tabs have no header, and the iOS 26 tab bar floats over the screen. iOS's automatic insets were wrong
@@ -30,66 +59,12 @@ export default function TabsLayout() {
         selected: { fontFamily: fonts.semibold, color: colors.primary },
       }}
     >
-      <NativeTabs.Trigger name="planning" disableAutomaticContentInsets={ios} contentStyle={content}>
-        <NativeTabs.Trigger.Label>Planning</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon
-          src={{
-            default: require('../../../assets/images/tabs/planning.png'),
-            selected: require('../../../assets/images/tabs/planning-selected.png'),
-          }}
-        />
-      </NativeTabs.Trigger>
-      <Protected guard={status === 'signedIn'} redirectTo="/">
-        <NativeTabs.Trigger name="mes-reservations" disableAutomaticContentInsets={ios} contentStyle={content}>
-          <NativeTabs.Trigger.Label>Réservations</NativeTabs.Trigger.Label>
-          <NativeTabs.Trigger.Icon
-            src={{
-              default: require('../../../assets/images/tabs/reservations.png'),
-              selected: require('../../../assets/images/tabs/reservations-selected.png'),
-            }}
-          />
+      {tabs.map((tab) => (
+        <NativeTabs.Trigger key={tab.name} name={tab.name} disableAutomaticContentInsets={ios} contentStyle={content}>
+          <NativeTabs.Trigger.Label>{tab.label}</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Icon src={{ default: tab.icon, selected: tab.selected }} />
         </NativeTabs.Trigger>
-        <NativeTabs.Trigger name="mes-cartes" disableAutomaticContentInsets={ios} contentStyle={content}>
-          <NativeTabs.Trigger.Label>Cartes</NativeTabs.Trigger.Label>
-          <NativeTabs.Trigger.Icon
-            src={{
-              default: require('../../../assets/images/tabs/cartes.png'),
-              selected: require('../../../assets/images/tabs/cartes-selected.png'),
-            }}
-          />
-        </NativeTabs.Trigger>
-      </Protected>
-      <NativeTabs.Trigger name="index" disableAutomaticContentInsets={ios} contentStyle={content}>
-        <NativeTabs.Trigger.Label>Tarifs</NativeTabs.Trigger.Label>
-        <NativeTabs.Trigger.Icon
-          src={{
-            default: require('../../../assets/images/tabs/tarifs.png'),
-            selected: require('../../../assets/images/tabs/tarifs-selected.png'),
-          }}
-        />
-      </NativeTabs.Trigger>
-      <Protected guard={status !== 'signedIn'} redirectTo="/profil">
-        <NativeTabs.Trigger name="compte" disableAutomaticContentInsets={ios} contentStyle={content}>
-          <NativeTabs.Trigger.Label>Compte</NativeTabs.Trigger.Label>
-          <NativeTabs.Trigger.Icon
-            src={{
-              default: require('../../../assets/images/tabs/compte.png'),
-              selected: require('../../../assets/images/tabs/compte-selected.png'),
-            }}
-          />
-        </NativeTabs.Trigger>
-      </Protected>
-      <Protected guard={status === 'signedIn'} redirectTo="/">
-        <NativeTabs.Trigger name="profil" disableAutomaticContentInsets={ios} contentStyle={content}>
-          <NativeTabs.Trigger.Label>Compte</NativeTabs.Trigger.Label>
-          <NativeTabs.Trigger.Icon
-            src={{
-              default: require('../../../assets/images/tabs/compte.png'),
-              selected: require('../../../assets/images/tabs/compte-selected.png'),
-            }}
-          />
-        </NativeTabs.Trigger>
-      </Protected>
+      ))}
     </NativeTabs>
   );
 }

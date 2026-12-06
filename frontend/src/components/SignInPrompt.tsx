@@ -1,19 +1,19 @@
 import { useRouter } from 'expo-router';
 import { ScrollView, StyleSheet, View } from 'react-native';
 
-import { Button } from '../../components/Button';
-import { Paragraph } from '../../components/Paragraph';
-import { Title } from '../../components/Title';
-import { colors, space } from '../../theme';
+import { colors, space } from '../theme';
+import { Button } from './Button';
+import { Paragraph } from './Paragraph';
+import { Title } from './Title';
 
-// The Compte tab of a visitor: the signed-in client gets their profile in its place.
-export default function Account() {
+// In the app a visitor sees every tab: those that need an account invite them to sign in.
+export function SignInPrompt({ title, text }: { title: string; text: string }) {
   const router = useRouter();
 
   return (
     <ScrollView style={styles.root} contentContainerStyle={styles.page}>
-      <Title>Compte</Title>
-      <Paragraph>Connectez-vous pour réserver vos séances, suivre vos réservations et le solde de vos cartes.</Paragraph>
+      <Title>{title}</Title>
+      <Paragraph>{text}</Paragraph>
       <View style={styles.action}>
         <Button label="Se connecter" onPress={() => router.push('/login')} />
       </View>

@@ -10,7 +10,7 @@ import { colors, fonts, space } from '../theme';
 const SIZE = space.huge;
 const BADGE = 24;
 // In the app these screens sit above the iOS tab bar, 49 pt above the home indicator area: the button moves up above it.
-const TAB_SCREENS = ['/', '/planning', '/mes-reservations', '/mes-cartes', '/compte', '/profil'];
+const TAB_SCREENS = ['/', '/planning', '/mes-reservations', '/mes-cartes', '/profil'];
 const TAB_BAR = 49;
 
 function useVisible() {

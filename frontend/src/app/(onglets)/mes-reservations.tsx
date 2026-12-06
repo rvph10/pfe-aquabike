@@ -3,12 +3,14 @@ import { useCallback, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { api, ApiError } from '../../api/client';
+import { useAuth } from '../../auth/AuthProvider';
 import { AppHeader } from '../../components/AppHeader';
 import { Button } from '../../components/Button';
 import { CancelTag } from '../../components/CancelTag';
 import { CartButtonSpacer } from '../../components/CartButton';
 import { LinkButton } from '../../components/LinkButton';
 import { Paragraph } from '../../components/Paragraph';
+import { SignInPrompt } from '../../components/SignInPrompt';
 import { SeanceDialog } from '../../components/SeanceDialog';
 import { Tag } from '../../components/Tag';
 import { Title } from '../../components/Title';
@@ -36,7 +38,13 @@ type Reservation = {
 type Tab = 'coming' | 'past';
 
 // C4 (UC07, UC08): the client's bookings, and cancelling one before its deadline.
-export default function MyReservations() {
+// A visitor only reaches this tab in the app, where it invites them to sign in.
+export default function MyReservationsScreen() {
+  const { status } = useAuth();
+  return status === 'signedIn' ? <MyReservations /> : <SignInPrompt title="Mes réservations" text="Connectez-vous pour voir vos séances réservées et les annuler si besoin." />;
+}
+
+function MyReservations() {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const wide = width >= WIDE;

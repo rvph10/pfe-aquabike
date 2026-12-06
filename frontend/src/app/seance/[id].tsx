@@ -1,7 +1,6 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api, ApiError } from '../../api/client';
 import { isStaffOnly, useAuth } from '../../auth/AuthProvider';
@@ -72,11 +71,6 @@ export default function SeanceScreen() {
   const [sending, setSending] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const back = () => (router.canGoBack() ? router.back() : router.replace('/planning'));
-  // In the app the session opens in a sheet over the planning, closed by a swipe down or by « Fermer ».
-  const sheet = Platform.OS !== 'web';
-  // Only Android sizes the sheet to its content; elsewhere the page fills the sheet.
-  const fitted = Platform.OS === 'android';
-  const { bottom } = useSafeAreaInsets();
 
   useFocusEffect(
     useCallback(() => {
@@ -175,7 +169,7 @@ export default function SeanceScreen() {
       summary = (
         <>
           <Paragraph>Vous avez une place pour cette séance.</Paragraph>
-          <LinkButton label={sheet ? 'Voir mes séances' : 'Voir mes réservations'} onPress={() => router.push('/mes-reservations')} />
+          <LinkButton label="Voir mes réservations" onPress={() => router.push('/mes-reservations')} />
         </>
       );
     } else if (full && seance.positionAttente !== null) {
@@ -233,45 +227,18 @@ export default function SeanceScreen() {
     body = (
       <View style={[styles.columns, wide && styles.columnsWide]}>
         <View style={[styles.main, wide && styles.mainWide]}>
-          {sheet ? (
-            <View style={styles.heading}>
-              <Text style={styles.sheetDay}>{formatLongDay(dayOf(seance.debut))}</Text>
-              <Title>{seance.activite}</Title>
-              <View style={styles.facts}>
-                <Fact label="Horaire" value={`${formatTime(seance.debut)} à ${formatTime(seance.fin)}`} />
-                <Fact label="Durée" value={`${minutes} min`} />
-                <Fact
-                  label="Places"
-                  value={
-                    seance.annulee
-                      ? 'Annulée'
-                      : started
-                        ? 'Terminée'
-                        : seance.reservee
-                          ? 'Réservée'
-                          : full
-                            ? 'Complet'
-                            : `${seance.placesLibres} sur ${seance.capacite}`
-                  }
-                />
-              </View>
-            </View>
-          ) : (
-            <>
-              <SeanceStatus seance={seance} />
-              <View style={styles.heading}>
-                <Text style={styles.day}>{formatLongDay(dayOf(seance.debut))}</Text>
-                <Title>{seance.activite}</Title>
-                <Text style={styles.start}>
-                  {formatTime(seance.debut)}{' '}
-                  <Text style={styles.end}>
-                    à {formatTime(seance.fin)} · {minutes} min
-                  </Text>
-                </Text>
-                {!seance.annulee && !started && <Text style={styles.places}>{placesLabel(seance.placesLibres, seance.capacite)}</Text>}
-              </View>
-            </>
-          )}
+          <SeanceStatus seance={seance} />
+          <View style={styles.heading}>
+            <Text style={styles.day}>{formatLongDay(dayOf(seance.debut))}</Text>
+            <Title>{seance.activite}</Title>
+            <Text style={styles.start}>
+              {formatTime(seance.debut)}{' '}
+              <Text style={styles.end}>
+                à {formatTime(seance.fin)} · {minutes} min
+              </Text>
+            </Text>
+            {!seance.annulee && !started && <Text style={styles.places}>{placesLabel(seance.placesLibres, seance.capacite)}</Text>}
+          </View>
           {wide && (
             <View style={styles.photo}>
               <CoverImage source={PHOTO} aspectRatio={PHOTO_RATIO} focusY={0.75} />
@@ -304,48 +271,24 @@ export default function SeanceScreen() {
   }
 
   return (
-    <View style={fitted ? styles.sheet : styles.root}>
+    <View style={styles.root}>
       <AppHeader />
-      <ScrollView
-        automaticallyAdjustKeyboardInsets
-        style={fitted ? styles.sheetScroll : styles.scroll}
-        contentContainerStyle={[styles.page, styles.content, sheet && styles.sheetContent]}
-      >
-        {booking === undefined &&
-          (sheet ? (
-            <Pressable accessibilityRole="button" onPress={back} hitSlop={space.m} style={styles.close}>
-              <Text style={styles.closeLabel}>Fermer</Text>
-            </Pressable>
-          ) : (
-            <LinkButton label="Retour au planning" onPress={back} />
-          ))}
+      <ScrollView automaticallyAdjustKeyboardInsets style={styles.scroll} contentContainerStyle={[styles.page, styles.content]}>
+        {booking === undefined && <LinkButton label="Retour au planning" onPress={back} />}
         {body}
       </ScrollView>
-      {!wide && booking === undefined && action !== undefined && <View style={[styles.bottomBar, { paddingBottom: space.l + bottom }]}>{action}</View>}
+      {!wide && booking === undefined && action !== undefined && <View style={styles.bottomBar}>{action}</View>}
     </View>
   );
 }
 
-function Fact({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={styles.fact}>
-      <Text style={styles.factLabel}>{label}</Text>
-      <Text style={styles.factValue} numberOfLines={1}>
-        {value}
-      </Text>
-    </View>
-  );
-}
-
-// Side by side on the website; on a phone the label sits above, so a long value keeps the full width.
 function Row({ label, value, note }: { label: string; value: string; note?: string }) {
-  const stacked = Platform.OS !== 'web';
   return (
-    <View style={[styles.row, stacked && styles.rowStacked]}>
+    <View style={styles.row}>
       <Text style={styles.rowLabel}>{label}</Text>
-      <View style={[styles.rowValue, stacked && styles.rowValueStacked]}>
-        <Text style={[styles.value, stacked && styles.left]}>{value}</Text>
-        {note !== undefined && <Text style={[styles.note, stacked && styles.left]}>{note}</Text>}
+      <View style={styles.rowValue}>
+        <Text style={styles.value}>{value}</Text>
+        {note !== undefined && <Text style={styles.note}>{note}</Text>}
       </View>
     </View>
   );
@@ -442,8 +385,6 @@ function Booked({
 }) {
   const left = booking.credit.seancesRestantes;
   const deadlineOpen = new Date(booking.limiteAnnulation) > new Date();
-  // The app names the tab « Séances ».
-  const inApp = Platform.OS !== 'web';
 
   return (
     <View style={styles.booked} accessibilityLiveRegion="polite">
@@ -459,10 +400,10 @@ function Booked({
         <Row
           label="Annulation gratuite"
           value={deadlineOpen ? `Jusqu'au ${formatDeadline(booking.limiteAnnulation)}` : 'Délai dépassé'}
-          note={deadlineOpen ? (inApp ? "Depuis l'onglet Séances" : 'Depuis « Mes réservations »') : 'La séance reste débitée'}
+          note={deadlineOpen ? 'Depuis « Mes réservations »' : 'La séance reste débitée'}
         />
       </View>
-      <Button label={inApp ? 'Voir mes séances' : 'Voir mes réservations'} onPress={onReservations} />
+      <Button label="Voir mes réservations" onPress={onReservations} />
       <View style={styles.center}>
         <LinkButton label="Retour au planning" onPress={onPlanning} />
       </View>
@@ -523,16 +464,6 @@ const styles = StyleSheet.create({
   scroll: {
     flex: 1,
   },
-  // The sheet takes the height of its content, so nothing here stretches.
-  sheet: {
-    backgroundColor: colors.surface,
-  },
-  sheetScroll: {
-    flexGrow: 0,
-  },
-  sheetContent: {
-    paddingBottom: space.xl,
-  },
   page: {
     width: '100%',
     maxWidth: MAX_WIDTH,
@@ -541,7 +472,7 @@ const styles = StyleSheet.create({
   },
   content: {
     gap: space.xl,
-    paddingTop: Platform.OS === 'web' ? space.xxl : space.s,
+    paddingTop: space.xxl,
     paddingBottom: space.huge,
   },
   heading: {
@@ -567,43 +498,6 @@ const styles = StyleSheet.create({
     letterSpacing: 0.6,
     textTransform: 'uppercase',
     color: colors.muted,
-  },
-  sheetDay: {
-    fontFamily: fonts.semibold,
-    fontSize: 15,
-    color: colors.muted,
-  },
-  facts: {
-    flexDirection: 'row',
-    marginTop: space.s,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.border,
-  },
-  fact: {
-    flex: 1,
-    gap: 2,
-    paddingVertical: space.m,
-  },
-  factLabel: {
-    fontFamily: fonts.regular,
-    fontSize: 13,
-    color: colors.muted,
-  },
-  factValue: {
-    fontFamily: fonts.bold,
-    fontSize: 16,
-    color: colors.text,
-  },
-  close: {
-    alignSelf: 'flex-end',
-    minHeight: sizes.touch,
-    justifyContent: 'center',
-  },
-  closeLabel: {
-    fontFamily: fonts.semibold,
-    fontSize: 16,
-    color: colors.primary,
   },
   start: {
     fontFamily: fonts.extrabold,
@@ -652,17 +546,6 @@ const styles = StyleSheet.create({
     paddingVertical: space.l,
     borderBottomWidth: sizes.border,
     borderBottomColor: colors.border,
-  },
-  rowStacked: {
-    flexDirection: 'column',
-    gap: 2,
-    paddingVertical: space.m,
-  },
-  rowValueStacked: {
-    alignItems: 'flex-start',
-  },
-  left: {
-    textAlign: 'left',
   },
   rowLabel: {
     flexShrink: 1,

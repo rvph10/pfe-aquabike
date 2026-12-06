@@ -1,13 +1,12 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Alert, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { api, ApiError } from '../../../api/client';
 import { Button } from '../../../components/Button';
 import { CartButtonSpacer } from '../../../components/CartButton';
+import { EmptyState } from '../../../components/EmptyState';
 import { isActive } from '../../../components/isActive';
-import { LinkButton } from '../../../components/LinkButton';
-import { Paragraph } from '../../../components/Paragraph';
 import { colors, fonts, sizes, space } from '../../../theme';
 import { dayOf, formatDayNumber, formatDeadline, formatLongDay, formatTime, formatWeekday, today } from '../../../utils/dates';
 
@@ -111,19 +110,19 @@ export default function MyReservations() {
       )}
 
       {loadError !== undefined && reservations === undefined ? (
-        <View style={styles.empty}>
-          <Text role="alert" style={styles.error}>
-            {loadError}
-          </Text>
-          <LinkButton label="Réessayer" onPress={() => setAttempt((count) => count + 1)} />
-        </View>
+        <EmptyState picture="offline" title="Séances indisponibles" text={loadError}>
+          <Button label="Réessayer" variant="secondary" onPress={() => setAttempt((count) => count + 1)} />
+        </EmptyState>
       ) : reservations === undefined ? (
-        <Paragraph>Chargement de vos séances…</Paragraph>
+        <ActivityIndicator color={colors.primary} style={styles.loading} />
       ) : shown.length === 0 ? (
-        <View style={styles.empty}>
-          <Paragraph>{tab === 'coming' ? "Vous n'avez pas de séance à venir." : "Vous n'avez pas encore de séance passée."}</Paragraph>
-          {tab === 'coming' && <Button label="Réserver une séance" onPress={() => router.navigate('/planning')} />}
-        </View>
+        tab === 'coming' ? (
+          <EmptyState picture="calendar" title="Aucune séance à venir" text="Choisissez un créneau dans le planning : il apparaîtra ici.">
+            <Button label="Voir le planning" onPress={() => router.navigate('/planning')} />
+          </EmptyState>
+        ) : (
+          <EmptyState picture="clock" title="Pas encore de séance passée" text="Vos séances terminées s'afficheront ici." />
+        )
       ) : (
         <View>
           {shown.map((reservation) => (
@@ -275,13 +274,8 @@ const styles = StyleSheet.create({
   messageError: {
     color: colors.error,
   },
-  empty: {
-    gap: space.l,
-  },
-  error: {
-    fontFamily: fonts.regular,
-    fontSize: 16,
-    color: colors.error,
+  loading: {
+    paddingVertical: space.xxl,
   },
   row: {
     flexDirection: 'row',

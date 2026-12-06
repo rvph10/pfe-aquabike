@@ -5,6 +5,7 @@ import { LayoutChangeEvent, PanResponder, Platform, Pressable, ScrollView, Scrol
 import { api, ApiError } from '../../../api/client';
 import { AppHeader } from '../../../components/AppHeader';
 import { Button } from '../../../components/Button';
+import { EmptyState } from '../../../components/EmptyState';
 import { CartButtonSpacer } from '../../../components/CartButton';
 import { LinkButton } from '../../../components/LinkButton';
 import { Paragraph } from '../../../components/Paragraph';
@@ -183,7 +184,9 @@ export default function MyCards() {
         ) : (
           <View style={[styles.layout, wide && styles.layoutWide]}>
             <View style={[styles.column, wide && styles.main]} onLayout={(event) => setMainHeight(event.nativeEvent.layout.height)}>
-              {group === undefined ? (
+              {group === undefined && APP ? (
+                <EmptyState picture="wallet" title="Aucune carte active" text="Une formule vous donne des séances à réserver dans le planning." />
+              ) : group === undefined ? (
                 <View style={styles.none}>
                   <Text style={styles.noneTitle}>Aucune carte active</Text>
                   <Paragraph>Choisissez une formule pour réserver vos séances.</Paragraph>

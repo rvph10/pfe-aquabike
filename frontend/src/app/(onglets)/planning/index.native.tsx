@@ -1,7 +1,7 @@
 import { useFocusEffect, useRouter } from 'expo-router';
 import { Fragment, useCallback, useRef, useState } from 'react';
 import {
-  Linking,
+  ActivityIndicator,
   NativeScrollEvent,
   NativeSyntheticEvent,
   Pressable,
@@ -14,10 +14,10 @@ import {
 
 import { api, ApiError } from '../../../api/client';
 import { useAuth } from '../../../auth/AuthProvider';
+import { Button } from '../../../components/Button';
 import { CartButtonSpacer } from '../../../components/CartButton';
 import { isActive } from '../../../components/isActive';
-import { LinkButton } from '../../../components/LinkButton';
-import { Paragraph } from '../../../components/Paragraph';
+import { EmptyState } from '../../../components/EmptyState';
 import { Tag } from '../../../components/Tag';
 import { colors, fonts, sizes, space } from '../../../theme';
 import { addDays, Day, dayOf, formatDayNumber, formatLongDay, formatMonth, formatTime, formatWeekday, today } from '../../../utils/dates';
@@ -155,14 +155,11 @@ export default function PlanningScreen() {
       )}
 
       {error !== undefined && weeks === undefined ? (
-        <View style={styles.message}>
-          <Text role="alert" style={styles.error}>
-            {error}
-          </Text>
-          <LinkButton label="Réessayer" onPress={() => setAttempt((count) => count + 1)} />
-        </View>
+        <EmptyState picture="offline" title="Planning indisponible" text={error}>
+          <Button label="Réessayer" variant="secondary" onPress={() => setAttempt((count) => count + 1)} />
+        </EmptyState>
       ) : weeks === undefined ? (
-        <Paragraph>Chargement du planning…</Paragraph>
+        <ActivityIndicator color={colors.primary} style={styles.loading} />
       ) : (
         <>
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.bleed} contentContainerStyle={styles.strip}>
@@ -222,7 +219,11 @@ export default function PlanningScreen() {
               {formatLongDay(selected)}
             </Text>
             {shown.length === 0 ? (
-              <Paragraph>{closed(selected) ? 'Pas de cours ce jour-là.' : `Pas de cours ${activity} ce jour-là.`}</Paragraph>
+              <EmptyState
+                picture="rest"
+                title={closed(selected) ? 'Pas de cours ce jour-là' : `Pas de cours ${activity} ce jour-là`}
+                text="Choisissez un autre jour dans la bande ci-dessus."
+              />
             ) : (
               shown.map((seance) => (
                 <SeanceRow key={seance.id} seance={seance} onPress={() => router.push(`/seance/${seance.id}`)} />
@@ -232,13 +233,6 @@ export default function PlanningScreen() {
         </>
       )}
 
-      <Text style={styles.note}>
-        Horaires de Bruxelles. Pas d'adresse email ? L'accueil réserve pour vous au{' '}
-        <Text role="link" style={styles.phone} onPress={() => Linking.openURL('tel:+3223553324')}>
-          02 355 33 24
-        </Text>
-        .
-      </Text>
       <CartButtonSpacer />
     </ScrollView>
   );
@@ -292,6 +286,9 @@ function SeanceRow({ seance, onPress }: { seance: PlanningSeance; onPress: () =>
 }
 
 const styles = StyleSheet.create({
+  loading: {
+    paddingVertical: space.xxl,
+  },
   root: {
     flex: 1,
     backgroundColor: colors.surface,
@@ -401,14 +398,6 @@ const styles = StyleSheet.create({
     fontSize: 17,
     color: colors.text,
   },
-  message: {
-    gap: space.m,
-  },
-  error: {
-    fontFamily: fonts.regular,
-    fontSize: 16,
-    color: colors.error,
-  },
   row: {
     minHeight: 68,
     flexDirection: 'row',
@@ -459,17 +448,5 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: 22,
     color: colors.muted,
-  },
-  note: {
-    marginTop: space.s,
-    fontFamily: fonts.regular,
-    fontSize: 13,
-    lineHeight: 20,
-    color: colors.muted,
-  },
-  phone: {
-    fontFamily: fonts.semibold,
-    color: colors.primary,
-    textDecorationLine: 'underline',
   },
 });

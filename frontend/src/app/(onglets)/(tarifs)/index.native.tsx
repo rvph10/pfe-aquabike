@@ -9,15 +9,40 @@ import { EmptyState } from '../../../components/EmptyState';
 import { isActive } from '../../../components/isActive';
 import { ActiviteFormules, Formule } from '../../../data/formules';
 import { colors, fonts, radius, space } from '../../../theme';
-import { formatPassDetail, formatPrice } from '../../../utils/prices';
+import { formatPrice } from '../../../utils/prices';
 
-// The phone version of the prices: each activity's passes in a group, a tap puts one in the cart.
-// The cart is the order page, reached from the header or the summary at the top; iOS lays its tab bar over the
-// bottom of the page, so nothing is pinned there.
+// "5 semaines", "3 mois", "un an": how long the client has to use the sessions.
+function formatDuration(weeks: number): string {
+  if (weeks <= 8) return `${weeks} ${weeks === 1 ? 'semaine' : 'semaines'}`;
+  const months = Math.round(weeks / 4.345);
+  return months === 12 ? 'un an' : `${months} mois`;
+}
+
+// A pass read as a habit rather than by its name: how often it lets the client come, and for how long.
+function rhythm(formule: Formule): { headline: string; detail: string } {
+  const duration = formatDuration(formule.validiteSemaines);
+  if (formule.nbSeances === null) return { headline: 'Autant que vous voulez', detail: `Séances illimitées pendant ${duration}` };
+  if (formule.nbSeances === 1) return { headline: 'Une séance, pour essayer', detail: `À utiliser dans les ${duration}` };
+  const perWeek = Math.max(1, Math.round(formule.nbSeances / formule.validiteSemaines));
+  return {
+    headline: `${perWeek} fois par semaine, pendant ${duration}`,
+    detail: `${formule.nbSeances} séances · ${formatPrice(formule.prix / formule.nbSeances)} la séance`,
+  };
+}
+
+// The pass with sessions that costs least per session: the one worth pointing out.
+function cheapestId(formules: Formule[]): number | undefined {
+  const counted = formules.filter((formule) => formule.nbSeances !== null && formule.nbSeances > 1);
+  return counted.sort((a, b) => a.prix / a.nbSeances! - b.prix / b.nbSeances!)[0]?.id;
+}
+
+// The phone version of the prices: one activity at a time, each pass told as a rhythm, so the client picks how often
+// they want to come rather than comparing names and prices.
 export default function Prices() {
   const router = useRouter();
   const cart = useCart();
   const [activities, setActivities] = useState<ActiviteFormules[]>();
+  const [selected, setSelected] = useState<number>();
   const [loadError, setLoadError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
 
@@ -30,90 +55,100 @@ export default function Prices() {
     return () => controller.abort();
   }, [attempt]);
 
-  return (
-    <View style={styles.root}>
-      <Stack.Screen
-        options={{
-          headerStyle: { backgroundColor: colors.surfaceAlt },
-          headerRight: () =>
-            cart.count > 0 && (
-              <Pressable accessibilityRole="button" hitSlop={space.m} onPress={() => router.push('/paiement')}>
-                <Text style={styles.headerButton}>Panier ({cart.count})</Text>
-              </Pressable>
-            ),
-        }}
-      />
-      <ScrollView contentContainerStyle={styles.page} contentInsetAdjustmentBehavior="automatic">
-        {cart.count > 0 && (
-          <View style={styles.summary}>
-            <View style={styles.summaryText}>
-              <Text style={styles.summaryCount}>
-                {cart.count === 1 ? '1 formule dans le panier' : `${cart.count} formules dans le panier`}
-              </Text>
-              <Text style={styles.summaryTotal}>{formatPrice(cart.total)}</Text>
-            </View>
-            <View style={styles.summaryButton}>
-              <Button label="Commander" onPress={() => router.push('/paiement')} />
-            </View>
-          </View>
-        )}
-        {activities === undefined ? (
-          loadError === undefined ? (
-            <ActivityIndicator color={colors.primary} style={styles.loading} />
-          ) : (
-            <EmptyState picture="offline" title="Tarifs indisponibles" text={loadError}>
-              <Button label="Réessayer" variant="secondary" onPress={() => setAttempt((count) => count + 1)} />
-            </EmptyState>
-          )
-        ) : activities.length === 0 ? (
-          <EmptyState picture="cart" title="Aucune formule en vente" text="Renseignez-vous à l'accueil au 02 355 33 24." />
-        ) : (
-          <>
-            <Text style={styles.intro}>Chaque cours dure 45 minutes. Votre carte démarre à votre première réservation, pas à l'achat.</Text>
-            {activities.map((activity) => (
-              <View key={activity.id} style={styles.section}>
-                <Text role="heading" style={styles.sectionTitle}>
-                  {activity.nom}
-                </Text>
-                <View style={styles.group}>
-                  {activity.formules.map((formule, index) => (
-                    <PassRow
-                      key={formule.id}
-                      formule={formule}
-                      last={index === activity.formules.length - 1}
-                      quantity={cart.lines.find((line) => line.formuleId === formule.id)?.quantite ?? 0}
-                      onAdd={() => cart.add({ formuleId: formule.id, activite: activity.nom, nom: formule.nom, prix: formule.prix })}
-                    />
-                  ))}
-                </View>
-                {activity.description !== null && <Text style={styles.footer}>{activity.description}</Text>}
-              </View>
-            ))}
-            <Text style={styles.footer}>Vous préférez payer sur place ? L'accueil met en place la formule de votre choix.</Text>
-          </>
-        )}
-      </ScrollView>
-    </View>
-  );
-}
+  const activity = activities?.find((item) => item.id === selected) ?? activities?.[0];
+  const best = activity === undefined ? undefined : cheapestId(activity.formules);
 
-function PassRow({ formule, last, quantity, onAdd }: { formule: Formule; last: boolean; quantity: number; onAdd: () => void }) {
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`Ajouter ${formule.nom} au panier, ${formatPrice(formule.prix)}${quantity > 0 ? `, ${quantity} dans le panier` : ''}`}
-      onPress={onAdd}
-      style={(state) => [styles.row, !last && styles.separator, isActive(state) && styles.rowActive]}
-    >
-      <View style={styles.rowText}>
-        <Text style={styles.name}>{formule.nom}</Text>
-        <Text style={styles.detail}>{formatPassDetail(formule)}</Text>
-      </View>
-      <Text style={styles.price}>{formatPrice(formule.prix)}</Text>
-      <View style={[styles.add, quantity > 0 && styles.added]}>
-        <Text style={[styles.addLabel, quantity > 0 && styles.addedLabel]}>{quantity > 0 ? `${quantity} ✓` : 'Ajouter'}</Text>
-      </View>
-    </Pressable>
+    <ScrollView style={styles.root} contentContainerStyle={styles.page} contentInsetAdjustmentBehavior="automatic">
+      <Stack.Screen options={{ headerStyle: { backgroundColor: colors.surfaceAlt } }} />
+      {activities === undefined ? (
+        loadError === undefined ? (
+          <ActivityIndicator color={colors.primary} style={styles.loading} />
+        ) : (
+          <EmptyState picture="offline" title="Tarifs indisponibles" text={loadError}>
+            <Button label="Réessayer" variant="secondary" onPress={() => setAttempt((count) => count + 1)} />
+          </EmptyState>
+        )
+      ) : activity === undefined ? (
+        <EmptyState picture="cart" title="Aucune formule en vente" text="Renseignez-vous à l'accueil au 02 355 33 24." />
+      ) : (
+        <>
+          {cart.count > 0 && (
+            <View style={styles.summary}>
+              <View style={styles.summaryText}>
+                <Text style={styles.summaryCount}>{cart.count === 1 ? '1 formule choisie' : `${cart.count} formules choisies`}</Text>
+                <Text style={styles.summaryTotal}>{formatPrice(cart.total)}</Text>
+              </View>
+              <View style={styles.summaryButton}>
+                <Button label="Commander" onPress={() => router.push('/paiement')} />
+              </View>
+            </View>
+          )}
+
+          <View role="tablist" style={styles.segments}>
+            {activities.map((item) => {
+              const current = item.id === activity.id;
+              return (
+                <Pressable
+                  key={item.id}
+                  role="tab"
+                  aria-selected={current}
+                  onPress={() => setSelected(item.id)}
+                  style={(state) => [styles.segment, current ? styles.segmentSelected : isActive(state) && styles.segmentActive]}
+                >
+                  <Text style={[styles.segmentLabel, current && styles.segmentLabelSelected]} numberOfLines={2}>
+                    {item.nom}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+
+          <View style={styles.heading}>
+            <Text role="heading" style={styles.title}>
+              À quel rythme voulez-vous venir ?
+            </Text>
+            {activity.description !== null && <Text style={styles.intro}>{activity.description}</Text>}
+          </View>
+
+          {activity.formules.map((formule) => {
+            const quantity = cart.lines.find((line) => line.formuleId === formule.id)?.quantite ?? 0;
+            const { headline, detail } = rhythm(formule);
+            return (
+              <View key={formule.id} style={[styles.pass, formule.id === best && styles.passBest]}>
+                {formule.id === best && <Text style={styles.best}>Meilleur prix par séance</Text>}
+                <View style={styles.passTop}>
+                  <View style={styles.passText}>
+                    <Text style={styles.headline}>{headline}</Text>
+                    <Text style={styles.detail}>{detail}</Text>
+                  </View>
+                  <Text style={styles.price}>{formatPrice(formule.prix)}</Text>
+                </View>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Choisir ${activity.nom}, ${formule.nom}, ${formatPrice(formule.prix)}${quantity > 0 ? `, ${quantity} déjà choisie` : ''}`}
+                  onPress={() => cart.add({ formuleId: formule.id, activite: activity.nom, nom: formule.nom, prix: formule.prix })}
+                  style={({ pressed }) => [styles.add, quantity > 0 && styles.added, pressed && styles.addPressed]}
+                >
+                  <Text style={[styles.addLabel, quantity > 0 && styles.addedLabel]}>
+                    {quantity === 0
+                      ? 'Choisir cette formule'
+                      : quantity === 1
+                        ? 'Choisie · en ajouter une'
+                        : `${quantity} choisies · en ajouter une`}
+                  </Text>
+                </Pressable>
+              </View>
+            );
+          })}
+
+          <Text style={styles.footer}>
+            Chaque cours dure 45 minutes. La durée de votre carte commence à votre première réservation, pas à l'achat. Vous préférez payer
+            sur place ? L'accueil s'en charge.
+          </Text>
+        </>
+      )}
+    </ScrollView>
   );
 }
 
@@ -123,100 +158,12 @@ const styles = StyleSheet.create({
     backgroundColor: colors.surfaceAlt,
   },
   page: {
-    gap: space.xl,
+    gap: space.l,
     padding: space.l,
     paddingBottom: space.xxl,
   },
   loading: {
     paddingVertical: space.xxl,
-  },
-  intro: {
-    paddingHorizontal: space.xs,
-    fontFamily: fonts.regular,
-    fontSize: 15,
-    lineHeight: 22,
-    color: colors.muted,
-  },
-  section: {
-    gap: space.s,
-  },
-  sectionTitle: {
-    paddingHorizontal: space.xs,
-    fontFamily: fonts.bold,
-    fontSize: 13,
-    letterSpacing: 1,
-    textTransform: 'uppercase',
-    color: colors.muted,
-  },
-  group: {
-    borderRadius: radius.l,
-    overflow: 'hidden',
-    backgroundColor: colors.surface,
-  },
-  row: {
-    minHeight: 64,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.m,
-    paddingVertical: space.m,
-    paddingHorizontal: space.l,
-  },
-  separator: {
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-  },
-  rowActive: {
-    backgroundColor: colors.surfaceAlt,
-  },
-  rowText: {
-    flex: 1,
-    gap: 2,
-  },
-  name: {
-    fontFamily: fonts.semibold,
-    fontSize: 16,
-    color: colors.text,
-  },
-  detail: {
-    fontFamily: fonts.regular,
-    fontSize: 14,
-    color: colors.muted,
-  },
-  price: {
-    fontFamily: fonts.bold,
-    fontSize: 17,
-    color: colors.text,
-  },
-  add: {
-    minWidth: 76,
-    alignItems: 'center',
-    paddingHorizontal: space.m,
-    paddingVertical: space.s,
-    borderRadius: radius.l,
-    backgroundColor: colors.surfaceAlt,
-  },
-  added: {
-    backgroundColor: colors.primary,
-  },
-  addLabel: {
-    fontFamily: fonts.semibold,
-    fontSize: 14,
-    color: colors.primary,
-  },
-  addedLabel: {
-    color: colors.surface,
-  },
-  footer: {
-    paddingHorizontal: space.xs,
-    fontFamily: fonts.regular,
-    fontSize: 13,
-    lineHeight: 20,
-    color: colors.muted,
-  },
-  headerButton: {
-    fontFamily: fonts.semibold,
-    fontSize: 16,
-    color: colors.primary,
   },
   summary: {
     flexDirection: 'row',
@@ -241,5 +188,126 @@ const styles = StyleSheet.create({
   },
   summaryButton: {
     flex: 1.2,
+  },
+  // The iOS segmented control: a grey track, the chosen activity raised in white.
+  segments: {
+    flexDirection: 'row',
+    padding: 3,
+    borderRadius: radius.m,
+    backgroundColor: colors.border,
+  },
+  segment: {
+    flex: 1,
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: space.xs,
+    borderRadius: radius.s,
+  },
+  segmentSelected: {
+    backgroundColor: colors.surface,
+  },
+  segmentActive: {
+    opacity: 0.6,
+  },
+  segmentLabel: {
+    fontFamily: fonts.semibold,
+    fontSize: 14,
+    textAlign: 'center',
+    color: colors.text,
+  },
+  segmentLabelSelected: {
+    color: colors.primary,
+  },
+  heading: {
+    gap: space.xs,
+    paddingHorizontal: space.xs,
+    paddingTop: space.s,
+  },
+  title: {
+    fontFamily: fonts.bold,
+    fontSize: 20,
+    color: colors.text,
+  },
+  intro: {
+    fontFamily: fonts.regular,
+    fontSize: 15,
+    lineHeight: 22,
+    color: colors.muted,
+  },
+  pass: {
+    gap: space.m,
+    padding: space.l,
+    borderWidth: 2,
+    borderColor: 'transparent',
+    borderRadius: radius.l,
+    backgroundColor: colors.surface,
+  },
+  passBest: {
+    borderColor: colors.primary,
+  },
+  best: {
+    alignSelf: 'flex-start',
+    paddingHorizontal: space.s,
+    paddingVertical: 2,
+    borderRadius: radius.s,
+    overflow: 'hidden',
+    backgroundColor: colors.accent,
+    fontFamily: fonts.bold,
+    fontSize: 12,
+    color: colors.primary,
+  },
+  passTop: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: space.m,
+  },
+  passText: {
+    flex: 1,
+    gap: 2,
+  },
+  headline: {
+    fontFamily: fonts.bold,
+    fontSize: 17,
+    lineHeight: 23,
+    color: colors.text,
+  },
+  detail: {
+    fontFamily: fonts.regular,
+    fontSize: 14,
+    color: colors.muted,
+  },
+  price: {
+    fontFamily: fonts.extrabold,
+    fontSize: 22,
+    color: colors.primary,
+  },
+  add: {
+    minHeight: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.m,
+    backgroundColor: colors.surfaceAlt,
+  },
+  added: {
+    backgroundColor: colors.primary,
+  },
+  addPressed: {
+    opacity: 0.7,
+  },
+  addLabel: {
+    fontFamily: fonts.semibold,
+    fontSize: 15,
+    color: colors.primary,
+  },
+  addedLabel: {
+    color: colors.surface,
+  },
+  footer: {
+    paddingHorizontal: space.xs,
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    lineHeight: 20,
+    color: colors.muted,
   },
 });

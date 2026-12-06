@@ -28,7 +28,8 @@ const sheet =
     ? { headerShown: false }
     : {
         presentation: 'formSheet' as const,
-        sheetAllowedDetents: [0.75, 1],
+        // As tall as the session: its button stays at the bottom, in view.
+        sheetAllowedDetents: 'fitToContents' as const,
         sheetGrabberVisible: true,
         headerShown: false,
       };

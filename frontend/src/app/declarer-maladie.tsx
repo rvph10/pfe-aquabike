@@ -1,15 +1,13 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { api, ApiError } from '../api/client';
 import { AppHeader } from '../components/AppHeader';
 import { Button } from '../components/Button';
 import { CartButtonSpacer } from '../components/CartButton';
 import { DateField } from '../components/DateField';
-import { EmptyState } from '../components/EmptyState';
 import { LinkButton } from '../components/LinkButton';
 import { Paragraph } from '../components/Paragraph';
 import { Tag } from '../components/Tag';
@@ -18,8 +16,6 @@ import { Day, toLongDate, today } from '../utils/dates';
 import { colors, fonts, sizes, space } from '../theme';
 
 const WIDE = 900;
-// In the app the native header carries the title and the back button.
-const APP = Platform.OS !== 'web';
 const MAX_WIDTH = 1200;
 const MAX_FILE_BYTES = 10 * 1024 * 1024;
 const FILE_TYPES = ['image/jpeg', 'image/png', 'application/pdf'];
@@ -47,7 +43,6 @@ export default function DeclareIllness() {
   const router = useRouter();
   const { width } = useWindowDimensions();
   const wide = width >= WIDE;
-  const { bottom } = useSafeAreaInsets();
   const [cards, setCards] = useState<Card[]>();
   const [loadError, setLoadError] = useState<string>();
   const [cardIds, setCardIds] = useState<number[]>([]);
@@ -117,13 +112,8 @@ export default function DeclareIllness() {
     <View style={styles.root}>
       <AppHeader />
 
-      <ScrollView
-        style={styles.scroll}
-        contentContainerStyle={[styles.page, styles.content]}
-        contentInsetAdjustmentBehavior="automatic"
-        keyboardShouldPersistTaps="handled"
-      >
-        {!APP && <LinkButton label="Retour" onPress={back} />}
+      <ScrollView style={styles.scroll} contentContainerStyle={[styles.page, styles.content]} keyboardShouldPersistTaps="handled">
+        <LinkButton label="Retour" onPress={back} />
 
         {declared !== undefined ? (
           <View style={styles.form}>
@@ -145,20 +135,10 @@ export default function DeclareIllness() {
               <Button label="Voir mes cartes" onPress={() => router.replace('/mes-cartes')} />
             </View>
           </View>
-        ) : loadError !== undefined && APP ? (
-          <EmptyState picture="offline" title="Cartes indisponibles" text={loadError} />
         ) : loadError !== undefined ? (
           <Paragraph role="alert">{loadError}</Paragraph>
         ) : cards === undefined ? (
           <ActivityIndicator color={colors.primary} />
-        ) : cards.length === 0 && APP ? (
-          <EmptyState
-            picture="wallet"
-            title="Aucune carte en cours"
-            text="Une maladie prolonge une carte déjà commencée. Une carte pas encore utilisée ne perd pas de temps : elle démarre à votre première réservation."
-          >
-            <Button label="Revenir" variant="secondary" onPress={back} />
-          </EmptyState>
         ) : cards.length === 0 ? (
           <View style={styles.form}>
             <Tag label="Suspension" />
@@ -171,8 +151,8 @@ export default function DeclareIllness() {
         ) : (
           <View style={[styles.columns, wide && styles.columnsWide]}>
             <View style={styles.form}>
-              {!APP && <Tag label="Suspension" />}
-              {!APP && <Title>Déclarer une maladie</Title>}
+              <Tag label="Suspension" />
+              <Title>Déclarer une maladie</Title>
               <Paragraph style={wide && styles.lead}>
                 Envoyez votre certificat médical. Une fois la demande acceptée, la date de fin de chaque carte cochée est reculée du nombre
                 de semaines d'absence.
@@ -282,7 +262,7 @@ export default function DeclareIllness() {
         <CartButtonSpacer />
       </ScrollView>
 
-      {showForm && !wide && <View style={[styles.bottomBar, APP && { paddingBottom: space.m + bottom }]}>{submitButton}</View>}
+      {showForm && !wide && <View style={styles.bottomBar}>{submitButton}</View>}
     </View>
   );
 }

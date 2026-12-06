@@ -40,11 +40,11 @@ public class FormuleTests(ApiFactory factory)
         return http;
     }
 
-    private async Task<long> NewActiviteAsync()
+    private async Task<long> NewActiviteAsync(bool actif = true)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var activite = new Activite { Nom = $"Test {Guid.NewGuid():N}", Capacite = 16 };
+        var activite = new Activite { Nom = $"Test {Guid.NewGuid():N}", Capacite = 16, Actif = actif };
         db.Activites.Add(activite);
         await db.SaveChangesAsync();
         return activite.Id;
@@ -58,6 +58,13 @@ public class FormuleTests(ApiFactory factory)
         var response = await http.PostAsJsonAsync("/formules", body);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<FormuleCreated>())!.Id;
+    }
+
+    private static async Task<long> CreateOnSaleAsync(HttpClient http, object body)
+    {
+        var id = await CreateAsync(http, body);
+        Assert.Equal(HttpStatusCode.NoContent, (await http.PutAsJsonAsync($"/formules/{id}/actif", new { actif = true })).StatusCode);
+        return id;
     }
 
     private async Task<long> SellAsync(long formuleId)
@@ -89,13 +96,22 @@ public class FormuleTests(ApiFactory factory)
         (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString();
 
     [Fact]
-    public async Task New_formula_goes_on_sale_and_can_be_unlimited()
+    public async Task New_formula_of_an_online_activity_waits_until_the_admin_puts_it_on_sale()
     {
         var admin = await NewEmployeeAsync(RoleEmploye.Admin);
         var activiteId = await NewActiviteAsync();
         var limited = await CreateAsync(admin, Formule(activiteId));
         var unlimited = await CreateAsync(admin, Formule(activiteId, "Illimité", nbSeances: null, prix: 300));
 
+        var waiting = await factory.CreateClient().GetFromJsonAsync<ActiviteFormules[]>("/formules");
+        Assert.DoesNotContain(waiting!, a => a.Id == activiteId);
+        var listed = (await admin.GetFromJsonAsync<Tarifs>("/formules/toutes"))!.Formules.Where(f => f.ActiviteId == activiteId);
+        Assert.All(listed, f => Assert.False(f.Actif));
+
+        foreach (var id in new[] { limited, unlimited })
+        {
+            await admin.PutAsJsonAsync($"/formules/{id}/actif", new { actif = true });
+        }
         var onSale = (await factory.CreateClient().GetFromJsonAsync<ActiviteFormules[]>("/formules"))!
             .Single(a => a.Id == activiteId).Formules;
         Assert.Equal([limited, unlimited], onSale.Select(f => f.Id));
@@ -103,12 +119,23 @@ public class FormuleTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task New_formula_of_an_activity_in_preparation_goes_on_sale_with_it()
+    {
+        var admin = await NewEmployeeAsync(RoleEmploye.Admin);
+        var activiteId = await NewActiviteAsync(actif: false);
+        var formuleId = await CreateAsync(admin, Formule(activiteId));
+
+        var listed = (await admin.GetFromJsonAsync<Tarifs>("/formules/toutes"))!.Formules.Single(f => f.Id == formuleId);
+        Assert.True(listed.Actif);
+    }
+
+    [Fact]
     public async Task Archived_formula_leaves_the_sale_but_stays_on_sold_passes()
     {
         var admin = await NewEmployeeAsync(RoleEmploye.Admin);
         var activiteId = await NewActiviteAsync();
-        var formuleId = await CreateAsync(admin, Formule(activiteId));
-        await CreateAsync(admin, Formule(activiteId, "5 séances", nbSeances: 5, prix: 65));
+        var formuleId = await CreateOnSaleAsync(admin, Formule(activiteId));
+        await CreateOnSaleAsync(admin, Formule(activiteId, "5 séances", nbSeances: 5, prix: 65));
         var abonnementId = await SellAsync(formuleId);
 
         var archive = await admin.PutAsJsonAsync($"/formules/{formuleId}/actif", new { actif = false });

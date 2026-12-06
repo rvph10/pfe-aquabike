@@ -3,25 +3,34 @@ import { useCallback, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { api, ApiError } from '../../api/client';
+import { ActivityTabs } from '../../components/ActivityTabs';
 import { Button } from '../../components/Button';
+import { Dialog } from '../../components/Dialog';
 import { LinkButton } from '../../components/LinkButton';
+import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
 import { StaffLayout } from '../../components/StaffLayout';
+import { Column, Table, TableRow } from '../../components/Table';
 import { Tag } from '../../components/Tag';
 import { ActiviteChoix, Formule, FormuleForm } from '../../components/FormuleForm';
-import { Title } from '../../components/Title';
-import { colors, fonts, sizes, space } from '../../theme';
+import { colors, fonts, space } from '../../theme';
 import { formatPrice } from '../../utils/prices';
 
 type Tarifs = { activites: ActiviteChoix[]; formules: Formule[] };
 
+const TABLE = 860;
+const DIALOG_WIDTH = 640;
+const COLUMNS: Column[] = [
+  { label: 'Formule' },
+  { label: 'Séances', width: 130 },
+  { label: 'Validité', width: 130 },
+  { label: 'Prix', width: 90 },
+  { label: 'Vendue', width: 100 },
+  { label: '', width: 290 },
+];
+
 function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
-}
-
-function describe(formule: Formule): string {
-  const seances = formule.nbSeances === null ? 'Séances illimitées' : plural(formule.nbSeances, 'séance', 'séances');
-  return `${seances} · valable ${plural(formule.validiteSemaines, 'semaine', 'semaines')} · ${formatPrice(formule.prix)}`;
 }
 
 // B7 (UC21): the admin manages the price list. A sold formula is archived, never changed.
@@ -29,6 +38,8 @@ export default function Formules() {
   const [tarifs, setTarifs] = useState<Tarifs>();
   const [loadError, setLoadError] = useState<string>();
   const [creating, setCreating] = useState(false);
+  const [done, setDone] = useState<string>();
+  const [chosenId, setChosenId] = useState<number>();
   const [attempt, setAttempt] = useState(0);
   const reload = () => setAttempt((count) => count + 1);
 
@@ -48,15 +59,19 @@ export default function Formules() {
     }, [attempt]),
   );
 
+  const shown = tarifs?.activites.find((activite) => activite.id === chosenId) ?? tarifs?.activites[0];
+
   return (
     <StaffLayout active="formules">
-      <View style={styles.heading}>
-        <Title>Formules</Title>
+      <PageHeader
+        title="Formules"
+        action={tarifs === undefined ? undefined : <Button label="Nouvelle formule" onPress={() => setCreating(true)} />}
+      >
         <Paragraph>
           Une formule déjà vendue ne se modifie plus : archivez-la et créez-en une nouvelle. Les abonnements déjà vendus la
           gardent.
         </Paragraph>
-      </View>
+      </PageHeader>
 
       {tarifs === undefined ? (
         loadError === undefined ? (
@@ -68,46 +83,129 @@ export default function Formules() {
         )
       ) : (
         <>
-          {creating ? (
-            <FormuleForm
+          {creating && (
+            <FormuleDialog
               title="Nouvelle formule"
               activites={tarifs.activites}
-              onCancel={() => setCreating(false)}
-              onSaved={() => {
+              onClose={() => setCreating(false)}
+              onSaved={(activiteId) => {
+                const online = tarifs.activites.find((activite) => activite.id === activiteId)?.actif === true;
                 setCreating(false);
+                setChosenId(activiteId);
+                setDone(
+                  online
+                    ? "Formule enregistrée, en attente : elle n'est pas encore en vente. Vérifiez-la, puis cliquez sur « Mettre en vente »."
+                    : "Formule enregistrée. Elle sera en vente quand l'activité sera mise en ligne.",
+                );
                 reload();
               }}
             />
-          ) : (
-            <View style={styles.newButton}>
-              <Button label="Nouvelle formule" variant="secondary" onPress={() => setCreating(true)} />
-            </View>
           )}
-          {tarifs.activites
-            .filter((activite) => tarifs.formules.some((formule) => formule.activiteId === activite.id))
-            .map((activite) => (
-              <View key={activite.id} style={styles.group}>
-                <Text role="heading" style={styles.groupTitle}>
-                  {activite.nom}
-                </Text>
-                {tarifs.formules
-                  .filter((formule) => formule.activiteId === activite.id)
-                  .map((formule) => (
-                    <FormuleRow key={formule.id} formule={formule} activites={tarifs.activites} onChanged={reload} />
-                  ))}
-              </View>
-            ))}
+          {done !== undefined && (
+            <Text role="status" style={styles.done}>
+              {done}
+            </Text>
+          )}
+          {shown === undefined ? (
+            <Paragraph>Aucune activité.</Paragraph>
+          ) : (
+            <>
+              <ActivityTabs
+                activities={tarifs.activites.map((activite) => activite.nom)}
+                value={shown.nom}
+                onChange={(nom) => setChosenId(tarifs.activites.find((activite) => activite.nom === nom)?.id)}
+              />
+              <FormuleGroup
+                key={shown.id}
+                activite={shown}
+                formules={tarifs.formules.filter((formule) => formule.activiteId === shown.id)}
+                activites={tarifs.activites}
+                onChanged={reload}
+              />
+            </>
+          )}
         </>
       )}
     </StaffLayout>
   );
 }
 
+// Adding or changing a formula opens above the table, which stays in place behind.
+function FormuleDialog({
+  title,
+  activites,
+  formule,
+  onClose,
+  onSaved,
+}: {
+  title: string;
+  activites: ActiviteChoix[];
+  formule?: Formule;
+  onClose: () => void;
+  onSaved: (activiteId: number) => void;
+}) {
+  return (
+    <Dialog label={title} maxWidth={DIALOG_WIDTH} onClose={onClose}>
+      <Text role="heading" style={styles.dialogTitle}>
+        {title}
+      </Text>
+      <FormuleForm activites={activites} formule={formule} onCancel={onClose} onSaved={onSaved} />
+    </Dialog>
+  );
+}
+
+// Waiting formulas first, as they need the admin; then those on sale; then the archived ones, folded:
+// they only matter to put one back on sale. A waiting formula was never sold, so it can still change.
+function FormuleGroup({
+  activite,
+  formules,
+  activites,
+  onChanged,
+}: {
+  activite: ActiviteChoix;
+  formules: Formule[];
+  activites: ActiviteChoix[];
+  onChanged: () => void;
+}) {
+  const [showArchived, setShowArchived] = useState(false);
+  const waiting = formules.filter((formule) => !formule.actif && formule.vendus === 0);
+  const onSale = formules.filter((formule) => formule.actif);
+  const archived = formules.filter((formule) => !formule.actif && formule.vendus > 0);
+  const shown = [...waiting, ...onSale, ...(showArchived ? archived : [])];
+
+  return (
+    <View style={styles.group}>
+      {waiting.length === 0 && onSale.length === 0 && <Paragraph>Aucune formule en vente.</Paragraph>}
+      {shown.length > 0 && (
+        <Table label={`Formules ${activite.nom}`} columns={COLUMNS} minWidth={TABLE}>
+          {shown.map((formule, index) => (
+            <FormuleRow key={formule.id} index={index} formule={formule} activites={activites} onChanged={onChanged} />
+          ))}
+        </Table>
+      )}
+      {archived.length > 0 && (
+        <LinkButton
+          label={
+            showArchived
+              ? 'Masquer les formules archivées'
+              : archived.length === 1
+                ? 'Voir la formule archivée'
+                : `Voir les ${archived.length} formules archivées`
+          }
+          onPress={() => setShowArchived(!showArchived)}
+        />
+      )}
+    </View>
+  );
+}
+
 function FormuleRow({
+  index,
   formule,
   activites,
   onChanged,
 }: {
+  index: number;
   formule: Formule;
   activites: ActiviteChoix[];
   onChanged: () => void;
@@ -125,79 +223,84 @@ function FormuleRow({
     }
   };
 
-  if (editing) {
-    return (
-      <FormuleForm
-        title={`Modifier ${formule.nom}`}
-        activites={activites}
-        formule={formule}
-        onCancel={() => setEditing(false)}
-        onSaved={() => {
-          setEditing(false);
-          onChanged();
-        }}
-      />
-    );
-  }
-
   return (
-    <View style={styles.row}>
-      <View style={styles.rowText}>
-        <Text style={[styles.rowTitle, !formule.actif && styles.archived]}>{formule.nom}</Text>
-        <Text style={styles.small}>{describe(formule)}</Text>
-        <Text style={styles.small}>
-          {formule.vendus === 0 ? 'Jamais vendue' : `Vendue ${formule.vendus} fois`}
-        </Text>
-        {error !== undefined && (
+    <TableRow
+      index={index}
+      cells={[
+        <View key="nom" style={styles.name}>
+          <Text style={[styles.rowTitle, !formule.actif && styles.archived]}>{formule.nom}</Text>
+          {formule.estEssai && <Tag label="Essai" tone="soft" />}
+          {!formule.actif && (formule.vendus === 0 ? <Tag label="En attente" /> : <Tag label="Archivée" tone="neutral" />)}
+        </View>,
+        <Text key="seances" style={styles.value}>
+          {formule.nbSeances === null ? 'Illimitées' : plural(formule.nbSeances, 'séance', 'séances')}
+        </Text>,
+        <Text key="validite" style={styles.value}>
+          {plural(formule.validiteSemaines, 'semaine', 'semaines')}
+        </Text>,
+        <Text key="prix" style={styles.value}>
+          {formatPrice(formule.prix)}
+        </Text>,
+        <Text key="vendue" style={styles.value}>
+          {formule.vendus === 0 ? 'Jamais' : `${formule.vendus} fois`}
+        </Text>,
+        <View key="actions" style={styles.actionCell}>
+          <View style={styles.actions}>
+            {formule.vendus === 0 && <LinkButton label="Modifier" onPress={() => setEditing(true)} />}
+            <LinkButton
+              label={formule.actif ? 'Archiver' : formule.vendus === 0 ? 'Mettre en vente' : 'Remettre en vente'}
+              onPress={toggle}
+            />
+          </View>
+          {formule.vendus > 0 && formule.actif && <Text style={styles.hint}>Vendue : archivez-la pour la changer</Text>}
+          {editing && (
+            <FormuleDialog
+              title={`Modifier ${formule.nom}`}
+              activites={activites}
+              formule={formule}
+              onClose={() => setEditing(false)}
+              onSaved={() => {
+                setEditing(false);
+                onChanged();
+              }}
+            />
+          )}
+        </View>,
+      ]}
+      detail={
+        error === undefined ? undefined : (
           <Text role="alert" style={styles.error}>
             {error}
           </Text>
-        )}
-      </View>
-      <View style={styles.tags}>
-        {formule.estEssai && <Tag label="Essai" tone="soft" />}
-        {!formule.actif && <Tag label="Archivée" tone="neutral" />}
-      </View>
-      <View style={styles.actions}>
-        {formule.vendus === 0 && <LinkButton label="Modifier" onPress={() => setEditing(true)} />}
-        <LinkButton label={formule.actif ? 'Archiver' : 'Remettre en vente'} onPress={toggle} />
-      </View>
-    </View>
+        )
+      }
+    />
   );
 }
 
 const styles = StyleSheet.create({
-  heading: {
-    maxWidth: 720,
-    gap: space.m,
-  },
-  newButton: {
-    width: '100%',
-    maxWidth: 340,
-  },
-  group: {
-    maxWidth: 720,
-    gap: space.s,
-  },
-  groupTitle: {
+  dialogTitle: {
     fontFamily: fonts.extrabold,
-    fontSize: 20,
+    fontSize: 30,
+    lineHeight: 32,
     textTransform: 'uppercase',
     color: colors.primary,
   },
-  row: {
+  done: {
+    maxWidth: 720,
+    fontFamily: fonts.semibold,
+    fontSize: 15,
+    color: colors.primary,
+  },
+  group: {
+    maxWidth: 1100,
+    gap: space.m,
+  },
+  name: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: space.m,
-    paddingVertical: space.m,
-    borderBottomWidth: sizes.border,
-    borderBottomColor: colors.border,
-  },
-  rowText: {
-    flexGrow: 1,
-    flexBasis: 240,
-    gap: space.xs,
+    gap: space.s,
   },
   rowTitle: {
     fontFamily: fonts.semibold,
@@ -207,14 +310,18 @@ const styles = StyleSheet.create({
   archived: {
     color: colors.muted,
   },
-  small: {
+  value: {
     fontFamily: fonts.regular,
-    fontSize: 14,
-    color: colors.muted,
+    fontSize: 15,
+    color: colors.text,
   },
-  tags: {
-    flexDirection: 'row',
-    gap: space.s,
+  actionCell: {
+    gap: space.xs,
+  },
+  hint: {
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    color: colors.muted,
   },
   actions: {
     flexDirection: 'row',

@@ -114,7 +114,10 @@ public static class FormuleEndpoints
         {
             return problem;
         }
-        var formule = new Formule { Actif = true };
+        // On an activity already online a new formula could be bought at once: it waits off sale until the admin
+        // has checked it. On an activity in preparation nobody can buy yet, so it goes on sale with the activity.
+        var activiteEnLigne = await db.Activites.Where(a => a.Id == request.ActiviteId).Select(a => a.Actif).SingleAsync(ct);
+        var formule = new Formule { Actif = !activiteEnLigne };
         Apply(formule, request, today);
         db.Formules.Add(formule);
         await db.SaveChangesAsync(ct);

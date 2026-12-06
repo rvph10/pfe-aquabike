@@ -8,6 +8,7 @@ import { ClientSearch } from '../../components/ClientSearch';
 import { LinkButton } from '../../components/LinkButton';
 import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
+import { SectionTitle } from '../../components/SectionTitle';
 import { StaffLayout } from '../../components/StaffLayout';
 import { Tag } from '../../components/Tag';
 import { TextField } from '../../components/TextField';
@@ -90,7 +91,9 @@ export default function Aujourdhui() {
   const [attempt, setAttempt] = useState(0);
   const reload = () => setAttempt((count) => count + 1);
   const listScroll = useRef<ScrollViewInstance>(null);
-  const rows = useRef(new Map<number, { y: number; height: number }>());
+  // Rows are placed within their list: the finished sessions' list starts lower in the scroll.
+  const rows = useRef(new Map<number, { y: number; height: number; finished: boolean }>());
+  const finishedTop = useRef(0);
   const listView = useRef({ offset: 0, height: 0 });
 
   // The banner or the day's default can pick a session out of the list's sight: the list scrolls to it.
@@ -98,8 +101,9 @@ export default function Aujourdhui() {
     const row = id === undefined ? undefined : rows.current.get(id);
     const { offset, height } = listView.current;
     if (row === undefined || height === 0) return;
-    if (row.y < offset) listScroll.current?.scrollTo({ y: row.y, animated: true });
-    else if (row.y + row.height > offset + height) listScroll.current?.scrollTo({ y: row.y + row.height - height, animated: true });
+    const top = row.y + (row.finished ? finishedTop.current : 0);
+    if (top < offset) listScroll.current?.scrollTo({ y: top, animated: true });
+    else if (top + row.height > offset + height) listScroll.current?.scrollTo({ y: top + row.height - height, animated: true });
   }, []);
   useEffect(() => reveal(selected), [reveal, selected]);
 
@@ -126,6 +130,50 @@ export default function Aujourdhui() {
     setJour(undefined);
     setSelected(undefined);
     setDay(next);
+  };
+
+  // Sessions over go to the end of the list: the desk works on the ones to come.
+  const now = Date.now();
+  const seances = jour?.seances ?? [];
+  const upcoming = seances.filter((seance) => new Date(seance.fin).getTime() > now);
+  const finished = seances.filter((seance) => new Date(seance.fin).getTime() <= now);
+
+  const renderSeance = (seance: SeanceDuJour, done: boolean) => {
+    const current = isNow(seance) && !seance.annulee;
+    const chosen = seance.id === selected;
+    return (
+      <Pressable
+        key={seance.id}
+        role="listitem"
+        accessibilityRole="button"
+        aria-selected={chosen}
+        disabled={seance.annulee}
+        onPress={() => setSelected(seance.id)}
+        onLayout={(event) => {
+          rows.current.set(seance.id, { ...event.nativeEvent.layout, finished: done });
+          if (chosen) reveal(seance.id);
+        }}
+        style={(state) => [
+          styles.seance,
+          current && styles.seanceNow,
+          chosen ? styles.seanceChosen : !seance.annulee && isActive(state) && styles.seanceHovered,
+        ]}
+      >
+        <View style={styles.seanceTop}>
+          <Text style={[styles.seanceTime, done && styles.seanceTimeDone, chosen && styles.onDark]}>
+            {formatTime(seance.debut)} – {formatTime(seance.fin)}
+          </Text>
+          {current && <Tag label="En cours" />}
+          {seance.annulee && <Tag label="Annulée" tone="neutral" />}
+        </View>
+        <Tag label={seance.activite} tone="soft" />
+        {!seance.annulee && (
+          <Text style={[styles.small, chosen && styles.onDark]}>
+            {seance.inscrits}/{seance.capacite} inscrits · {seance.pointes} pointés
+          </Text>
+        )}
+      </Pressable>
+    );
   };
 
   return (
@@ -163,45 +211,26 @@ export default function Aujourdhui() {
                 reveal(selected);
               }}
             >
-              <View role="list" style={styles.list}>
-                {jour.seances.map((seance) => {
-                  const current = isNow(seance) && !seance.annulee;
-                  const chosen = seance.id === selected;
-                  return (
-                    <Pressable
-                      key={seance.id}
-                      role="listitem"
-                      accessibilityRole="button"
-                      aria-selected={chosen}
-                      disabled={seance.annulee}
-                      onPress={() => setSelected(seance.id)}
-                      onLayout={(event) => {
-                        rows.current.set(seance.id, event.nativeEvent.layout);
-                        if (chosen) reveal(seance.id);
-                      }}
-                      style={(state) => [
-                        styles.seance,
-                        current && styles.seanceNow,
-                        chosen ? styles.seanceChosen : !seance.annulee && isActive(state) && styles.seanceHovered,
-                      ]}
-                    >
-                      <View style={styles.seanceTop}>
-                        <Text style={[styles.seanceTime, chosen && styles.onDark]}>
-                          {formatTime(seance.debut)} – {formatTime(seance.fin)}
-                        </Text>
-                        {current && <Tag label="En cours" />}
-                        {seance.annulee && <Tag label="Annulée" tone="neutral" />}
-                      </View>
-                      <Tag label={seance.activite} tone="soft" />
-                      {!seance.annulee && (
-                        <Text style={[styles.small, chosen && styles.onDark]}>
-                          {seance.inscrits}/{seance.capacite} inscrits · {seance.pointes} pointés
-                        </Text>
-                      )}
-                    </Pressable>
-                  );
-                })}
-              </View>
+              {upcoming.length > 0 && (
+                <View role="list" style={styles.list}>
+                  {upcoming.map((seance) => renderSeance(seance, false))}
+                </View>
+              )}
+              {finished.length > 0 && (
+                <>
+                  <View style={[styles.finishedTitle, upcoming.length > 0 && styles.finished]}>
+                    <SectionTitle>Terminées</SectionTitle>
+                  </View>
+                  <View
+                    role="list"
+                    accessibilityLabel="Séances terminées"
+                    style={styles.list}
+                    onLayout={(event) => (finishedTop.current = event.nativeEvent.layout.y)}
+                  >
+                    {finished.map((seance) => renderSeance(seance, true))}
+                  </View>
+                </>
+              )}
             </ScrollView>
             {selected !== undefined && <Attendance key={selected} seanceId={selected} onChanged={reload} />}
           </View>
@@ -603,6 +632,15 @@ const styles = StyleSheet.create({
     fontFamily: fonts.extrabold,
     fontSize: 16,
     color: colors.primary,
+  },
+  seanceTimeDone: {
+    color: colors.muted,
+  },
+  finishedTitle: {
+    paddingBottom: space.s,
+  },
+  finished: {
+    marginTop: space.l,
   },
   onDark: {
     color: colors.surface,

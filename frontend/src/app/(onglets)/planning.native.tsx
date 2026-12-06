@@ -158,6 +158,7 @@ export default function PlanningScreen() {
             onRange={goTo}
           />
 
+          {!signedIn && <Paragraph>Connectez-vous pour réserver une séance.</Paragraph>}
           {onDay(shown, selected).length === 0 ? (
             <Paragraph>
               {closed(selected) ? 'Pas de cours ces jours-là.' : `Pas de cours ${activity} ce jour-là. Choisissez un autre jour.`}
@@ -207,10 +208,10 @@ function SeanceRow({ seance, signedIn, onPress }: { seance: PlanningSeance; sign
         <Text style={[styles.activity, !open && styles.closed]}>{seance.activite}</Text>
         <Text style={styles.detail}>
           {minutes} min
-          {open && ` · ${signedIn ? placesLabel(seance.placesLibres, seance.capacite) : 'Se connecter pour réserver'}`}
+          {open && signedIn && ` · ${placesLabel(seance.placesLibres, seance.capacite)}`}
         </Text>
+        <SeanceStatus seance={seance} />
       </View>
-      <SeanceStatus seance={seance} />
       {open && <Text style={styles.chevron}>›</Text>}
     </Pressable>
   );
@@ -280,6 +281,7 @@ const styles = StyleSheet.create({
   },
   rowText: {
     flex: 1,
+    alignItems: 'flex-start',
     gap: 2,
   },
   activity: {

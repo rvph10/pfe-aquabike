@@ -64,6 +64,9 @@ export function AppHeader() {
     </View>
   );
 
+  // In the app the tab bar and the iOS header replace this one.
+  if (Platform.OS !== 'web') return null;
+
   return (
     // On phones the header starts below the notch.
     <View style={[styles.header, wide && styles.headerWide, { paddingTop: top + (wide ? space.l : space.m) }]}>

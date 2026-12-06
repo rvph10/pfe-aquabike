@@ -2,25 +2,25 @@ import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
 import { Linking, ScrollView, ScrollViewInstance, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import { api, ApiError } from '../api/client';
-import { useAuth } from '../auth/AuthProvider';
-import { useCart } from '../cart/CartProvider';
-import { ActivityCard } from '../components/ActivityCard';
-import { AppHeader } from '../components/AppHeader';
-import { Button } from '../components/Button';
-import { CartButtonSpacer } from '../components/CartButton';
-import { CoverImage } from '../components/CoverImage';
-import { LinkButton } from '../components/LinkButton';
-import { Paragraph } from '../components/Paragraph';
-import { Tag } from '../components/Tag';
-import { Title } from '../components/Title';
-import { ActiviteFormules, Formule } from '../data/formules';
-import { colors, fonts, sizes, space } from '../theme';
-import { formatPrice } from '../utils/prices';
+import { api, ApiError } from '../../api/client';
+import { useAuth } from '../../auth/AuthProvider';
+import { useCart } from '../../cart/CartProvider';
+import { ActivityCard } from '../../components/ActivityCard';
+import { AppHeader } from '../../components/AppHeader';
+import { Button } from '../../components/Button';
+import { CartButtonSpacer } from '../../components/CartButton';
+import { CoverImage } from '../../components/CoverImage';
+import { LinkButton } from '../../components/LinkButton';
+import { Paragraph } from '../../components/Paragraph';
+import { Tag } from '../../components/Tag';
+import { Title } from '../../components/Title';
+import { ActiviteFormules, Formule } from '../../data/formules';
+import { colors, fonts, sizes, space } from '../../theme';
+import { formatPrice } from '../../utils/prices';
 
 const WIDE = 900;
 const MAX_WIDTH = 1200;
-const PHOTO = require('../../assets/images/bassin.jpg');
+const PHOTO = require('../../../assets/images/bassin.jpg');
 const PHOTO_RATIO = 1000 / 1250;
 
 const paymentInfo = [

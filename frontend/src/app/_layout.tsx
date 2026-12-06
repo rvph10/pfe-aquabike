@@ -4,11 +4,22 @@ import { Poppins_700Bold } from '@expo-google-fonts/poppins/700Bold';
 import { Poppins_800ExtraBold } from '@expo-google-fonts/poppins/800ExtraBold';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
+import { Platform } from 'react-native';
 
 import { AuthProvider, isStaff, useAuth } from '../auth/AuthProvider';
 import { CartProvider } from '../cart/CartProvider';
 import { CartButton } from '../components/CartButton';
 import { CartDrawer } from '../components/CartDrawer';
+import { colors, fonts } from '../theme';
+
+// On a phone, screens opened above the tabs get the iOS header and its back button; the web keeps its own header.
+const pushed = {
+  headerShown: Platform.OS !== 'web',
+  headerBackTitle: 'Retour',
+  headerTintColor: colors.primary,
+  headerTitleStyle: { fontFamily: fonts.semibold, color: colors.text },
+  headerBackTitleStyle: { fontFamily: fonts.regular },
+};
 
 export default function RootLayout() {
   const [fontsLoaded] = useFonts({
@@ -42,21 +53,18 @@ function Screens() {
   return (
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Protected guard={!signedIn || !profileRequired} redirectTo={fallback}>
-        <Stack.Screen name="index" />
-        <Stack.Screen name="planning" />
-        <Stack.Screen name="place/[jeton]" />
+        <Stack.Screen name="(onglets)" />
+        <Stack.Screen name="place/[jeton]" options={{ ...pushed, title: 'Place libérée' }} />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn} redirectTo={fallback}>
         <Stack.Screen name="login" />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && !profileRequired} redirectTo={fallback}>
-        <Stack.Screen name="paiement" />
-        <Stack.Screen name="paiement-reussi" />
-        <Stack.Screen name="declarer-maladie" />
-        <Stack.Screen name="profil" />
-        <Stack.Screen name="seance/[id]" />
-        <Stack.Screen name="mes-reservations" />
-        <Stack.Screen name="mes-cartes" />
+        <Stack.Screen name="paiement" options={{ ...pushed, title: 'Paiement' }} />
+        {/* Nothing to go back to once paid. */}
+        <Stack.Screen name="paiement-reussi" options={{ ...pushed, title: 'Paiement', headerBackVisible: false, gestureEnabled: false }} />
+        <Stack.Screen name="declarer-maladie" options={{ ...pushed, title: 'Déclarer une maladie' }} />
+        <Stack.Screen name="seance/[id]" options={{ ...pushed, title: 'Séance' }} />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && isStaff(roles)} redirectTo={fallback}>
         <Stack.Screen name="accueil/aujourdhui" />

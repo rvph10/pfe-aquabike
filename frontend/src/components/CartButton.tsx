@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { usePathname } from 'expo-router';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { isStaffOnly, useAuth } from '../auth/AuthProvider';
@@ -9,6 +9,9 @@ import { colors, fonts, space } from '../theme';
 
 const SIZE = space.huge;
 const BADGE = 24;
+// In the app these screens sit above the iOS tab bar, 49 pt above the home indicator area: the button moves up above it.
+const TAB_SCREENS = ['/', '/planning', '/mes-reservations', '/mes-cartes', '/compte', '/profil'];
+const TAB_BAR = 49;
 
 function useVisible() {
   const { count, isOpen } = useCart();
@@ -25,6 +28,8 @@ function useVisible() {
 export function CartButton() {
   const { count, open } = useCart();
   const { bottom } = useSafeAreaInsets();
+  const pathname = usePathname();
+  const above = Platform.OS !== 'web' && TAB_SCREENS.includes(pathname) ? TAB_BAR : 0;
 
   if (!useVisible()) return null;
 
@@ -33,7 +38,7 @@ export function CartButton() {
       accessibilityRole="button"
       accessibilityLabel={`Panier, ${count} ${count === 1 ? 'formule' : 'formules'}`}
       onPress={open}
-      style={({ pressed }) => [styles.button, { bottom: bottom + space.l }, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.button, { bottom: bottom + above + space.l }, pressed && styles.pressed]}
     >
       {({ pressed }) => (
         <>

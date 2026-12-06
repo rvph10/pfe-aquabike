@@ -100,7 +100,7 @@ export default function Home() {
             <Tag label="Aqualine · Tubize" />
             <Title color={colors.surface}>{signedIn ? (me?.prenom ? `Bonjour ${me.prenom}` : 'Bonjour') : "Le sport dans l'eau"}</Title>
             <Paragraph style={styles.heroParagraph}>
-              Aquabike, aquagym senior et aquapower dans un bassin chauffé. Réservez votre place en ligne, annulez si besoin, prenez la place libérée.
+              Des cours collectifs dans un bassin chauffé. Réservez votre place en ligne, annulez si besoin, prenez la place libérée.
             </Paragraph>
             <View style={styles.heroButtons}>
               <View style={styles.heroButton}>
@@ -122,7 +122,7 @@ export default function Home() {
           <View style={[wide && styles.row, styles.intro]}>
             <View style={styles.introText}>
               <Title>Tarifs & abonnements</Title>
-              <Paragraph>Trois activités. À la séance ou en formule, à vous de choisir.</Paragraph>
+              <Paragraph>À la séance ou en formule, à vous de choisir.</Paragraph>
             </View>
             <Text style={styles.facts}>45 min par cours</Text>
           </View>
@@ -141,13 +141,14 @@ export default function Home() {
           ) : activities.length === 0 ? (
             <Paragraph>Aucune formule en vente pour le moment. Renseignez-vous à l'accueil.</Paragraph>
           ) : (
-            <View style={[wide && styles.row, styles.grid]}>
+            <View style={wide ? styles.grid : styles.list}>
               {activities.map((activity) => (
                 <ActivityCard
                   key={activity.id}
                   activity={activity}
                   selected={selection[activity.id] ?? null}
                   onSelect={(formule) => select(activity, formule)}
+                  wide={wide}
                 />
               ))}
             </View>
@@ -329,6 +330,9 @@ const styles = StyleSheet.create({
   grid: {
     alignItems: 'stretch',
     gap: space.xl,
+  },
+  list: {
+    gap: space.s,
   },
   info: {
     flex: 1,

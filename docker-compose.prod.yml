@@ -26,6 +26,10 @@ services:
       # Coolify generates this random value once and keeps it between deploys.
       Auth__CodeKey: ${SERVICE_BASE64_64_AUTHCODEKEY}
       Cors__Origins__0: ${WEB_URL}
+      # Stripe test keys, set in Coolify. Stripe sends the client back to the website after paying.
+      Stripe__SecretKey: ${STRIPE_SECRET_KEY}
+      Stripe__WebhookSecret: ${STRIPE_WEBHOOK_SECRET}
+      Stripe__ReturnUrl: ${WEB_URL}
       # Only Traefik can reach the API, so its X-Forwarded-* headers are trusted.
       ASPNETCORE_FORWARDEDHEADERS_ENABLED: "true"
     volumes:
@@ -41,6 +45,7 @@ services:
       context: ./frontend
       args:
         EXPO_PUBLIC_API_URL: ${API_URL}
+        EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY: ${STRIPE_PUBLISHABLE_KEY}
 
   mailpit:
     image: axllent/mailpit

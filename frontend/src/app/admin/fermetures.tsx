@@ -6,10 +6,10 @@ import { api, ApiError } from '../../api/client';
 import { Button } from '../../components/Button';
 import { DateField } from '../../components/DateField';
 import { LinkButton } from '../../components/LinkButton';
+import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
 import { StaffLayout } from '../../components/StaffLayout';
 import { TextField } from '../../components/TextField';
-import { Title } from '../../components/Title';
 import { colors, fonts, sizes, space } from '../../theme';
 import { Day, formatLongDay, formatRange, today } from '../../utils/dates';
 
@@ -28,6 +28,13 @@ type Created = {
 
 function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
+}
+
+// "Du jeudi 24 décembre au vendredi 1 janvier, 9 jours": read back before saving, a wrong day cancels real sessions.
+function describePeriod(debut: Day, fin: Day): string {
+  const day = (date: Day) => formatLongDay(date).charAt(0).toLowerCase() + formatLongDay(date).slice(1);
+  const days = Math.round((Date.parse(`${fin}T00:00:00Z`) - Date.parse(`${debut}T00:00:00Z`)) / 86_400_000) + 1;
+  return debut === fin ? `Le ${day(debut)}, 1 jour` : `Du ${day(debut)} au ${day(fin)}, ${days} jours`;
 }
 
 // B5 (UC23): the admin closes the centre for a period. Sessions already planned on it are cancelled.
@@ -95,75 +102,78 @@ export default function Fermetures() {
 
   return (
     <StaffLayout active="fermetures">
-      <View style={styles.heading}>
-        <Title>Fermetures</Title>
+      <PageHeader title="Fermetures">
         <Paragraph>
           Aucune séance n'est prévue pendant une fermeture. Les séances déjà planifiées sur la période sont annulées et les inscrits
           reçoivent un email. Leurs séances leur sont rendues.
         </Paragraph>
-      </View>
+      </PageHeader>
 
-      <View style={styles.form}>
-        <View style={styles.row}>
-          <View style={styles.cell}>
-            <DateField label="Premier jour" value={debut} onChange={setDebut} minimumDate={now} initialDate={now} error={errors.debut} />
+      <View style={styles.columns}>
+        <View style={styles.form}>
+          <View style={styles.row}>
+            <View style={styles.cell}>
+              <DateField label="Premier jour" value={debut} onChange={setDebut} minimumDate={now} initialDate={now} error={errors.debut} />
+            </View>
+            <View style={styles.cell}>
+              <DateField
+                label="Dernier jour"
+                value={fin}
+                onChange={setFin}
+                minimumDate={debut ?? now}
+                initialDate={debut ?? now}
+                error={errors.fin}
+              />
+            </View>
           </View>
-          <View style={styles.cell}>
-            <DateField
-              label="Dernier jour"
-              value={fin}
-              onChange={setFin}
-              minimumDate={debut ?? now}
-              initialDate={debut ?? now}
-              error={errors.fin}
-            />
-          </View>
-        </View>
-        <TextField label="Motif" value={motif} onChangeText={setMotif} maxLength={120} error={errors.motif} />
-        {formError !== undefined && (
-          <Text role="alert" style={styles.error}>
-            {formError}
-          </Text>
-        )}
-        {done !== undefined && (
-          <Text role="status" style={styles.done}>
-            {done}
-          </Text>
-        )}
-        <View style={styles.row}>
-          <View style={styles.cell}>
+          {debut !== null && fin !== null && fin >= debut && (
+            <Text role="status" style={styles.period}>
+              {describePeriod(debut, fin)}
+            </Text>
+          )}
+          <TextField label="Motif" value={motif} onChangeText={setMotif} maxLength={120} error={errors.motif} />
+          {formError !== undefined && (
+            <Text role="alert" style={styles.error}>
+              {formError}
+            </Text>
+          )}
+          {done !== undefined && (
+            <Text role="status" style={styles.done}>
+              {done}
+            </Text>
+          )}
+          <View style={styles.submit}>
             <Button label="Enregistrer la fermeture" loading={sending} onPress={submit} />
           </View>
-          <View style={styles.cell} />
         </View>
-      </View>
 
-      <View style={styles.list}>
-        <Text role="heading" style={styles.listTitle}>
-          Fermetures à venir
-        </Text>
-        {fermetures === undefined ? (
-          loadError === undefined ? (
-            <Paragraph>Chargement…</Paragraph>
+        <View style={styles.list}>
+          <Text role="heading" style={styles.listTitle}>
+            Fermetures à venir
+          </Text>
+          {fermetures === undefined ? (
+            loadError === undefined ? (
+              <Paragraph>Chargement…</Paragraph>
+            ) : (
+              <Text role="alert" style={styles.error}>
+                {loadError}
+              </Text>
+            )
+          ) : fermetures.length === 0 ? (
+            <Paragraph>Aucune fermeture prévue.</Paragraph>
           ) : (
-            <Text role="alert" style={styles.error}>
-              {loadError}
-            </Text>
-          )
-        ) : fermetures.length === 0 ? (
-          <Paragraph>Aucune fermeture prévue.</Paragraph>
-        ) : (
-          fermetures.map((fermeture) => (
-            <FermetureRow
-              key={fermeture.id}
-              fermeture={fermeture}
-              onDeleted={(message) => {
-                setDone(message);
-                setAttempt((count) => count + 1);
-              }}
-            />
-          ))
-        )}
+            fermetures.map((fermeture) => (
+              <FermetureRow
+                key={fermeture.id}
+                fermeture={fermeture}
+                onDeleted={(message) => {
+                  setDone(message);
+                  setAttempt((count) => count + 1);
+                }}
+              />
+            ))
+          )}
+        </View>
       </View>
     </StaffLayout>
   );
@@ -242,13 +252,28 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space.l,
   },
-  heading: {
-    maxWidth: 720,
-    gap: space.m,
+  columns: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'flex-start',
+    gap: space.xxxl,
   },
   form: {
-    maxWidth: 720,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 420,
+    maxWidth: 620,
     gap: space.xl,
+  },
+  period: {
+    padding: space.l,
+    fontFamily: fonts.semibold,
+    fontSize: 16,
+    color: colors.primary,
+    backgroundColor: colors.surfaceAlt,
+  },
+  submit: {
+    maxWidth: 340,
   },
   row: {
     flexDirection: 'row',
@@ -270,10 +295,10 @@ const styles = StyleSheet.create({
     color: colors.primary,
   },
   list: {
-    maxWidth: 720,
-    paddingTop: space.xl,
-    borderTopWidth: sizes.border,
-    borderTopColor: colors.border,
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 320,
+    maxWidth: 520,
   },
   listTitle: {
     paddingBottom: space.m,

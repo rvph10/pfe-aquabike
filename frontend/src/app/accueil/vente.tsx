@@ -1,11 +1,13 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View, ViewStyle } from 'react-native';
 
 import { api, ApiError } from '../../api/client';
+import { ActivityTabs } from '../../components/ActivityTabs';
 import { Button } from '../../components/Button';
 import { ClientSearch, ClientSummary, describeClient } from '../../components/ClientSearch';
 import { LinkButton } from '../../components/LinkButton';
+import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
 import { StaffLayout } from '../../components/StaffLayout';
 import { Tag } from '../../components/Tag';
@@ -142,10 +144,9 @@ export default function SaleScreen() {
 
   return (
     <StaffLayout active="vente">
-      <View style={styles.heading}>
-        <Title>Vente</Title>
+      <PageHeader title="Vente">
         <Paragraph>Espèces ou QR code : il n'y a pas de terminal de paiement à l'accueil.</Paragraph>
-      </View>
+      </PageHeader>
 
       <View style={[styles.layout, wide && styles.layoutWide]}>
         <View style={styles.steps}>
@@ -181,25 +182,14 @@ export default function SaleScreen() {
             <Paragraph>Chargement des formules…</Paragraph>
           ) : (
             <>
-              <View role="radiogroup" accessibilityLabel="Activités" style={styles.chips}>
-                {activities.map((name) => {
-                  const checked = name === activity;
-                  return (
-                    <Pressable
-                      key={name}
-                      accessibilityRole="radio"
-                      aria-checked={checked}
-                      onPress={() => {
-                        setActivity(name);
-                        setFormule(null);
-                      }}
-                      style={(state) => [styles.chip, checked ? styles.chipChecked : isActive(state) && styles.chipHovered]}
-                    >
-                      <Text style={[styles.chipLabel, checked && styles.chipLabelChecked]}>{name}</Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
+              <ActivityTabs
+                activities={activities}
+                value={activity}
+                onChange={(name) => {
+                  setActivity(name);
+                  setFormule(null);
+                }}
+              />
               <View role="radiogroup" accessibilityLabel="Formules" style={styles.options}>
                 {choices.map((choice) => {
                   const checked = choice.id === formule?.id;
@@ -261,7 +251,7 @@ export default function SaleScreen() {
           )}
         </View>
 
-        <View style={[styles.summary, wide && styles.summaryWide]}>
+        <View style={[styles.summary, wide && styles.summaryWide, wide && sticky]}>
           <Text role="heading" style={styles.subtitle}>
             Récapitulatif
           </Text>
@@ -315,10 +305,11 @@ function Step({ number, title }: { number: number; title: string }) {
   );
 }
 
+// The summary stays in view while the steps scroll, so the amount is checked against it.
+// React Native has no sticky position: only the web build gets it, straight to CSS.
+const sticky = Platform.OS === 'web' ? ({ position: 'sticky', top: space.xl } as unknown as ViewStyle) : undefined;
+
 const styles = StyleSheet.create({
-  heading: {
-    gap: space.m,
-  },
   layout: {
     gap: space.xxl,
   },
@@ -379,19 +370,6 @@ const styles = StyleSheet.create({
     lineHeight: 21,
     color: colors.muted,
   },
-  chips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: space.s,
-  },
-  chip: {
-    minHeight: sizes.touch,
-    justifyContent: 'center',
-    paddingHorizontal: space.l,
-    borderWidth: sizes.border,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-  },
   chipChecked: {
     borderColor: colors.primary,
     backgroundColor: colors.primary,
@@ -399,11 +377,6 @@ const styles = StyleSheet.create({
   chipHovered: {
     borderColor: colors.primary,
     backgroundColor: colors.surfaceAlt,
-  },
-  chipLabel: {
-    fontFamily: fonts.semibold,
-    fontSize: 14,
-    color: colors.primary,
   },
   chipLabelChecked: {
     color: colors.surface,

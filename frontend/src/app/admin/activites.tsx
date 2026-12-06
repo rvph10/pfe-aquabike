@@ -1,17 +1,19 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { api, ApiError } from '../../api/client';
+import { ActivityTabs } from '../../components/ActivityTabs';
 import { Button } from '../../components/Button';
 import { Choices } from '../../components/Choices';
 import { FormuleForm } from '../../components/FormuleForm';
 import { LinkButton } from '../../components/LinkButton';
+import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
 import { StaffLayout } from '../../components/StaffLayout';
 import { Tag } from '../../components/Tag';
 import { TextField } from '../../components/TextField';
-import { Title } from '../../components/Title';
+import { isActive } from '../../components/isActive';
 import { colors, fonts, sizes, space } from '../../theme';
 
 type Creneau = {
@@ -35,6 +37,9 @@ type Activite = {
 };
 
 const days = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
+
+// Below this width the slot panel goes under the week instead of beside it.
+const SIDE_PANEL = 1200;
 const dayChoices = days.map((label, index) => ({ key: index + 1, label: label.slice(0, 3) }));
 const delayChoices = [
   { key: 0, label: 'Le jour même' },
@@ -67,6 +72,7 @@ export default function Activites() {
   const [activites, setActivites] = useState<Activite[]>();
   const [loadError, setLoadError] = useState<string>();
   const [creating, setCreating] = useState(false);
+  const [chosenId, setChosenId] = useState<number>();
   const [attempt, setAttempt] = useState(0);
   const reload = () => setAttempt((count) => count + 1);
 
@@ -86,17 +92,23 @@ export default function Activites() {
     }, [attempt]),
   );
 
+  // Activities in preparation first: they still need the admin.
+  const sorted = activites === undefined ? [] : [...activites].sort((a, b) => Number(a.actif) - Number(b.actif));
+  const shown = sorted.find((activite) => activite.id === chosenId) ?? sorted[0];
+
   return (
     <StaffLayout active="activites">
-      <View style={styles.heading}>
-        <Title>Activités</Title>
+      <PageHeader
+        title="Activités"
+        action={creating ? undefined : <Button label="Nouvelle activité" onPress={() => setCreating(true)} />}
+      >
         <Paragraph>
           Les changements s'appliquent aussi aux séances déjà planifiées. Une séance avec des inscrits n'est jamais retirée :
           annulez-la depuis son écran pour prévenir les inscrits.
         </Paragraph>
-      </View>
+      </PageHeader>
 
-      {creating ? (
+      {creating && (
         <View style={styles.creating}>
           <Paragraph>
             L'activité reste hors ligne pendant sa préparation. Ajoutez ensuite ses formules et ses créneaux, puis mettez-la
@@ -107,13 +119,10 @@ export default function Activites() {
             onCancel={() => setCreating(false)}
             onSaved={() => {
               setCreating(false);
+              setChosenId(undefined);
               reload();
             }}
           />
-        </View>
-      ) : (
-        <View style={styles.newButton}>
-          <Button label="Nouvelle activité" variant="secondary" onPress={() => setCreating(true)} />
         </View>
       )}
 
@@ -125,11 +134,17 @@ export default function Activites() {
             {loadError}
           </Text>
         )
+      ) : shown === undefined ? (
+        <Paragraph>Aucune activité.</Paragraph>
       ) : (
-        // Activities in preparation first: they still need the admin.
-        [...activites]
-          .sort((a, b) => Number(a.actif) - Number(b.actif))
-          .map((activite) => <ActiviteCard key={activite.id} activite={activite} onChanged={reload} />)
+        <>
+          <ActivityTabs
+            activities={sorted.map((activite) => activite.nom)}
+            value={shown.nom}
+            onChange={(nom) => setChosenId(sorted.find((activite) => activite.nom === nom)?.id)}
+          />
+          <ActiviteCard key={shown.id} activite={shown} onChanged={reload} />
+        </>
       )}
     </StaffLayout>
   );
@@ -199,15 +214,17 @@ function ActiviteCard({ activite, onChanged }: { activite: Activite; onChanged: 
               : `${activite.formulesEnVente} ${activite.formulesEnVente === 1 ? 'formule' : 'formules'} en vente. Les formules se modifient dans l'écran Formules.`}
           </Paragraph>
           {addingFormule ? (
-            <FormuleForm
-              title="Nouvelle formule"
-              activite={activite}
-              onCancel={() => setAddingFormule(false)}
-              onSaved={() => {
-                setAddingFormule(false);
-                onChanged();
-              }}
-            />
+            <View style={styles.form}>
+              <FormuleForm
+                title="Nouvelle formule"
+                activite={activite}
+                onCancel={() => setAddingFormule(false)}
+                onSaved={() => {
+                  setAddingFormule(false);
+                  onChanged();
+                }}
+              />
+            </View>
           ) : (
             <LinkButton label="Ajouter une formule" onPress={() => setAddingFormule(true)} />
           )}
@@ -216,22 +233,7 @@ function ActiviteCard({ activite, onChanged }: { activite: Activite; onChanged: 
 
       <View style={styles.slots}>
         <Text style={styles.slotsTitle}>{activite.actif ? 'Créneaux de la semaine' : 'Étape 3 · Créneaux de la semaine'}</Text>
-        {activite.creneaux.length === 0 && <Paragraph>Aucun créneau.</Paragraph>}
-        {activite.creneaux.map((creneau) => (
-          <CreneauRow key={creneau.id} creneau={creneau} onChanged={onChanged} />
-        ))}
-        {adding ? (
-          <CreneauForm
-            activiteId={activite.id}
-            onCancel={() => setAdding(false)}
-            onSaved={() => {
-              setAdding(false);
-              onChanged();
-            }}
-          />
-        ) : (
-          <LinkButton label="Ajouter un créneau" onPress={() => setAdding(true)} />
-        )}
+        <SlotWeek activite={activite} onChanged={onChanged} />
       </View>
 
       {!activite.actif && (
@@ -331,7 +333,85 @@ function ActiviteForm({
   );
 }
 
-function CreneauRow({ creneau, onChanged }: { creneau: Creneau; onChanged: () => void }) {
+// The week of an activity, one column per day. A slot opens its panel: deadline, stop or resume.
+function SlotWeek({ activite, onChanged }: { activite: Activite; onChanged: () => void }) {
+  const { width } = useWindowDimensions();
+  const [selectedId, setSelectedId] = useState<number>();
+  const [adding, setAdding] = useState(false);
+  const columns = activite.creneaux.some((creneau) => creneau.jourSemaine === 7) ? [1, 2, 3, 4, 5, 6, 7] : [1, 2, 3, 4, 5, 6];
+  const selected = activite.creneaux.find((creneau) => creneau.id === selectedId);
+
+  return (
+    <View style={[styles.week, width >= SIDE_PANEL && styles.weekWide]}>
+      <View style={styles.weekGrid}>
+        <View style={styles.days}>
+          {columns.map((day) => (
+            <View key={day} style={styles.day}>
+              <Text style={styles.dayName}>{days[day - 1].slice(0, 3)}</Text>
+              {activite.creneaux
+                .filter((creneau) => creneau.jourSemaine === day)
+                .sort((a, b) => a.heureDebut.localeCompare(b.heureDebut))
+                .map((creneau) => {
+                  const chosen = creneau.id === selectedId;
+                  return (
+                    <Pressable
+                      key={creneau.id}
+                      accessibilityRole="button"
+                      accessibilityLabel={`${days[day - 1]} ${showTime(creneau.heureDebut)}${creneau.actif ? '' : ', arrêté'}`}
+                      aria-selected={chosen}
+                      onPress={() => {
+                        setAdding(false);
+                        setSelectedId(creneau.id);
+                      }}
+                      style={(state) => [
+                        styles.slotButton,
+                        !creneau.actif && styles.slotButtonStopped,
+                        chosen ? styles.slotButtonChosen : isActive(state) && styles.slotButtonHovered,
+                      ]}
+                    >
+                      <Text style={[styles.slotTime, !creneau.actif && styles.slotStopped, chosen && styles.slotTimeChosen]}>
+                        {showTime(creneau.heureDebut)}
+                      </Text>
+                      {!creneau.actif && <Text style={[styles.small, chosen && styles.slotTimeChosen]}>Arrêté</Text>}
+                    </Pressable>
+                  );
+                })}
+            </View>
+          ))}
+        </View>
+        {activite.creneaux.length === 0 && <Paragraph>Aucun créneau.</Paragraph>}
+        {!adding && (
+          <LinkButton
+            label="Ajouter un créneau"
+            onPress={() => {
+              setSelectedId(undefined);
+              setAdding(true);
+            }}
+          />
+        )}
+      </View>
+
+      <View style={[styles.panel, width >= SIDE_PANEL && styles.panelWide]}>
+        {adding ? (
+          <CreneauForm
+            activiteId={activite.id}
+            onCancel={() => setAdding(false)}
+            onSaved={() => {
+              setAdding(false);
+              onChanged();
+            }}
+          />
+        ) : selected === undefined ? (
+          <Paragraph>Choisissez un créneau pour modifier son délai d'annulation ou l'arrêter.</Paragraph>
+        ) : (
+          <SlotPanel key={selected.id} creneau={selected} onChanged={onChanged} />
+        )}
+      </View>
+    </View>
+  );
+}
+
+function SlotPanel({ creneau, onChanged }: { creneau: Creneau; onChanged: () => void }) {
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -362,23 +442,21 @@ function CreneauRow({ creneau, onChanged }: { creneau: Creneau; onChanged: () =>
   }
 
   return (
-    <View style={styles.slot}>
-      <View style={styles.slotText}>
-        <Text style={[styles.slotTime, !creneau.actif && styles.slotStopped]}>
-          {days[creneau.jourSemaine - 1]} · {showTime(creneau.heureDebut)}
-        </Text>
-        <Text style={styles.small}>{deadlineLabel(creneau)}</Text>
-        {error !== undefined && (
-          <Text role="alert" style={styles.error}>
-            {error}
-          </Text>
-        )}
-      </View>
+    <View style={styles.slotPanel}>
+      <Text role="heading" style={styles.formTitle}>
+        {days[creneau.jourSemaine - 1]} · {showTime(creneau.heureDebut)}
+      </Text>
       {!creneau.actif && <Tag label="Arrêté" tone="neutral" />}
+      <Text style={styles.small}>{deadlineLabel(creneau)}</Text>
       <View style={styles.actions}>
         {creneau.actif && <LinkButton label="Modifier le délai" onPress={() => setEditing(true)} />}
-        <LinkButton label={creneau.actif ? 'Arrêter' : 'Reprendre'} onPress={toggle} />
+        <LinkButton label={creneau.actif ? 'Arrêter le créneau' : 'Reprendre le créneau'} onPress={toggle} />
       </View>
+      {error !== undefined && (
+        <Text role="alert" style={styles.error}>
+          {error}
+        </Text>
+      )}
     </View>
   );
 }
@@ -493,16 +571,8 @@ const styles = StyleSheet.create({
     width: '100%',
     maxWidth: 340,
   },
-  heading: {
-    maxWidth: 720,
-    gap: space.m,
-  },
-  newButton: {
-    width: '100%',
-    maxWidth: 340,
-  },
   card: {
-    maxWidth: 720,
+    maxWidth: 1100,
     gap: space.l,
     padding: space.xl,
     borderWidth: sizes.border,
@@ -540,19 +610,66 @@ const styles = StyleSheet.create({
     textTransform: 'uppercase',
     color: colors.muted,
   },
-  slot: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: space.m,
-    paddingVertical: space.s,
-    borderBottomWidth: sizes.border,
-    borderBottomColor: colors.border,
+  week: {
+    gap: space.xl,
   },
-  slotText: {
-    flexGrow: 1,
-    flexBasis: 220,
+  weekWide: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  weekGrid: {
+    flex: 1,
+    gap: space.l,
+  },
+  days: {
+    flexDirection: 'row',
     gap: space.xs,
+  },
+  day: {
+    flex: 1,
+    gap: space.xs,
+  },
+  dayName: {
+    paddingBottom: space.xs,
+    textAlign: 'center',
+    fontFamily: fonts.bold,
+    fontSize: 12,
+    letterSpacing: 1,
+    textTransform: 'uppercase',
+    color: colors.primary,
+  },
+  slotButton: {
+    minHeight: sizes.touch,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: space.xs,
+    borderWidth: sizes.border,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  slotButtonStopped: {
+    backgroundColor: colors.surfaceAlt,
+  },
+  slotButtonHovered: {
+    borderColor: colors.primary,
+  },
+  slotButtonChosen: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primary,
+  },
+  slotTimeChosen: {
+    color: colors.surface,
+  },
+  panel: {
+    gap: space.l,
+  },
+  panelWide: {
+    width: 360,
+  },
+  slotPanel: {
+    gap: space.s,
+    padding: space.l,
+    backgroundColor: colors.surfaceAlt,
   },
   slotTime: {
     fontFamily: fonts.semibold,

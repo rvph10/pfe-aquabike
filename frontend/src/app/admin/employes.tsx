@@ -5,11 +5,12 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { api, ApiError } from '../../api/client';
 import { Button } from '../../components/Button';
 import { LinkButton } from '../../components/LinkButton';
+import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
 import { StaffLayout } from '../../components/StaffLayout';
+import { Column, Table, TableRow } from '../../components/Table';
 import { Tag } from '../../components/Tag';
 import { TextField } from '../../components/TextField';
-import { Title } from '../../components/Title';
 import { colors, fonts, sizes, space } from '../../theme';
 
 type Role = 'admin' | 'accueil';
@@ -33,6 +34,9 @@ const roleChoices: { key: Role; label: string }[] = [
   { key: 'accueil', label: roleLabels.accueil },
   { key: 'admin', label: roleLabels.admin },
 ];
+
+const TABLE = 640;
+const COLUMNS: Column[] = [{ label: 'Employé' }, { label: 'Rôle', width: 190 }, { label: 'Statut', width: 180 }, { label: '', width: 190 }];
 
 function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
@@ -70,10 +74,9 @@ export default function Employes() {
 
   return (
     <StaffLayout active="employes">
-      <View style={styles.heading}>
-        <Title>Employés</Title>
+      <PageHeader title="Employés">
         {employes !== undefined && <Paragraph>{summary(employes)}</Paragraph>}
-      </View>
+      </PageHeader>
 
       <View style={styles.columns}>
         <View style={styles.list}>
@@ -86,7 +89,11 @@ export default function Employes() {
               </Text>
             )
           ) : (
-            employes.map((employe) => <EmployeRow key={employe.id} employe={employe} onChanged={reload} />)
+            <Table label="Employés" columns={COLUMNS} minWidth={TABLE}>
+              {employes.map((employe, index) => (
+                <EmployeRow key={employe.id} index={index} employe={employe} onChanged={reload} />
+              ))}
+            </Table>
           )}
         </View>
 
@@ -98,7 +105,7 @@ export default function Employes() {
   );
 }
 
-function EmployeRow({ employe, onChanged }: { employe: Employe; onChanged: () => void }) {
+function EmployeRow({ index, employe, onChanged }: { index: number; employe: Employe; onChanged: () => void }) {
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string>();
   const [sending, setSending] = useState(false);
@@ -117,45 +124,48 @@ function EmployeRow({ employe, onChanged }: { employe: Employe; onChanged: () =>
     }
   };
 
-  if (editing) {
-    return (
-      <EmployeForm
-        title={`Modifier ${employe.prenom} ${employe.nom}`}
-        employe={employe}
-        onCancel={() => setEditing(false)}
-        onSaved={() => {
-          setEditing(false);
-          onChanged();
-        }}
-      />
-    );
-  }
-
   return (
-    <View style={styles.row}>
-      <View style={styles.rowText}>
-        <Text style={[styles.rowTitle, !employe.actif && styles.inactive]}>
-          {employe.prenom} {employe.nom}
-        </Text>
-        <Text style={styles.small}>{employe.email}</Text>
-        <Text style={styles.small}>{roleLabels[employe.role]}</Text>
-        {error !== undefined && (
+    <TableRow
+      index={index}
+      cells={[
+        <View key="nom" style={styles.person}>
+          <Text style={[styles.rowTitle, !employe.actif && styles.inactive]}>
+            {employe.prenom} {employe.nom}
+          </Text>
+          <Text style={styles.small}>{employe.email}</Text>
+        </View>,
+        <Text key="role" style={styles.value}>
+          {roleLabels[employe.role]}
+        </Text>,
+        <View key="statut" style={styles.tags}>
+          {employe.actif ? <Tag label="Actif" /> : <Tag label="Désactivé" tone="neutral" />}
+          {employe.moi && <Tag label="Vous" tone="soft" />}
+        </View>,
+        <View key="actions" style={styles.actions}>
+          {!editing && <LinkButton label="Modifier" onPress={() => setEditing(true)} />}
+          {!employe.moi && (
+            <LinkButton label={sending ? 'Un instant…' : employe.actif ? 'Désactiver' : 'Réactiver'} onPress={toggle} />
+          )}
+        </View>,
+      ]}
+      detail={
+        editing ? (
+          <EmployeForm
+            title={`Modifier ${employe.prenom} ${employe.nom}`}
+            employe={employe}
+            onCancel={() => setEditing(false)}
+            onSaved={() => {
+              setEditing(false);
+              onChanged();
+            }}
+          />
+        ) : error !== undefined ? (
           <Text role="alert" style={styles.error}>
             {error}
           </Text>
-        )}
-      </View>
-      <View style={styles.tags}>
-        {employe.actif ? <Tag label="Actif" /> : <Tag label="Désactivé" tone="neutral" />}
-        {employe.moi && <Tag label="Vous" tone="soft" />}
-      </View>
-      <View style={styles.actions}>
-        <LinkButton label="Modifier" onPress={() => setEditing(true)} />
-        {!employe.moi && (
-          <LinkButton label={sending ? 'Un instant…' : employe.actif ? 'Désactiver' : 'Réactiver'} onPress={toggle} />
-        )}
-      </View>
-    </View>
+        ) : undefined
+      }
+    />
   );
 }
 
@@ -291,10 +301,6 @@ function EmployeForm({
 }
 
 const styles = StyleSheet.create({
-  heading: {
-    maxWidth: 720,
-    gap: space.m,
-  },
   columns: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -306,7 +312,6 @@ const styles = StyleSheet.create({
     flexShrink: 1,
     flexBasis: 480,
     minWidth: 0,
-    maxWidth: 720,
   },
   side: {
     flexGrow: 1,
@@ -314,18 +319,7 @@ const styles = StyleSheet.create({
     maxWidth: 400,
     gap: space.m,
   },
-  row: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: space.m,
-    paddingVertical: space.m,
-    borderBottomWidth: sizes.border,
-    borderBottomColor: colors.border,
-  },
-  rowText: {
-    flexGrow: 1,
-    flexBasis: 220,
+  person: {
     gap: space.xs,
   },
   rowTitle: {
@@ -336,6 +330,11 @@ const styles = StyleSheet.create({
   inactive: {
     color: colors.muted,
   },
+  value: {
+    fontFamily: fonts.regular,
+    fontSize: 15,
+    color: colors.text,
+  },
   small: {
     fontFamily: fonts.regular,
     fontSize: 14,
@@ -343,6 +342,7 @@ const styles = StyleSheet.create({
   },
   tags: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: space.s,
   },
   actions: {

@@ -1,10 +1,11 @@
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { Image, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { api, ApiError, apiBlob } from '../../api/client';
 import { Button } from '../../components/Button';
 import { LinkButton } from '../../components/LinkButton';
+import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
 import { StaffLayout } from '../../components/StaffLayout';
 import { Tag } from '../../components/Tag';
@@ -58,6 +59,7 @@ export default function Suspensions() {
   const [attempt, setAttempt] = useState(0);
   const [selectedId, setSelectedId] = useState<number>();
   const [done, setDone] = useState<string>();
+  const [pending, setPending] = useState<number>();
 
   useFocusEffect(
     useCallback(() => {
@@ -66,6 +68,7 @@ export default function Suspensions() {
         (data) => {
           setDemandes(data);
           setLoadError(undefined);
+          if (!treated) setPending(data.length);
         },
         (failure: ApiError) => {
           if (!controller.signal.aborted) setLoadError(failure.message);
@@ -93,14 +96,13 @@ export default function Suspensions() {
   }
 
   return (
-    <StaffLayout active="suspensions">
-      <View style={styles.heading}>
-        <Title>Suspensions</Title>
+    <StaffLayout active="suspensions" pendingSuspensions={pending}>
+      <PageHeader title="Suspensions">
         <Paragraph>
           Vérifiez le certificat, puis acceptez la durée demandée ou corrigez-la. La carte n'est prolongée qu'à l'acceptation : si elle
           a expiré entre-temps, la prolongation part du jour de l'acceptation.
         </Paragraph>
-      </View>
+      </PageHeader>
 
       {done !== undefined && (
         <Text role="status" style={styles.done}>
@@ -201,6 +203,40 @@ function Fact({ label, value }: { label: string; value: string }) {
   );
 }
 
+// A photo shows in the page, so the admin reads it next to the decision. A PDF still opens in a tab.
+function CertificatePhoto({ demandeId }: { demandeId: number }) {
+  const [uri, setUri] = useState<string>();
+  const [error, setError] = useState<string>();
+
+  useEffect(() => {
+    const controller = new AbortController();
+    let url: string | undefined;
+    apiBlob(`/suspensions/${demandeId}/certificat`, { signal: controller.signal }).then(
+      (file) => {
+        url = URL.createObjectURL(file);
+        setUri(url);
+      },
+      (failure: ApiError) => {
+        if (!controller.signal.aborted) setError(failure.message);
+      },
+    );
+    return () => {
+      controller.abort();
+      if (url !== undefined) URL.revokeObjectURL(url);
+    };
+  }, [demandeId]);
+
+  if (error !== undefined) {
+    return (
+      <Text role="alert" style={styles.error}>
+        {error}
+      </Text>
+    );
+  }
+  if (uri === undefined) return <Text style={styles.small}>Chargement du certificat…</Text>;
+  return <Image source={{ uri }} resizeMode="contain" accessibilityLabel="Photo du certificat médical" style={styles.photo} />;
+}
+
 function Review({ demande, onDecided }: { demande: Demande; onDecided: (id: number, message: string) => void }) {
   const [weeks, setWeeks] = useState(String(demande.semaines));
   const [weeksError, setWeeksError] = useState<string>();
@@ -266,6 +302,7 @@ function Review({ demande, onDecided }: { demande: Demande; onDecided: (id: numb
           ) : (
             <>
               <Text style={styles.factValue}>{demande.certificat === 'application/pdf' ? 'Certificat PDF' : 'Certificat (photo)'}</Text>
+              {Platform.OS === 'web' && demande.certificat !== 'application/pdf' && <CertificatePhoto demandeId={demande.id} />}
               {Platform.OS === 'web' ? (
                 <LinkButton label="Ouvrir le certificat" onPress={openCertificate} />
               ) : (
@@ -477,6 +514,10 @@ const styles = StyleSheet.create({
     borderWidth: sizes.border,
     borderColor: colors.border,
     backgroundColor: colors.surfaceAlt,
+  },
+  photo: {
+    width: '100%',
+    height: 420,
   },
   decision: {
     flexGrow: 1,

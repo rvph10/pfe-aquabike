@@ -9,9 +9,6 @@ import { colors, fonts, space } from '../theme';
 
 const SIZE = space.huge;
 const BADGE = 24;
-// In the app these screens sit above the iOS tab bar, 49 pt above the home indicator area: the button moves up above it.
-const TAB_SCREENS = ['/', '/planning', '/mes-reservations', '/mes-cartes', '/profil'];
-const TAB_BAR = 49;
 
 function useVisible() {
   const { count, isOpen } = useCart();
@@ -19,8 +16,9 @@ function useVisible() {
   const pathname = usePathname();
   // Same rule as the header: front desk accounts sell from the Vente screen.
   const staffOnly = status === 'signedIn' && isStaffOnly(roles);
-  // A session's own action bar is at the bottom, where the button would cover it; its header stays on screen.
-  return !staffOnly && count > 0 && !isOpen && pathname !== '/paiement' && !pathname.startsWith('/seance/');
+  // The app has no floating cart: its prices page leads to the order. On the website a session's own action bar
+  // is at the bottom, where the button would cover it.
+  return Platform.OS === 'web' && !staffOnly && count > 0 && !isOpen && pathname !== '/paiement' && !pathname.startsWith('/seance/');
 }
 
 // The header scrolls away with the page: this button keeps the cart one tap away.
@@ -28,8 +26,6 @@ function useVisible() {
 export function CartButton() {
   const { count, open } = useCart();
   const { bottom } = useSafeAreaInsets();
-  const pathname = usePathname();
-  const above = Platform.OS !== 'web' && TAB_SCREENS.includes(pathname) ? TAB_BAR : 0;
 
   if (!useVisible()) return null;
 
@@ -38,7 +34,7 @@ export function CartButton() {
       accessibilityRole="button"
       accessibilityLabel={`Panier, ${count} ${count === 1 ? 'formule' : 'formules'}`}
       onPress={open}
-      style={({ pressed }) => [styles.button, { bottom: bottom + above + space.l }, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.button, { bottom: bottom + space.l }, pressed && styles.pressed]}
     >
       {({ pressed }) => (
         <>

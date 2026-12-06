@@ -4,7 +4,7 @@ import { useRouter } from 'expo-router';
 import { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import { colors, fonts, space } from '../theme';
+import { colors, fonts, radius, space } from '../theme';
 import { formatPrice } from '../utils/prices';
 import { Button } from './Button';
 
@@ -20,9 +20,9 @@ const publishableKey = process.env.EXPO_PUBLIC_STRIPE_PUBLISHABLE_KEY;
 // Where the bank's or Klarna's page sends the client back. src/app/+native-intent.tsx keeps the router off this link.
 const returnURL = Linking.createURL('stripe-redirect');
 
-// Same look as the rest of the app: square corners and the Kineline colours.
+// Same look as the rest of the app: its rounded corners and the Kineline colours.
 const appearance = {
-  shapes: { borderRadius: 0 },
+  shapes: { borderRadius: radius.m },
   colors: {
     primary: colors.primary,
     background: colors.surface,
@@ -33,7 +33,7 @@ const appearance = {
   },
   primaryButton: {
     colors: { background: colors.accent, text: colors.primary },
-    shapes: { borderRadius: 0 },
+    shapes: { borderRadius: radius.m },
   },
 };
 

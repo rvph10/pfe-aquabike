@@ -65,7 +65,7 @@ export default function Payment() {
     <View style={styles.root}>
       <AppHeader />
       <ScrollView style={styles.scroll} contentContainerStyle={[styles.page, styles.content]} contentInsetAdjustmentBehavior="automatic">
-        {Platform.OS === 'web' && <LinkButton label="← Retour aux formules" onPress={backToFormulas} />}
+        <LinkButton label="← Retour aux formules" onPress={backToFormulas} />
         <View role="list" accessibilityLabel="Étapes de la commande" style={styles.steps}>
           {steps.map((step, index) => {
             const current = index === 1;

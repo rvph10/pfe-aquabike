@@ -35,8 +35,8 @@ export default function RootLayout() {
     <AuthProvider>
       <CartProvider>
         <Screens />
-        <CartButton />
-        <CartDrawer />
+        {Platform.OS === 'web' && <CartButton />}
+        {Platform.OS === 'web' && <CartDrawer />}
       </CartProvider>
     </AuthProvider>
   );
@@ -74,7 +74,7 @@ function Screens() {
         <Stack.Screen name="login" />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && !profileRequired} redirectTo={fallback}>
-        <Stack.Screen name="paiement" options={{ ...pushed, title: 'Paiement' }} />
+        <Stack.Screen name="paiement" options={{ ...pushed, title: 'Ma commande' }} />
         {/* Nothing to go back to once paid. */}
         <Stack.Screen name="paiement-reussi" options={{ ...pushed, title: 'Paiement', headerBackVisible: false, gestureEnabled: false }} />
         <Stack.Screen name="declarer-maladie" options={{ ...pushed, title: 'Déclarer une maladie' }} />

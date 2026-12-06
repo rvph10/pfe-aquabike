@@ -14,7 +14,7 @@ import { SuccessMark } from '../../components/SuccessMark';
 import { ActiviteFormules, Formule } from '../../data/formules';
 import { colors, fonts, radius, space } from '../../theme';
 import { Day, dayOf, formatDeadline, formatLongDay, formatTime, toLongDate } from '../../utils/dates';
-import { formatPrice } from '../../utils/prices';
+import { formatPassDetail, formatPrice } from '../../utils/prices';
 
 type Credit = {
   abonnementId: number;
@@ -252,8 +252,9 @@ export default function SeanceScreen() {
   );
 }
 
-// Without a card for this activity: its passes, one tap puts one in the cart.
+// Without a card for this activity: its passes. One tap puts it in the cart and opens the order, to come back and book.
 function Passes({ activite }: { activite: string }) {
+  const router = useRouter();
   const cart = useCart();
   const [formules, setFormules] = useState<Formule[]>();
   const [loadError, setLoadError] = useState<string>();
@@ -271,7 +272,7 @@ function Passes({ activite }: { activite: string }) {
     }, [activite]),
   );
 
-  const footer = `Pas de carte en ${activite.toLowerCase()} pour cette date. Après le paiement, revenez ici pour réserver : la carte démarre à votre première réservation.`;
+  const footer = `Pas de carte en ${activite.toLowerCase()} pour cette date. Après le paiement, vous revenez ici pour réserver : la carte démarre à votre première réservation.`;
   if (loadError !== undefined) return <Note>{loadError}</Note>;
   if (formules === undefined) return <ActivityIndicator color={colors.primary} />;
   if (formules.length === 0) return <Note>{footer} Demandez une formule à l'accueil.</Note>;
@@ -282,27 +283,23 @@ function Passes({ activite }: { activite: string }) {
         <Pressable
           key={formule.id}
           accessibilityRole="button"
-          accessibilityLabel={`Ajouter ${formule.nom} au panier, ${formatPrice(formule.prix)}`}
-          onPress={() => cart.add({ formuleId: formule.id, activite, nom: formule.nom, prix: formule.prix })}
+          accessibilityLabel={`Acheter ${formule.nom}, ${formatPrice(formule.prix)}`}
+          onPress={() => {
+            cart.add({ formuleId: formule.id, activite, nom: formule.nom, prix: formule.prix });
+            router.push('/paiement');
+          }}
           style={(state) => [styles.line, isActive(state) && styles.lineActive]}
         >
           <View style={styles.lineText}>
             <Text style={styles.value}>{formule.nom}</Text>
-            <Text style={styles.label}>{passDetail(formule)}</Text>
+            <Text style={styles.label}>{formatPassDetail(formule)}</Text>
           </View>
           <Text style={styles.price}>{formatPrice(formule.prix)}</Text>
-          <Text style={styles.add}>Ajouter</Text>
+          <Text style={styles.add}>Acheter</Text>
         </Pressable>
       ))}
     </Group>
   );
-}
-
-// The name already says how many sessions and how long: the line adds what it costs per session.
-function passDetail(formule: Formule): string {
-  if (formule.nbSeances === null) return 'Séances illimitées';
-  if (formule.nbSeances === 1) return `Valable ${formule.validiteSemaines} ${formule.validiteSemaines === 1 ? 'semaine' : 'semaines'}`;
-  return `Soit ${formatPrice(formule.prix / formule.nbSeances)} la séance`;
 }
 
 function Group({ title, footer, children }: { title?: string; footer?: string; children: ReactNode }) {

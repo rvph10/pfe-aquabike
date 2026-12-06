@@ -67,6 +67,11 @@ Les valeurs vivent dans un seul fichier, `frontend/src/theme.ts`. Jamais de coul
 - Textes de l'interface : vouvoiement, concrets et courts (« Recevoir mon code », pas « Continuer »).
 - Interdits : dégradés, ombres portées, coins arrondis, glassmorphism, emoji, icônes décoratives partout, illustrations génériques, violet ou indigo, cartes avec bordure colorée à gauche, chiffres ou textes de remplissage.
 
+Exception pour l'app téléphone (iOS et Android) : elle suit les codes d'iOS plutôt que ceux du site.
+- Mêmes couleurs et même police. Coins arrondis (`radius` de `theme.ts`), titres et boutons sans majuscules forcées, listes groupées comme les Réglages d'iOS.
+- Composants de base en version téléphone dans des fichiers `.native.tsx` (`Button`, `TextField`, `Title`…) ; un écran propre à l'app aussi (`index.native.tsx`).
+- Contrôles natifs quand ils existent : barre d'onglets, en-têtes, feuilles, boîtes de confirmation (`Alert`), clavier adapté au champ.
+
 ## Conventions du code
 
 Backend (`backend/src/Kineline.Api`) :

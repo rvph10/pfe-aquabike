@@ -260,7 +260,6 @@ function FormuleRow({
               onPress={toggle}
             />
           </View>
-          {formule.vendus > 0 && formule.actif && <Text style={styles.hint}>Vendue : archivez-la pour la changer</Text>}
           {editing && (
             <FormuleDialog
               title={`Modifier ${formule.nom}`}
@@ -325,11 +324,6 @@ const styles = StyleSheet.create({
   },
   actionCell: {
     gap: space.xs,
-  },
-  hint: {
-    fontFamily: fonts.regular,
-    fontSize: 13,
-    color: colors.muted,
   },
   actions: {
     flexDirection: 'row',

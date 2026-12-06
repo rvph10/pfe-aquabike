@@ -74,6 +74,8 @@ export default function SeanceScreen() {
   const back = () => (router.canGoBack() ? router.back() : router.replace('/planning'));
   // In the app the session opens in a sheet over the planning, closed by a swipe down or by « Fermer ».
   const sheet = Platform.OS !== 'web';
+  // Only Android sizes the sheet to its content; elsewhere the page fills the sheet.
+  const fitted = Platform.OS === 'android';
   const { bottom } = useSafeAreaInsets();
 
   useFocusEffect(
@@ -302,11 +304,11 @@ export default function SeanceScreen() {
   }
 
   return (
-    <View style={sheet ? styles.sheet : styles.root}>
+    <View style={fitted ? styles.sheet : styles.root}>
       <AppHeader />
       <ScrollView
         automaticallyAdjustKeyboardInsets
-        style={sheet ? styles.sheetScroll : styles.scroll}
+        style={fitted ? styles.sheetScroll : styles.scroll}
         contentContainerStyle={[styles.page, styles.content, sheet && styles.sheetContent]}
       >
         {booking === undefined &&

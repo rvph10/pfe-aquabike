@@ -1,6 +1,6 @@
 import { Stack, useRouter } from 'expo-router';
 import { ReactNode, useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { api, ApiError } from '../../../api/client';
 import { useAuth } from '../../../auth/AuthProvider';
@@ -83,7 +83,7 @@ function Profile() {
       contentContainerStyle={styles.page}
       contentInsetAdjustmentBehavior="automatic"
     >
-      <Stack.Screen options={{ headerStyle: { backgroundColor: colors.surfaceAlt } }} />
+      {Platform.OS === 'android' && <Stack.Screen options={{ headerStyle: { backgroundColor: colors.surfaceAlt } }} />}
       <View style={styles.identity}>
         <View style={styles.avatar} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
           <Text style={styles.initials}>{initials}</Text>

@@ -28,8 +28,8 @@ const sheet =
     ? { headerShown: false }
     : {
         presentation: 'formSheet' as const,
-        // As tall as the session: its button stays at the bottom, in view.
-        sheetAllowedDetents: 'fitToContents' as const,
+        // Android sizes the sheet to the session, iOS lays it out at a fixed height: either way its button stays in view.
+        sheetAllowedDetents: Platform.OS === 'android' ? ('fitToContents' as const) : [0.85],
         sheetGrabberVisible: true,
         headerShown: false,
       };

@@ -15,7 +15,8 @@ export function TabStack({ title }: { title: string }) {
               headerLargeTitleEnabled: true,
               headerLargeTitleShadowVisible: false,
               headerShadowVisible: false,
-              headerStyle: { backgroundColor: colors.surface },
+              // On iOS a coloured header hides the large title: the header stays the system's, see-through.
+              ...(Platform.OS === 'android' && { headerStyle: { backgroundColor: colors.surface } }),
               headerTintColor: colors.primary,
               headerTitleStyle: { fontFamily: fonts.extrabold, color: colors.primary },
               headerLargeTitleStyle: { fontFamily: fonts.extrabold, color: colors.primary },

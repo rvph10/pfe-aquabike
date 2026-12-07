@@ -312,6 +312,28 @@ public class AchatTests(ApiFactory factory)
         Assert.Equal("en_attente", (await http.GetFromJsonAsync<AchatStatut>($"/achats/{achat.Reference}"))!.Statut);
     }
 
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("garbage")]
+    [InlineData("t=abc,v1")]
+    public async Task Webhook_without_a_valid_signature_header_is_rejected(string? signature)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/stripe/webhook")
+        {
+            Content = new StringContent("""{"id":"evt_1","object":"event"}""", Encoding.UTF8, "application/json"),
+        };
+        if (signature is not null)
+        {
+            request.Headers.TryAddWithoutValidation("Stripe-Signature", signature);
+        }
+
+        var response = await factory.CreateClient().SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(ErrorCodes.ValidationFailed, await Code(response));
+    }
+
     [Fact]
     public async Task Order_of_another_client_is_not_found()
     {

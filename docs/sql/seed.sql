@@ -25,17 +25,17 @@ INSERT INTO employe (utilisateur_id, role) VALUES
   ('e0000000-0000-0000-0000-000000000003', 'accueil');
 
 -- ---------- Créneaux hebdomadaires (21 cours) ----------
--- Limite d'annulation : cours du soir -> le jour même à 12:00 ; cours du matin et de midi -> la veille à 20:00.
+-- Limite d'annulation : cours du soir -> le jour même à 12:00 ; cours du matin et de midi -> la veille à 18:00.
 INSERT INTO creneau (activite_id, jour_semaine, heure_debut, jours_avant_limite, heure_limite)
 SELECT v.act, v.j, v.h::time, v.ja, v.hl::time
 FROM (SELECT t.* FROM (VALUES
   (1, 1, '18:30', 0, '12:00'), (1, 1, '19:30', 0, '12:00'), (1, 1, '20:15', 0, '12:00'),
   (1, 3, '17:45', 0, '12:00'), (1, 3, '18:30', 0, '12:00'), (1, 3, '19:30', 0, '12:00'), (1, 3, '20:15', 0, '12:00'),
-  (1, 5, '12:30', 1, '20:00'),
-  (1, 6, '09:00', 1, '20:00'), (1, 6, '09:45', 1, '20:00'), (1, 6, '10:30', 1, '20:00'),
-  (2, 1, '13:00', 1, '20:00'), (2, 1, '13:45', 1, '20:00'),
-  (2, 2, '09:45', 1, '20:00'), (2, 2, '10:30', 1, '20:00'),
-  (2, 4, '10:00', 1, '20:00'), (2, 4, '10:45', 1, '20:00'),
+  (1, 5, '12:30', 1, '18:00'),
+  (1, 6, '09:00', 1, '18:00'), (1, 6, '09:45', 1, '18:00'), (1, 6, '10:30', 1, '18:00'),
+  (2, 1, '13:00', 1, '18:00'), (2, 1, '13:45', 1, '18:00'),
+  (2, 2, '09:45', 1, '18:00'), (2, 2, '10:30', 1, '18:00'),
+  (2, 4, '10:00', 1, '18:00'), (2, 4, '10:45', 1, '18:00'),
   (3, 2, '18:30', 0, '12:00'), (3, 2, '19:15', 0, '12:00'),
   (3, 4, '18:30', 0, '12:00'), (3, 4, '19:15', 0, '12:00')
 ) AS t(act, j, h, ja, hl)) AS v;
@@ -182,7 +182,7 @@ INSERT INTO reservation (client_id, seance_id, abonnement_id, statut, reservee_l
 SELECT 'c0000000-0000-0000-0000-000000000001', s.id, 1, 'annulee', '2026-12-01 19:00+01', '2026-12-09 08:30+01'
 FROM seance s WHERE s.activite_id = 1 AND s.debut = timestamptz '2026-12-09 20:15 Europe/Brussels';
 
--- Samedi 12/12 9h : Client Test 07 annule après la limite (vendredi 20h) : annulation tardive, séance perdue
+-- Samedi 12/12 9h : Client Test 07 annule après la limite (vendredi 18h) : annulation tardive, séance perdue
 INSERT INTO reservation (client_id, seance_id, abonnement_id, statut, reservee_le, annulee_le)
 SELECT 'c0000000-0000-0000-0000-000000000007', s.id, 107, 'annulee', '2026-12-05 10:00+01', '2026-12-12 07:45+01'
 FROM seance s WHERE s.activite_id = 1 AND s.debut = timestamptz '2026-12-12 09:00 Europe/Brussels';

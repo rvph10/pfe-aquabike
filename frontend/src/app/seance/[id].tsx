@@ -1,8 +1,8 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { ReactNode, useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { Linking, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import { api, ApiError } from '../../api/client';
+import { agendaUrl, api, ApiError } from '../../api/client';
 import { isSecretariat, isStaffOnly, useAuth } from '../../auth/AuthProvider';
 import { AppHeader } from '../../components/AppHeader';
 import { Button } from '../../components/Button';
@@ -405,6 +405,7 @@ function Booked({
           note={deadlineOpen ? 'Depuis « Mes réservations »' : 'La séance reste débitée'}
         />
       </View>
+      <LinkButton label="Ajouter à mon agenda" onPress={() => Linking.openURL(agendaUrl(seance.id))} />
       <Button label="Voir mes réservations" onPress={onReservations} />
       <View style={styles.center}>
         <LinkButton label="Retour au planning" onPress={onPlanning} />

@@ -1,9 +1,9 @@
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { ReactNode, useCallback, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { api, ApiError } from '../../api/client';
+import { agendaUrl, api, ApiError } from '../../api/client';
 import { isStaffOnly, useAuth } from '../../auth/AuthProvider';
 import { useCart } from '../../cart/CartProvider';
 import { Button } from '../../components/Button';
@@ -145,6 +145,7 @@ export default function SeanceScreen() {
               value={deadlineOpen ? `Jusqu'au ${formatDeadline(booking.limiteAnnulation)}` : 'Délai dépassé'}
               note={deadlineOpen ? "Depuis l'onglet Séances" : 'La séance reste débitée'}
             />
+            <AgendaLine seanceId={seance.id} />
           </Group>
         </ScrollView>
         <View style={[styles.bar, { paddingBottom: space.l + bottom }]}>
@@ -181,6 +182,7 @@ export default function SeanceScreen() {
     content = (
       <Group footer="Pour annuler, ouvrez l'onglet Séances.">
         <Line label="Annulation gratuite" value={deadlineOpen ? `Jusqu'au ${formatDeadline(seance.limiteAnnulation)}` : 'Délai dépassé'} />
+        <AgendaLine seanceId={seance.id} />
       </Group>
     );
     action = <Button label="Voir mes séances" variant="secondary" onPress={() => router.navigate('/mes-reservations')} />;
@@ -328,6 +330,19 @@ function Line({ label, value, note }: { label: string; value: string; note?: str
         {note !== undefined && <Text style={styles.label}>{note}</Text>}
       </View>
     </View>
+  );
+}
+
+// The phone's browser receives the .ics file and hands it to the calendar.
+function AgendaLine({ seanceId }: { seanceId: number }) {
+  return (
+    <Pressable
+      accessibilityRole="button"
+      onPress={() => Linking.openURL(agendaUrl(seanceId))}
+      style={(state) => [styles.line, isActive(state) && styles.lineActive]}
+    >
+      <Text style={styles.add}>Ajouter à mon agenda</Text>
+    </Pressable>
   );
 }
 

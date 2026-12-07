@@ -80,6 +80,11 @@ export async function apiBlob(path: string, options: RequestOptions = {}): Promi
   return response.blob();
 }
 
+// A session's .ics file. Public: the browser, or the phone's own browser, opens it without signing in.
+export function agendaUrl(seanceId: number): string {
+  return `${baseUrl}/seances/${seanceId}/agenda.ics`;
+}
+
 async function authorized(path: string, options: RequestOptions): Promise<Response> {
   const response = await send(path, options, auth?.accessToken() ?? null);
 

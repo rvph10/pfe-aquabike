@@ -1,5 +1,6 @@
 using Kineline.Api.Features.Achats;
 using Kineline.Api.Features.Auth;
+using Kineline.Api.Features.Notifications;
 using Kineline.Api.Features.Prolongations;
 using Kineline.Api.Features.Suspensions;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
@@ -28,6 +29,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<Suspension> Suspensions => Set<Suspension>();
     public DbSet<JustificatifMedical> JustificatifsMedicaux => Set<JustificatifMedical>();
     public DbSet<Prolongation> Prolongations => Set<Prolongation>();
+    public DbSet<AppareilPush> AppareilsPush => Set<AppareilPush>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -51,10 +53,21 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
 
         builder.Entity<Client>(client =>
         {
-            client.ToTable("client");
+            client.ToTable("client", t =>
+                t.HasCheckConstraint("ck_client_notification", "notification_email OR notification_push"));
             client.HasKey(c => c.UtilisateurId);
             client.Property(c => c.Adresse).HasMaxLength(200);
             client.Property(c => c.Actif).HasDefaultValue(true);
+            client.Property(c => c.NotificationEmail).HasDefaultValue(true);
+        });
+
+        builder.Entity<AppareilPush>(appareil =>
+        {
+            appareil.ToTable("appareil_push");
+            appareil.Property(a => a.Jeton).HasMaxLength(NotificationEndpoints.JetonMaxLength);
+            // A phone passed to someone else belongs to the last account that signed in on it.
+            appareil.HasIndex(a => a.Jeton).IsUnique();
+            appareil.HasOne<Utilisateur>().WithMany().HasForeignKey(a => a.UtilisateurId).OnDelete(DeleteBehavior.Cascade);
         });
 
         builder.Entity<Employe>(employe =>

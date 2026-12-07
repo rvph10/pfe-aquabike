@@ -20,6 +20,8 @@ public class Client
     public string Adresse { get; set; } = "";
     public DateOnly DateInscription { get; set; }
     public bool Actif { get; set; } = true;
+    public bool NotificationEmail { get; set; } = true;
+    public bool NotificationPush { get; set; }
 }
 
 public enum RoleEmploye

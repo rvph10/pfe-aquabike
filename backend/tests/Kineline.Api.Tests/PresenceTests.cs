@@ -115,6 +115,33 @@ public class PresenceTests(ApiFactory factory)
         (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("code").GetString();
 
     [Fact]
+    public async Task Front_desk_sees_the_waiting_list_in_the_order_places_are_offered()
+    {
+        var (desk, _) = await NewEmployeeAsync(RoleEmploye.Accueil);
+        var seance = await NewSeanceAsync(startedMinutesAgo: -24 * 60, capacite: 1);
+        await NewClientAsync(seance, "Dupont");
+        var (first, _) = await NewClientAsync(seance, "Martin", book: false);
+        var (offered, _) = await NewClientAsync(seance, "Lambert", book: false);
+        var (gone, _) = await NewClientAsync(seance, "Leroy", book: false);
+        var now = factory.Clock.GetUtcNow();
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.InscriptionsAttente.AddRange(
+                new InscriptionAttente { ClientId = first, SeanceId = seance.Id, InscritLe = now.AddHours(-3), Statut = StatutAttente.EnAttente },
+                new InscriptionAttente { ClientId = offered, SeanceId = seance.Id, InscritLe = now.AddHours(-2), Statut = StatutAttente.Notifiee, ExpireLe = now.AddHours(2) },
+                new InscriptionAttente { ClientId = gone, SeanceId = seance.Id, InscritLe = now.AddHours(-4), Statut = StatutAttente.Retiree });
+            await db.SaveChangesAsync();
+        }
+
+        var sheet = (await desk.GetFromJsonAsync<SeancePresences>($"/presences/seances/{seance.Id}"))!;
+
+        Assert.Equal([offered, first], sheet.Attente.Select(a => a.ClientId));
+        Assert.Equal(["prevenu", "en_attente"], sheet.Attente.Select(a => a.Statut));
+        Assert.Equal("Lambert", sheet.Attente[0].Nom);
+    }
+
+    [Fact]
     public async Task Day_lists_the_sessions_with_their_attendance()
     {
         var (desk, _) = await NewEmployeeAsync(RoleEmploye.Accueil);

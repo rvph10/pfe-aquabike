@@ -27,6 +27,10 @@ public record Inscrit(
     DateTimeOffset ReserveeLe,
     bool SansCompte);
 
+// The waiting list, in the order places are offered. `Statut`: "prevenu" when a freed place is held for them until
+// `ExpireLe`, else "en_attente". Only the staff see it, never the clients (client meeting of 7/12).
+public record ClientEnAttente(Guid ClientId, string Nom, string Prenom, string Statut, DateTimeOffset InscritLe, DateTimeOffset? ExpireLe);
+
 // `PlacesLibres` leaves out the places held for waiting clients until they answer. `CapaciteActivite` is the most
 // places the session can get back after a machine is repaired.
 public record SeancePresences(
@@ -38,7 +42,8 @@ public record SeancePresences(
     int CapaciteActivite,
     int PlacesLibres,
     bool Annulee,
-    Inscrit[] Inscrits);
+    Inscrit[] Inscrits,
+    ClientEnAttente[] Attente);
 
 public record PresenceRequest(string Presence);
 
@@ -110,7 +115,13 @@ public static class PresenceEndpoints
             .OrderBy(x => x.Nom)
             .ThenBy(x => x.Prenom)
             .ToListAsync(ct);
-        var held = await db.InscriptionsAttente.CountAsync(i => i.SeanceId == id && i.Statut == StatutAttente.Notifiee, ct);
+        var attente = await db.InscriptionsAttente
+            .Where(i => i.SeanceId == id && (i.Statut == StatutAttente.Notifiee || i.Statut == StatutAttente.EnAttente))
+            .Join(db.Users, i => i.ClientId, u => u.Id, (i, u) => new { i, u.Nom, u.Prenom })
+            .OrderBy(x => x.i.Statut != StatutAttente.Notifiee)
+            .ThenBy(x => x.i.InscritLe)
+            .ToListAsync(ct);
+        var held = attente.Count(x => x.i.Statut == StatutAttente.Notifiee);
 
         return TypedResults.Ok(new SeancePresences(
             seance.Id,
@@ -126,7 +137,9 @@ public static class PresenceEndpoints
                 int? restantes = x.NbSeances is { } nb ? nb - x.Utilisees : null;
                 var finProche = restantes <= 1 || x.DateFin is { } fin && fin <= today.AddDays(7);
                 return new Inscrit(x.Id, x.ClientId, x.Nom ?? "", x.Prenom ?? "", ToText(x.Presence), restantes, x.DateFin, finProche, x.ReserveeLe, x.SansCompte);
-            })]));
+            })],
+            [.. attente.Select(x => new ClientEnAttente(x.i.ClientId, x.Nom ?? "", x.Prenom ?? "",
+                x.i.Statut == StatutAttente.Notifiee ? "prevenu" : "en_attente", x.i.InscritLe, x.i.ExpireLe))]));
     }
 
     private static async Task<IResult> Mark(

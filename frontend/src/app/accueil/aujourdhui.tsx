@@ -13,7 +13,7 @@ import { TextField } from '../../components/TextField';
 import { Title } from '../../components/Title';
 import { isActive } from '../../components/isActive';
 import { colors, fonts, sizes, space } from '../../theme';
-import { addDays, Day, dayOf, formatLongDay, formatTime, today, toLongDate } from '../../utils/dates';
+import { addDays, Day, dayOf, formatDeadline, formatLongDay, formatShortDate, formatTime, today, toLongDate } from '../../utils/dates';
 
 // Four and a half rows of 80 px: the cut row shows that the list scrolls.
 const ROSTER_HEIGHT = 360;
@@ -46,6 +46,16 @@ type Inscrit = {
   sansCompte: boolean;
 };
 
+// `prevenu`: a freed place is held for them until `expireLe`.
+type ClientEnAttente = {
+  clientId: string;
+  nom: string;
+  prenom: string;
+  statut: 'prevenu' | 'en_attente';
+  inscritLe: string;
+  expireLe: string | null;
+};
+
 type SeancePresences = {
   id: number;
   activite: string;
@@ -56,6 +66,7 @@ type SeancePresences = {
   placesLibres: number;
   annulee: boolean;
   inscrits: Inscrit[];
+  attente: ClientEnAttente[];
 };
 
 function isNow(seance: { debut: string; fin: string }): boolean {
@@ -324,6 +335,8 @@ function Attendance({ seanceId, onChanged }: { seanceId: number; onChanged: () =
         </View>
       )}
 
+      {!seance.annulee && new Date(seance.fin).getTime() > Date.now() && <WaitingList attente={seance.attente} />}
+
       {error !== undefined && (
         <Text role="alert" style={styles.error}>
           {error}
@@ -360,6 +373,37 @@ function Attendance({ seanceId, onChanged }: { seanceId: number; onChanged: () =
         ) : (
           <LinkButton label="Ajouter un client sans réservation" onPress={() => setAdding(true)} />
         ))}
+    </View>
+  );
+}
+
+// The staff see who waits for a place, in the order places are offered; the clients never do.
+function WaitingList({ attente }: { attente: ClientEnAttente[] }) {
+  return (
+    <View style={styles.waiting}>
+      <Text role="heading" style={styles.label}>
+        Liste d'attente
+      </Text>
+      {attente.length === 0 ? (
+        <Text style={styles.small}>Personne n'attend.</Text>
+      ) : (
+        <View role="list">
+          {attente.map((client, index) => (
+            <View key={client.clientId} role="listitem" style={[styles.client, index > 0 && styles.divider]}>
+              <View style={styles.clientText}>
+                <Text style={styles.clientName}>
+                  {index + 1}. {client.nom} {client.prenom}
+                </Text>
+                <Text style={styles.small}>
+                  {client.statut === 'prevenu' && client.expireLe !== null
+                    ? `Place proposée, réponse attendue avant ${formatDeadline(client.expireLe)}`
+                    : `En attente depuis le ${formatShortDate(dayOf(client.inscritLe))}`}
+                </Text>
+              </View>
+            </View>
+          ))}
+        </View>
+      )}
     </View>
   );
 }
@@ -629,6 +673,9 @@ const styles = StyleSheet.create({
   },
   walkIn: {
     gap: space.m,
+  },
+  waiting: {
+    gap: space.s,
   },
   label: {
     fontFamily: fonts.semibold,

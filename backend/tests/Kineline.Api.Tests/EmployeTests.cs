@@ -108,7 +108,8 @@ public class EmployeTests(ApiFactory factory)
         var (id, email) = await SeedAsync(u => u.Employe = new Employe { Role = RoleEmploye.Accueil });
         var (session, _) = await SignInAsync(email);
 
-        await admin.PutAsJsonAsync($"/employes/{id}", Request(email, role: "secretaire"));
+        var changed = await admin.PutAsJsonAsync($"/employes/{id}", Request(email, role: "secretaire"));
+        Assert.Equal(HttpStatusCode.NoContent, changed.StatusCode);
         var refreshed = await factory.CreateClient().PostAsJsonAsync("/auth/refresh", new { refreshToken = session.RefreshToken });
 
         Assert.Equal(HttpStatusCode.OK, refreshed.StatusCode);

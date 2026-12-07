@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using System.Globalization;
+using System.Security.Claims;
 using Kineline.Api.Common;
 using Kineline.Api.Data;
 using Kineline.Api.Features.Abonnements;
@@ -7,6 +8,7 @@ using Kineline.Api.Features.Achats;
 using Kineline.Api.Features.Auth;
 using Kineline.Api.Features.ListeAttente;
 using Kineline.Api.Infrastructure.Email;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -201,12 +203,15 @@ public static class ClientEndpoints
     private static async Task<IResult> Update(
         Guid id,
         ClientUpdate request,
+        ClaimsPrincipal principal,
+        IAuthorizationService authorization,
         UserManager<Utilisateur> users,
         AppDbContext db,
         TimeProvider time,
         CancellationToken ct)
     {
-        var user = await db.Users.Include(u => u.Client).FirstOrDefaultAsync(u => u.Id == id && u.Client != null, ct);
+        var user = await db.Users.Include(u => u.Client).Include(u => u.Employe)
+            .FirstOrDefaultAsync(u => u.Id == id && u.Client != null, ct);
         if (user is null)
         {
             return ApiProblem.Create(StatusCodes.Status404NotFound, ErrorCodes.NotFound, "Client introuvable.");
@@ -222,6 +227,20 @@ public static class ClientEndpoints
             return ApiProblem.Create(StatusCodes.Status400BadRequest, ErrorCodes.ValidationFailed,
                 "L'email sert à se connecter : il peut être corrigé, pas retiré.");
         }
+        // The email is the sign-in identity: whoever changes it can sign in as that person.
+        if (email != user.Email)
+        {
+            if (!(await authorization.AuthorizeAsync(principal, Policies.Secretariat)).Succeeded)
+            {
+                return ApiProblem.Create(StatusCodes.Status403Forbidden, ErrorCodes.Forbidden,
+                    "Seuls la secrétaire et l'administrateur peuvent changer l'adresse email.");
+            }
+            if (user.Employe is not null && !principal.IsInRole(Roles.Admin))
+            {
+                return ApiProblem.Create(StatusCodes.Status403Forbidden, ErrorCodes.Forbidden,
+                    "Ce client est aussi un employé : seul un administrateur peut changer son adresse email.");
+            }
+        }
         var normalizedEmail = users.NormalizeEmail(email);
         if (email is not null && await db.Users.AnyAsync(u => u.Id != id && u.NormalizedEmail == normalizedEmail, ct))
         {
@@ -233,7 +252,7 @@ public static class ClientEndpoints
         user.PhoneNumber = string.IsNullOrWhiteSpace(request.Telephone) ? null : request.Telephone.Trim();
         user.Client!.DateNaissance = request.DateNaissance;
         user.Client.Adresse = request.Adresse.Trim();
-        if (email is not null && email != user.Email)
+        if (email != user.Email)
         {
             user.Email = email;
             user.UserName = email;

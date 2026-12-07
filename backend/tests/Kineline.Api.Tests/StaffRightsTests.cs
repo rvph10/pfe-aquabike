@@ -16,6 +16,9 @@ namespace Kineline.Api.Tests;
 [Collection(nameof(ApiCollection))]
 public class StaffRightsTests(ApiFactory factory)
 {
+    // Not FrontDeskTests' birth date: its search by birth date would find more clients than it lists.
+    private static readonly DateOnly Naissance = new(1948, 11, 20);
+
     private DateOnly Today => Brussels.Today(factory.Clock);
 
     private async Task<HttpClient> SignInAsync(string email)
@@ -46,7 +49,10 @@ public class StaffRightsTests(ApiFactory factory)
         return await SignInAsync(email);
     }
 
-    private async Task<Guid> NewClientAsync()
+    private async Task<Guid> NewClientAsync() => (await NewClientWithEmailAsync()).Id;
+
+    // `employee`: the client also works at the centre, as a front desk student.
+    private async Task<(Guid Id, string Email)> NewClientWithEmailAsync(bool employee = false)
     {
         var email = $"{Guid.NewGuid():N}@example.com";
         var user = new Utilisateur
@@ -57,11 +63,12 @@ public class StaffRightsTests(ApiFactory factory)
             Nom = "Lambert",
             Prenom = "Jeanine",
             CreeLe = factory.Clock.GetUtcNow(),
-            Client = new Client { DateNaissance = new DateOnly(1951, 5, 2), Adresse = "Rue Haute 1, 1480 Tubize", DateInscription = Today },
+            Client = new Client { DateNaissance = Naissance, Adresse = "Rue Haute 1, 1480 Tubize", DateInscription = Today },
+            Employe = employee ? new Employe { Role = RoleEmploye.Accueil } : null,
         };
         await using var scope = factory.Services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<UserManager<Utilisateur>>().CreateAsync(user);
-        return user.Id;
+        return (user.Id, email);
     }
 
     // A session of its own activity, so that it never collides with another test's session, with a pass of
@@ -106,14 +113,14 @@ public class StaffRightsTests(ApiFactory factory)
         return (clientId, (await booked.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt64());
     }
 
-    private static object Coordonnees(string nom) => new
+    private static object Coordonnees(string nom, string? email = null) => new
     {
         nom,
         prenom = "Jeanine",
-        dateNaissance = new DateOnly(1951, 5, 2),
+        dateNaissance = Naissance,
         telephone = "0475 12 34 56",
         adresse = "Rue Basse 2, 1480 Tubize",
-        email = (string?)null,
+        email,
     };
 
     private static async Task<JsonElement> Problem(HttpResponseMessage response) =>
@@ -131,7 +138,7 @@ public class StaffRightsTests(ApiFactory factory)
         {
             nom = "Lambert",
             prenom = "Jeanine",
-            dateNaissance = "1951-05-02",
+            dateNaissance = Naissance,
             adresse = "Avenue de Mons 3, 1480 Tubize",
             consentement = true,
         });
@@ -143,6 +150,57 @@ public class StaffRightsTests(ApiFactory factory)
         Assert.Equal("Lambert-Dupont", (await employee.GetFromJsonAsync<ClientDetail>($"/clients/{clientId}"))!.Nom);
 
         await NewBookingAsync(employee, deadlinePassed: false);
+    }
+
+    [Fact]
+    public async Task Front_desk_student_edits_a_client_but_not_the_email()
+    {
+        var desk = await NewEmployeeAsync(RoleEmploye.Accueil);
+        var (id, email) = await NewClientWithEmailAsync();
+
+        var edited = await desk.PutAsJsonAsync($"/clients/{id}", Coordonnees("Lambert-Dupont", email));
+        Assert.Equal(HttpStatusCode.NoContent, edited.StatusCode);
+
+        var response = await desk.PutAsJsonAsync($"/clients/{id}", Coordonnees("Lambert-Dupont", $"{Guid.NewGuid():N}@example.com"));
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal(ErrorCodes.Forbidden, (await Problem(response)).GetProperty("code").GetString());
+        var detail = (await desk.GetFromJsonAsync<ClientDetail>($"/clients/{id}"))!;
+        Assert.Equal("Lambert-Dupont", detail.Nom);
+        Assert.Equal("0475 12 34 56", detail.Telephone);
+        Assert.Equal(email, detail.Email);
+    }
+
+    [Theory]
+    [InlineData(RoleEmploye.Secretaire)]
+    [InlineData(RoleEmploye.Admin)]
+    public async Task Secretary_and_admin_change_the_email_of_a_client(RoleEmploye role)
+    {
+        var employee = await NewEmployeeAsync(role);
+        var (id, _) = await NewClientWithEmailAsync();
+        var newEmail = $"{Guid.NewGuid():N}@example.com";
+
+        var response = await employee.PutAsJsonAsync($"/clients/{id}", Coordonnees("Lambert", newEmail));
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        Assert.Equal(newEmail, (await employee.GetFromJsonAsync<ClientDetail>($"/clients/{id}"))!.Email);
+    }
+
+    // Otherwise a secretary could put her own address on an admin's account and sign in as them.
+    [Fact]
+    public async Task Only_an_admin_changes_the_email_of_a_client_who_is_also_an_employee()
+    {
+        var secretary = await NewEmployeeAsync(RoleEmploye.Secretaire);
+        var admin = await NewEmployeeAsync(RoleEmploye.Admin);
+        var (id, email) = await NewClientWithEmailAsync(employee: true);
+        var newEmail = $"{Guid.NewGuid():N}@example.com";
+
+        var refused = await secretary.PutAsJsonAsync($"/clients/{id}", Coordonnees("Lambert", newEmail));
+
+        Assert.Equal(HttpStatusCode.Forbidden, refused.StatusCode);
+        Assert.Equal(email, (await admin.GetFromJsonAsync<ClientDetail>($"/clients/{id}"))!.Email);
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.PutAsJsonAsync($"/clients/{id}", Coordonnees("Lambert", newEmail))).StatusCode);
+        Assert.Equal(newEmail, (await admin.GetFromJsonAsync<ClientDetail>($"/clients/{id}"))!.Email);
     }
 
     [Theory]

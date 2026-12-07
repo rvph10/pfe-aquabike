@@ -224,7 +224,7 @@ public static class ReservationEndpoints
     }
 
     // UC07: until the deadline the booking is cancelled and its session goes back to the pass,
-    // since credits are counted from confirmed bookings. After it, only the front desk can help.
+    // since credits are counted from confirmed bookings. After it, only the secretary or an admin can help.
     private static Task<IResult> Cancel(
         long id,
         ClaimsPrincipal principal,

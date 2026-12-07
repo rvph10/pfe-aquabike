@@ -15,19 +15,26 @@ public class SeanceAutoCancellation(
 {
     public const int MaxInscrits = 6;
     public const string Motif = "Trop peu d'inscrits";
+    private static readonly TimeSpan Grace = TimeSpan.FromHours(1);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         using var timer = new PeriodicTimer(TimeSpan.FromMinutes(5), time);
+        // Each deadline is checked once: a class with enough clients at its deadline stays planned if one leaves later,
+        // and a session created after its deadline is left alone. After a stop longer than the grace, the deadlines
+        // missed meanwhile are not checked.
+        var since = time.GetUtcNow() - Grace;
         do
         {
+            var now = time.GetUtcNow();
             try
             {
-                await CancelAsync(stoppingToken);
+                await CancelAsync(since, now, stoppingToken);
+                since = now;
             }
             catch (Exception ex) when (ex is not OperationCanceledException)
             {
-                // The next run catches up: it looks at every session past its deadline and not started.
+                // The next run catches up: it checks again every deadline since the last run that worked.
                 logger.LogError(ex, "Sessions with too few clients could not be cancelled");
             }
         }
@@ -44,11 +51,11 @@ public class SeanceAutoCancellation(
         return Brussels.StartOf(Brussels.DateOf(debut)).AddHours(-4);
     }
 
-    public async Task<int> CancelAsync(CancellationToken ct)
+    // Cancels the sessions not started at `now` whose deadline falls after `since`, up to `now`.
+    public async Task<int> CancelAsync(DateTimeOffset since, DateTimeOffset now, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var now = time.GetUtcNow();
         // No deadline comes more than a day before its session.
         var horizon = now.AddDays(1);
         var candidates = (await db.Seances
@@ -56,7 +63,7 @@ public class SeanceAutoCancellation(
                 .Where(s => db.Reservations.Count(r => r.SeanceId == s.Id && r.Statut == StatutReservation.Confirmee) <= MaxInscrits)
                 .Select(s => new { s.Id, s.Debut })
                 .ToListAsync(ct))
-            .Where(s => DeadlineOf(s.Debut) <= now)
+            .Where(s => DeadlineOf(s.Debut) > since && DeadlineOf(s.Debut) <= now)
             .Select(s => s.Id)
             .ToList();
 

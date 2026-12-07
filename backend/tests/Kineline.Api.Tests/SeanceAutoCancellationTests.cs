@@ -23,20 +23,9 @@ public class SeanceAutoCancellationTests(ApiFactory factory)
         return new DateTimeOffset(time, Brussels.Zone.GetUtcOffset(time)).ToUniversalTime();
     }
 
-    // The clock only moves forward: it goes to the next time it reads `local` in Brussels.
-    private void AdvanceTo(TimeOnly local)
-    {
-        var now = factory.Clock.GetUtcNow();
-        var target = At(Brussels.DateOf(now), local);
-        if (target <= now)
-        {
-            target = At(Brussels.DateOf(now).AddDays(1), local);
-        }
-        factory.Clock.Advance(target - now);
-    }
-
-    private Task<int> RunAsync() =>
-        factory.Services.GetRequiredService<SeanceAutoCancellation>().CancelAsync(CancellationToken.None);
+    // The service is not hosted in tests: each test runs it over the minutes it needs, without moving the clock.
+    private Task<int> RunAsync(DateTimeOffset since, DateTimeOffset now) =>
+        ActivatorUtilities.CreateInstance<SeanceAutoCancellation>(factory.Services).CancelAsync(since, now, CancellationToken.None);
 
     private async Task<Seance> NewSeanceAsync(DateTimeOffset debut, StatutSeance statut = StatutSeance.Planifiee)
     {
@@ -144,18 +133,18 @@ public class SeanceAutoCancellationTests(ApiFactory factory)
     [Fact]
     public async Task An_evening_class_with_six_clients_is_cancelled_four_hours_before_it_starts()
     {
-        AdvanceTo(new TimeOnly(14, 29));
-        var small = await NewSeanceAsync(At(Today, new TimeOnly(18, 30)));
+        var debut = At(Today.AddDays(2), new TimeOnly(18, 30));
+        var deadline = debut.AddHours(-4);
+        var small = await NewSeanceAsync(debut);
         var booked = await NewClientsAsync(small, 6);
         var waiting = await NewClientAsync(small, waiting: true);
-        var full = await NewSeanceAsync(At(Today, new TimeOnly(18, 30)));
+        var full = await NewSeanceAsync(debut);
         await NewClientsAsync(full, 7);
 
-        await RunAsync();
+        await RunAsync(deadline.AddMinutes(-6), deadline.AddMinutes(-1));
         Assert.Equal(StatutSeance.Planifiee, (await StatutOfAsync(small)).Statut);
 
-        factory.Clock.Advance(TimeSpan.FromMinutes(1));
-        await RunAsync();
+        await RunAsync(deadline.AddMinutes(-1), deadline);
         Assert.Equal((StatutSeance.Annulee, SeanceAutoCancellation.Motif), await StatutOfAsync(small));
         Assert.Equal(StatutSeance.Planifiee, (await StatutOfAsync(full)).Statut);
         foreach (var email in booked)
@@ -168,18 +157,16 @@ public class SeanceAutoCancellationTests(ApiFactory factory)
     [Fact]
     public async Task A_morning_class_with_few_clients_is_cancelled_at_8_pm_the_day_before_and_gives_the_session_back()
     {
-        AdvanceTo(new TimeOnly(19, 59));
-        var seance = await NewSeanceAsync(At(Today.AddDays(1), new TimeOnly(9, 0)));
+        var seance = await NewSeanceAsync(At(Today.AddDays(2), new TimeOnly(9, 0)));
+        var deadline = At(Today.AddDays(1), new TimeOnly(20, 0));
         var email = await NewClientAsync(seance);
 
-        await RunAsync();
+        await RunAsync(deadline.AddMinutes(-6), deadline.AddMinutes(-1));
         Assert.Equal(StatutSeance.Planifiee, (await StatutOfAsync(seance)).Statut);
 
-        factory.Clock.Advance(TimeSpan.FromMinutes(1));
-        await RunAsync();
+        await RunAsync(deadline.AddMinutes(-1), deadline);
         Assert.Equal((StatutSeance.Annulee, SeanceAutoCancellation.Motif), await StatutOfAsync(seance));
-        var sent = await factory.Emails.NextAsync(email);
-        Assert.Contains("annulée", sent.Subject);
+        Assert.Contains("annulée", (await factory.Emails.NextAsync(email)).Subject);
 
         var http = await SignInAsync(email);
         Assert.Equal(10, (await http.GetFromJsonAsync<AbonnementResponse[]>("/abonnements"))!.Single().SeancesRestantes);
@@ -187,15 +174,51 @@ public class SeanceAutoCancellationTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task A_class_with_seven_clients_at_its_deadline_stays_planned_when_one_leaves()
+    {
+        var debut = At(Today.AddDays(2), new TimeOnly(18, 30));
+        var deadline = debut.AddHours(-4);
+        var seance = await NewSeanceAsync(debut);
+        await NewClientsAsync(seance, 7);
+
+        await RunAsync(deadline.AddMinutes(-5), deadline);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var leaving = await db.Reservations.Where(r => r.SeanceId == seance.Id).FirstAsync();
+            leaving.Statut = StatutReservation.Annulee;
+            await db.SaveChangesAsync();
+        }
+
+        await RunAsync(deadline, deadline.AddMinutes(5));
+        Assert.Equal(StatutSeance.Planifiee, (await StatutOfAsync(seance)).Statut);
+    }
+
+    [Fact]
+    public async Task A_session_created_after_its_deadline_is_left_alone()
+    {
+        var debut = At(Today.AddDays(2), new TimeOnly(10, 0));
+        var deadline = At(Today.AddDays(1), new TimeOnly(20, 0));
+        var seance = await NewSeanceAsync(debut);
+
+        await RunAsync(deadline.AddHours(1), deadline.AddHours(1).AddMinutes(5));
+        Assert.Equal(StatutSeance.Planifiee, (await StatutOfAsync(seance)).Statut);
+    }
+
+    [Fact]
     public async Task A_cancelled_or_started_session_is_left_alone()
     {
-        var now = DateTimeOffset.FromUnixTimeSeconds(factory.Clock.GetUtcNow().ToUnixTimeSeconds());
-        var started = await NewSeanceAsync(now.AddMinutes(-10));
-        var cancelled = await NewSeanceAsync(now.AddHours(1), StatutSeance.Annulee);
+        var debut = At(Today.AddDays(2), new TimeOnly(18, 30));
+        var deadline = debut.AddHours(-4);
+        var started = await NewSeanceAsync(debut);
+        var cancelled = await NewSeanceAsync(debut, StatutSeance.Annulee);
         var email = await NewClientAsync(cancelled);
 
-        await RunAsync();
+        // A deadline missed while the API was stopped: the session has started by the next run.
+        await RunAsync(deadline.AddMinutes(-1), debut.AddMinutes(1));
         Assert.Equal((StatutSeance.Planifiee, null), await StatutOfAsync(started));
+
+        await RunAsync(deadline.AddMinutes(-1), deadline);
         Assert.Equal((StatutSeance.Annulee, "Professeur malade"), await StatutOfAsync(cancelled));
         await Assert.ThrowsAsync<TimeoutException>(() => factory.Emails.NextAsync(email, TimeSpan.FromMilliseconds(300)));
     }

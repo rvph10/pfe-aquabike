@@ -204,10 +204,9 @@ public class StaffRightsTests(ApiFactory factory)
     }
 
     [Theory]
-    [InlineData(RoleEmploye.Accueil)]
     [InlineData(RoleEmploye.Secretaire)]
     [InlineData(RoleEmploye.Admin)]
-    public async Task Every_employee_unbooks_a_client_before_the_deadline(RoleEmploye role)
+    public async Task Secretary_and_admin_unbook_a_client_before_the_deadline(RoleEmploye role)
     {
         var employee = await NewEmployeeAsync(role);
         var (clientId, reservationId) = await NewBookingAsync(employee, deadlinePassed: false);
@@ -218,17 +217,14 @@ public class StaffRightsTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task Front_desk_student_cannot_unbook_a_client_after_the_deadline()
+    public async Task Front_desk_student_cannot_unbook_a_client()
     {
         var desk = await NewEmployeeAsync(RoleEmploye.Accueil);
-        var (clientId, reservationId) = await NewBookingAsync(desk, deadlinePassed: true);
+        var (clientId, reservationId) = await NewBookingAsync(desk, deadlinePassed: false);
 
         var response = await desk.DeleteAsync($"/clients/{clientId}/reservations/{reservationId}");
 
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        var problem = await Problem(response);
-        Assert.Equal(ErrorCodes.CancellationClosed, problem.GetProperty("code").GetString());
-        Assert.Contains("secrétaire", problem.GetProperty("title").GetString());
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
         Assert.Single((await desk.GetFromJsonAsync<ClientDetail>($"/clients/{clientId}"))!.Reservations);
     }
 

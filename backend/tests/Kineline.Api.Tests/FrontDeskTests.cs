@@ -30,7 +30,7 @@ public class FrontDeskTests(ApiFactory factory)
         return http;
     }
 
-    private async Task<HttpClient> NewFrontDeskAsync()
+    private async Task<HttpClient> NewFrontDeskAsync(RoleEmploye role = RoleEmploye.Accueil)
     {
         var email = $"{Guid.NewGuid():N}@example.com";
         await using (var scope = factory.Services.CreateAsyncScope())
@@ -42,7 +42,7 @@ public class FrontDeskTests(ApiFactory factory)
                 Email = email,
                 EmailConfirmed = true,
                 CreeLe = factory.Clock.GetUtcNow(),
-                Employe = new Employe { Role = RoleEmploye.Accueil },
+                Employe = new Employe { Role = role },
             });
         }
         return await SignInAsync(email);
@@ -310,7 +310,7 @@ public class FrontDeskTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task Front_desk_books_and_cancels_for_a_client_without_email()
+    public async Task Front_desk_books_for_a_client_without_email_and_the_secretary_cancels()
     {
         var http = await NewFrontDeskAsync();
         var client = await CreateAsync(http, NewClient("Lambert"));
@@ -326,7 +326,8 @@ public class FrontDeskTests(ApiFactory factory)
         Assert.Equal(seance.Id, Assert.Single(detail.Reservations).SeanceId);
         Assert.Equal(9, Assert.Single(detail.Abonnements).SeancesRestantes);
 
-        var cancelled = await http.DeleteAsync($"/clients/{client.Id}/reservations/{reservation.Id}");
+        var secretary = await NewFrontDeskAsync(RoleEmploye.Secretaire);
+        var cancelled = await secretary.DeleteAsync($"/clients/{client.Id}/reservations/{reservation.Id}");
 
         Assert.Equal(HttpStatusCode.NoContent, cancelled.StatusCode);
         detail = (await http.GetFromJsonAsync<ClientDetail>($"/clients/{client.Id}"))!;

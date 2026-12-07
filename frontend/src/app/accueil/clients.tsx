@@ -167,13 +167,11 @@ function ClientFile({ id }: { id: string }) {
     }
   }
 
-  // The front desk student keeps the client's deadline; the secretary and the admin unbook until the session starts.
+  // Only the secretary and the admin unbook a client, until the session starts. The student at the desk does not.
   const cancelArea = (booking: Booking) =>
     booking.seanceAnnulee || new Date(booking.debut) <= new Date() ? (
       <Tag label={booking.seanceAnnulee ? 'Annulée par le centre' : 'En cours'} tone="neutral" />
-    ) : !isSecretariat(roles) && new Date(booking.limiteAnnulation) <= new Date() ? (
-      <Tag label="Délai dépassé" tone="neutral" />
-    ) : (
+    ) : !isSecretariat(roles) ? null : (
       <CancelTag
         onPress={() => {
           setCancelError(undefined);

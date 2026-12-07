@@ -123,12 +123,11 @@ public class CancellationDigestTests(ApiFactory factory)
     {
         var byClient = await NewBookingAsync();
         var byDesk = await NewBookingAsync();
-        var deskEmail = await NewEmployeeAsync(RoleEmploye.Accueil);
-        var (desk, _) = await SignInAsync(deskEmail);
+        var admin = await NewEmployeeAsync(RoleEmploye.Admin);
+        var (adminHttp, _) = await SignInAsync(admin);
         Assert.Equal(HttpStatusCode.NoContent, (await byClient.Http.DeleteAsync($"/reservations/{byClient.ReservationId}")).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent,
-            (await desk.DeleteAsync($"/clients/{byDesk.ClientId}/reservations/{byDesk.ReservationId}")).StatusCode);
-        var admin = await NewEmployeeAsync(RoleEmploye.Admin);
+            (await adminHttp.DeleteAsync($"/clients/{byDesk.ClientId}/reservations/{byDesk.ReservationId}")).StatusCode);
         var secretary = await NewEmployeeAsync(RoleEmploye.Secretaire);
         var former = await NewEmployeeAsync(RoleEmploye.Secretaire, actif: false);
 
@@ -140,7 +139,6 @@ public class CancellationDigestTests(ApiFactory factory)
             Assert.Contains($"Lucas Peeters : {byClient.Activite} du ", email.TextBody);
             Assert.DoesNotContain(byDesk.Activite, email.TextBody);
         }
-        await Assert.ThrowsAsync<TimeoutException>(() => factory.Emails.NextAsync(deskEmail, TimeSpan.FromMilliseconds(300)));
         await Assert.ThrowsAsync<TimeoutException>(() => factory.Emails.NextAsync(former, TimeSpan.FromMilliseconds(300)));
     }
 

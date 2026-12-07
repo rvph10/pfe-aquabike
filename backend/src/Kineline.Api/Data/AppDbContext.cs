@@ -1,5 +1,6 @@
 using Kineline.Api.Features.Achats;
 using Kineline.Api.Features.Auth;
+using Kineline.Api.Features.Prolongations;
 using Kineline.Api.Features.Suspensions;
 using Microsoft.AspNetCore.DataProtection.EntityFrameworkCore;
 using Microsoft.AspNetCore.Identity;
@@ -26,6 +27,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<InscriptionAttente> InscriptionsAttente => Set<InscriptionAttente>();
     public DbSet<Suspension> Suspensions => Set<Suspension>();
     public DbSet<JustificatifMedical> JustificatifsMedicaux => Set<JustificatifMedical>();
+    public DbSet<Prolongation> Prolongations => Set<Prolongation>();
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
@@ -154,6 +156,14 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         {
             justificatif.ToTable("justificatif_medical");
             justificatif.Property(j => j.TypeMime).HasMaxLength(100);
+        });
+
+        builder.Entity<Prolongation>(prolongation =>
+        {
+            prolongation.ToTable("prolongation", t => t.HasCheckConstraint("ck_prolongation_semaines", "semaines BETWEEN 1 AND 52"));
+            prolongation.Property(p => p.Motif).HasMaxLength(ProlongationEndpoints.MotifMaxLength);
+            prolongation.HasOne(p => p.Abonnement).WithMany().OnDelete(DeleteBehavior.Cascade);
+            prolongation.HasOne<Employe>().WithMany().HasForeignKey(p => p.AccordeePar).OnDelete(DeleteBehavior.Restrict);
         });
 
         builder.Entity<Reservation>(reservation =>

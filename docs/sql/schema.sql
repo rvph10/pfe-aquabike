@@ -202,3 +202,12 @@ CREATE TABLE justificatif_medical (
   consentement_rgpd_le timestamptz NOT NULL,
   supprimer_apres date NOT NULL
 );
+
+CREATE TABLE prolongation (
+  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  abonnement_id bigint NOT NULL REFERENCES abonnement(id) ON DELETE CASCADE,
+  semaines integer NOT NULL CHECK (semaines BETWEEN 1 AND 52),
+  motif varchar(200) NOT NULL,
+  accordee_par uuid NOT NULL REFERENCES employe(utilisateur_id),
+  accordee_le timestamptz NOT NULL DEFAULT now()
+);

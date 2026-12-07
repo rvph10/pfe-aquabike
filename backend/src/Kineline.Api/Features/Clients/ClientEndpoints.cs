@@ -20,6 +20,9 @@ public record ClientSummary(Guid Id, string Nom, string Prenom, DateOnly DateNai
 
 public record ClientPayment(decimal Montant, string Moyen, DateTimeOffset? PayeLe);
 
+// An admin's extension of the pass: `Par` is the admin's name.
+public record ClientExtension(int Semaines, string Motif, string Par, DateTimeOffset Le);
+
 // Same statuses as /abonnements, plus "expire" for a pass that is over. `SeancesRestantes` is null for unlimited passes.
 public record ClientCard(
     long Id,
@@ -30,7 +33,8 @@ public record ClientCard(
     int? SeancesRestantes,
     DateOnly? DateDebut,
     DateOnly? DateFin,
-    ClientPayment? Paiement);
+    ClientPayment? Paiement,
+    ClientExtension[] Prolongations);
 
 public record ClientBooking(
     long Id,
@@ -160,6 +164,15 @@ public static class ClientEndpoints
                     .OrderByDescending(p => p.PayeLe)
                     .Select(p => new { p.Montant, p.Moyen, p.PayeLe })
                     .FirstOrDefault(),
+                Prolongations = db.Prolongations
+                    .Where(p => p.AbonnementId == a.Id)
+                    .OrderBy(p => p.AccordeeLe)
+                    .Select(p => new ClientExtension(
+                        p.Semaines,
+                        p.Motif,
+                        db.Users.Where(u => u.Id == p.AccordeePar).Select(u => u.Prenom + " " + u.Nom).First(),
+                        p.AccordeeLe))
+                    .ToList(),
             })
             .ToListAsync(ct);
 
@@ -196,7 +209,8 @@ public static class ClientEndpoints
                 a.NbSeances - a.Utilisees,
                 a.DateDebut,
                 a.DateFin,
-                a.Paiement is null ? null : new ClientPayment(a.Paiement.Montant, MoyenName(a.Paiement.Moyen), a.Paiement.PayeLe)))],
+                a.Paiement is null ? null : new ClientPayment(a.Paiement.Montant, MoyenName(a.Paiement.Moyen), a.Paiement.PayeLe),
+                [.. a.Prolongations]))],
             [.. bookings]));
     }
 

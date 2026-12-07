@@ -60,7 +60,8 @@ export default function PaymentDone() {
     if (paid) clear();
   }, [paid, clear]);
 
-  const waiting = ref !== undefined && (order === undefined || (order.statut === 'en_attente' && polls < MAX_POLLS)) && error === undefined;
+  // Once the order is known, a failed poll is retried: only the polls running out end the wait.
+  const waiting = ref !== undefined && (order === undefined ? error === undefined : order.statut === 'en_attente' && polls < MAX_POLLS);
   const finish = () => (router.canGoBack() ? router.back() : router.replace('/planning'));
 
   let body: ReactNode;

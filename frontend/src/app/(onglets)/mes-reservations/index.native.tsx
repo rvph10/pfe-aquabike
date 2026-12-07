@@ -4,7 +4,6 @@ import { ActivityIndicator, Alert, Linking, Pressable, RefreshControl, ScrollVie
 
 import { api, ApiError } from '../../../api/client';
 import { Button } from '../../../components/Button';
-import { CartButtonSpacer } from '../../../components/CartButton';
 import { EmptyState } from '../../../components/EmptyState';
 import { isActive } from '../../../components/isActive';
 import { colors, fonts, radius, sizes, space } from '../../../theme';
@@ -109,6 +108,12 @@ export default function MyReservations() {
         </Text>
       )}
 
+      {loadError !== undefined && reservations !== undefined && (
+        <Text role="alert" style={[styles.message, styles.messageError]}>
+          {loadError}
+        </Text>
+      )}
+
       {loadError !== undefined && reservations === undefined ? (
         <EmptyState picture="offline" title="Séances indisponibles" text={loadError}>
           <Button label="Réessayer" variant="secondary" onPress={() => setAttempt((count) => count + 1)} />
@@ -136,7 +141,6 @@ export default function MyReservations() {
           ))}
         </View>
       )}
-      <CartButtonSpacer />
     </ScrollView>
   );
 }

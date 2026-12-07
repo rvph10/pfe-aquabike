@@ -15,6 +15,7 @@ import { colors, fonts, radius, space } from '../theme';
 import { Day, today } from '../utils/dates';
 
 const STEPS = 4;
+const STEP_LABELS = ['Valider mon nom', 'Valider ma date', 'Valider mon adresse', 'Terminer'];
 
 // A real day between 120 years ago and yesterday, from the three boxes; otherwise null.
 function birthDay(day: string, month: string, year: string): Day | null {
@@ -55,7 +56,7 @@ export default function CompleteProfile() {
   const dateNaissance = birthDay(jour, mois, annee);
 
   const finish = async (withPhone: boolean) => {
-    if (dateNaissance === null) return;
+    if (dateNaissance === null || busy) return;
     setBusy(true);
     setError(undefined);
     try {
@@ -270,7 +271,7 @@ export default function CompleteProfile() {
               {error}
             </Text>
           )}
-          <Button label={step === STEPS - 1 ? 'Terminer' : 'Continuer'} onPress={next} loading={busy} />
+          <Button label={STEP_LABELS[step]} onPress={next} loading={busy} />
           {step === STEPS - 1 && <LinkButton label="Passer cette étape" onPress={() => finish(false)} />}
           {step === 0 && <LinkButton label="Ce n'est pas votre compte ? Se déconnecter" onPress={signOut} />}
         </View>

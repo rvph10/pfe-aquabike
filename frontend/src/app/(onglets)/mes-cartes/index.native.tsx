@@ -130,7 +130,7 @@ export default function MyCards() {
         .sort((a, b) => WAITING_ORDER[a.statut] - WAITING_ORDER[b.statut] || byEnd(a, b));
       return (
         <View key={activite} style={styles.activity}>
-          <PassCard activite={activite} card={current} />
+          <PassCard activite={activite} card={current} paying={waiting.every((card) => card.statut === 'en_attente_paiement')} />
           {waiting.length > 0 && (
             <View style={styles.group}>
               {waiting.map((card, position) => (
@@ -174,6 +174,11 @@ export default function MyCards() {
       }
     >
       <Stack.Screen options={{ headerStyle: { backgroundColor: colors.surfaceAlt } }} />
+      {loadError !== undefined && cards !== undefined && (
+        <Text role="alert" style={styles.error}>
+          {loadError}
+        </Text>
+      )}
       {body}
 
       {cards !== undefined && (
@@ -223,13 +228,18 @@ export default function MyCards() {
   );
 }
 
-// The card in use for one activity, in the centre's colours; or the activity's first card, not started yet.
-function PassCard({ activite, card }: { activite: string; card: Card | undefined }) {
+// The card in use for one activity, in the centre's colours; or, before it, the activity's first card: not
+// started yet, or not paid yet (`paying`).
+function PassCard({ activite, card, paying }: { activite: string; card: Card | undefined; paying: boolean }) {
   if (card === undefined) {
     return (
       <View style={styles.card}>
         <Text style={styles.cardActivity}>{activite}</Text>
-        <Text style={styles.cardText}>Pas encore commencée : elle démarre à votre première réservation.</Text>
+        <Text style={styles.cardText}>
+          {paying
+            ? "Paiement en cours de confirmation : votre carte apparaît ici dès qu'il est validé."
+            : 'Pas encore commencée : elle démarre à votre première réservation.'}
+        </Text>
       </View>
     );
   }
@@ -273,6 +283,12 @@ const styles = StyleSheet.create({
     gap: space.xl,
     padding: space.l,
     paddingBottom: space.xxl,
+  },
+  error: {
+    paddingHorizontal: space.xs,
+    fontFamily: fonts.semibold,
+    fontSize: 15,
+    color: colors.error,
   },
   loading: {
     paddingVertical: space.xxl,

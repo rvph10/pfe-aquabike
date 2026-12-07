@@ -23,9 +23,14 @@ function rhythm(formule: Formule): { headline: string; detail: string } {
   const duration = formatDuration(formule.validiteSemaines);
   if (formule.nbSeances === null) return { headline: 'Autant que vous voulez', detail: `Séances illimitées pendant ${duration}` };
   if (formule.nbSeances === 1) return { headline: 'Une séance, pour essayer', detail: `À utiliser dans les ${duration}` };
-  const perWeek = Math.max(1, Math.round(formule.nbSeances / formule.validiteSemaines));
+  // Rounded down, so the headline never promises more sessions than the pass holds.
+  const perWeek = formule.nbSeances / formule.validiteSemaines;
+  const often =
+    perWeek >= 0.9
+      ? `${Math.max(1, Math.floor(perWeek + 0.1))} fois par semaine`
+      : `${Math.max(1, Math.floor((perWeek * 52) / 12))} fois par mois`;
   return {
-    headline: `${perWeek} fois par semaine, pendant ${duration}`,
+    headline: `${often}, pendant ${duration}`,
     detail: `${formule.nbSeances} séances · ${formatPrice(formule.prix / formule.nbSeances)} la séance`,
   };
 }

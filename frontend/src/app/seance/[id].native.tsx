@@ -285,7 +285,10 @@ function Passes({ activite }: { activite: string }) {
           accessibilityRole="button"
           accessibilityLabel={`Acheter ${formule.nom}, ${formatPrice(formule.prix)}`}
           onPress={() => {
-            cart.add({ formuleId: formule.id, activite, nom: formule.nom, prix: formule.prix });
+            // Coming back to buy the same pass must not order it twice.
+            if (!cart.lines.some((line) => line.formuleId === formule.id)) {
+              cart.add({ formuleId: formule.id, activite, nom: formule.nom, prix: formule.prix });
+            }
             router.push('/paiement');
           }}
           style={(state) => [styles.line, isActive(state) && styles.lineActive]}

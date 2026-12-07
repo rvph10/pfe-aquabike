@@ -5,7 +5,6 @@ import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, T
 import { api, ApiError } from '../../../api/client';
 import { useAuth } from '../../../auth/AuthProvider';
 import { Button } from '../../../components/Button';
-import { CartButtonSpacer } from '../../../components/CartButton';
 import { isActive } from '../../../components/isActive';
 import { LinkButton } from '../../../components/LinkButton';
 import { Paragraph } from '../../../components/Paragraph';
@@ -122,7 +121,6 @@ export default function Profile() {
           <Text style={styles.signOutLabel}>Se déconnecter</Text>
         </Pressable>
       </View>
-      <CartButtonSpacer />
     </ScrollView>
   );
 }

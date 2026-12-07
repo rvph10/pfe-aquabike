@@ -15,9 +15,9 @@ import {
 import { api, ApiError } from '../../../api/client';
 import { useAuth } from '../../../auth/AuthProvider';
 import { Button } from '../../../components/Button';
-import { CartButtonSpacer } from '../../../components/CartButton';
 import { isActive } from '../../../components/isActive';
 import { EmptyState } from '../../../components/EmptyState';
+import { LinkButton } from '../../../components/LinkButton';
 import { Tag } from '../../../components/Tag';
 import { colors, fonts, radius, space } from '../../../theme';
 import { addDays, Day, dayOf, formatDayNumber, formatLongDay, formatMonth, formatTime, formatWeekday, today } from '../../../utils/dates';
@@ -77,7 +77,9 @@ export default function PlanningScreen() {
     useCallback(() => {
       const controller = new AbortController();
       const { signal } = controller;
-      const planningLoad = Promise.all(starts.map((start) => api<Planning>(`/planning?du=${start}`, { signal }))).then(
+      // The first week always starts today: the app may have stayed open since an earlier day.
+      const requested = [today(), ...starts.slice(1)];
+      const planningLoad = Promise.all(requested.map((start) => api<Planning>(`/planning?du=${start}`, { signal }))).then(
         (data) => {
           setWeeks(data);
           setError(undefined);
@@ -116,14 +118,17 @@ export default function PlanningScreen() {
     setActivity(value);
   };
   const loadNextWeek = ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
+    // A week that failed to load is asked again from the error message, not on every scroll.
+    if (error !== undefined) return;
     const following = weeks?.at(-1)?.suivant;
     const nearEnd = nativeEvent.contentOffset.x + nativeEvent.layoutMeasurement.width >= nativeEvent.contentSize.width - LOAD_AHEAD;
     if (nearEnd && following != null && !starts.includes(following)) setStarts([...starts, following]);
   };
 
-  const seances = weeks?.flatMap((week) => week.seances) ?? [];
+  // Weeks asked before midnight can overlap the first one: a day or a session is kept once.
+  const seances = [...new Map((weeks?.flatMap((week) => week.seances) ?? []).map((seance) => [seance.id, seance])).values()];
   const activities = [...new Set(weeks?.flatMap((week) => week.activites) ?? [])];
-  const days = weeks?.flatMap((week) => daysBetween(week.debut, week.fin)) ?? [];
+  const days = [...new Set(weeks?.flatMap((week) => daysBetween(week.debut, week.fin)) ?? [])];
   const onDay = (date: Day) => seances.filter((seance) => dayOf(seance.debut) === date);
   const closed = (date: Day) => onDay(date).length === 0;
   // Today may have no lessons (Sunday): start on the next open day.
@@ -162,6 +167,14 @@ export default function PlanningScreen() {
         <ActivityIndicator color={colors.primary} style={styles.loading} />
       ) : (
         <>
+          {error !== undefined && (
+            <View style={styles.failure}>
+              <Text role="alert" style={styles.failureText}>
+                {error}
+              </Text>
+              <LinkButton label="Réessayer" onPress={() => setAttempt((count) => count + 1)} />
+            </View>
+          )}
           <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.bleed} contentContainerStyle={styles.strip}>
             {[null, ...activities].map((name) => {
               const isSelected = name === activity;
@@ -225,15 +238,11 @@ export default function PlanningScreen() {
                 text="Choisissez un autre jour dans la bande ci-dessus."
               />
             ) : (
-              shown.map((seance) => (
-                <SeanceRow key={seance.id} seance={seance} onPress={() => router.push(`/seance/${seance.id}`)} />
-              ))
+              shown.map((seance) => <SeanceRow key={seance.id} seance={seance} onPress={() => router.push(`/seance/${seance.id}`)} />)
             )}
           </View>
         </>
       )}
-
-      <CartButtonSpacer />
     </ScrollView>
   );
 }
@@ -286,6 +295,15 @@ function SeanceRow({ seance, onPress }: { seance: PlanningSeance; onPress: () =>
 }
 
 const styles = StyleSheet.create({
+  failure: {
+    alignItems: 'flex-start',
+    gap: space.xs,
+  },
+  failureText: {
+    fontFamily: fonts.semibold,
+    fontSize: 15,
+    color: colors.error,
+  },
   loading: {
     paddingVertical: space.xxl,
   },

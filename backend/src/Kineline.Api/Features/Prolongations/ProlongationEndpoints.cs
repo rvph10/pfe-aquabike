@@ -20,7 +20,7 @@ public static class ProlongationEndpoints
 
     public static void MapProlongationEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapPost("/abonnements/{id:long}/prolongations", Extend).RequireAuthorization(Policies.Admin);
+        app.MapPost("/abonnements/{id:long}/prolongations", Extend).RequireAuthorization(Policies.Secretariat);
     }
 
     private static async Task<IResult> Extend(

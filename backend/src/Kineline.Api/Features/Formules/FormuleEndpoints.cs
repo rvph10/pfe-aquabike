@@ -56,6 +56,7 @@ public static class FormuleEndpoints
         admin.MapPost("/", Create);
         admin.MapPut("/{id:long}", Update);
         admin.MapPut("/{id:long}/actif", SetActif);
+        admin.MapDelete("/{id:long}", Delete);
     }
 
     // Open to visitors: the price list of the home page.
@@ -114,7 +115,10 @@ public static class FormuleEndpoints
         {
             return problem;
         }
-        var formule = new Formule { Actif = true };
+        // On an activity already online a new formula could be bought at once: it waits off sale until the admin
+        // has checked it. On an activity in preparation nobody can buy yet, so it goes on sale with the activity.
+        var activiteEnLigne = await db.Activites.Where(a => a.Id == request.ActiviteId).Select(a => a.Actif).SingleAsync(ct);
+        var formule = new Formule { Actif = !activiteEnLigne };
         Apply(formule, request, today);
         db.Formules.Add(formule);
         await db.SaveChangesAsync(ct);
@@ -154,6 +158,29 @@ public static class FormuleEndpoints
             return ApiProblem.Create(StatusCodes.Status404NotFound, ErrorCodes.NotFound, "Formule introuvable.");
         }
         formule.Actif = request.Actif;
+        await db.SaveChangesAsync(ct);
+        return TypedResults.NoContent();
+    }
+
+    // Only a formula waiting off sale goes: never sold, no pass points to it. One on sale could be in a cart.
+    private static async Task<IResult> Delete(long id, AppDbContext db, CancellationToken ct)
+    {
+        var formule = await db.Formules.FirstOrDefaultAsync(f => f.Id == id, ct);
+        if (formule is null)
+        {
+            return ApiProblem.Create(StatusCodes.Status404NotFound, ErrorCodes.NotFound, "Formule introuvable.");
+        }
+        if (formule.Actif)
+        {
+            return ApiProblem.Create(StatusCodes.Status409Conflict, ErrorCodes.FormulaOnSale,
+                "Cette formule est en vente. Archivez-la avant de la supprimer.");
+        }
+        if (await db.Abonnements.AnyAsync(a => a.FormuleId == id, ct))
+        {
+            return ApiProblem.Create(StatusCodes.Status409Conflict, ErrorCodes.FormulaSold,
+                "Cette formule a déjà été vendue : elle reste archivée pour les cartes vendues.");
+        }
+        db.Formules.Remove(formule);
         await db.SaveChangesAsync(ct);
         return TypedResults.NoContent();
     }

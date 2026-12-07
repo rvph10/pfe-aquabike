@@ -25,6 +25,7 @@ public static class ErrorCodes
     public const string EmailTaken = "email_taken";
     public const string FormulaUnavailable = "formula_unavailable";
     public const string FormulaSold = "formula_sold";
+    public const string FormulaOnSale = "formula_on_sale";
     public const string TrialAlreadyUsed = "trial_already_used";
     public const string NameTaken = "name_taken";
     public const string SlotTaken = "slot_taken";

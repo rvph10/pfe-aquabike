@@ -23,7 +23,15 @@ export function describeClient(client: ClientSummary): string {
 }
 
 // Searches as the employee types, by name or birth date.
-export function ClientSearch({ selectedId, onSelect }: { selectedId?: string; onSelect: (client: ClientSummary) => void }) {
+export function ClientSearch({
+  selectedId,
+  autoFocus,
+  onSelect,
+}: {
+  selectedId?: string;
+  autoFocus?: boolean;
+  onSelect: (client: ClientSummary) => void;
+}) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<ClientSummary[]>();
   const [error, setError] = useState<string>();
@@ -60,6 +68,7 @@ export function ClientSearch({ selectedId, onSelect }: { selectedId?: string; on
         onChangeText={setQuery}
         placeholder="Nom ou jj/mm/aaaa"
         autoCorrect={false}
+        autoFocus={autoFocus}
         error={error}
       />
       {results !== undefined && (

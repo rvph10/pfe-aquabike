@@ -7,10 +7,10 @@ import { Button } from '../../components/Button';
 import type { ClientSummary } from '../../components/ClientSearch';
 import { DateField } from '../../components/DateField';
 import { LinkButton } from '../../components/LinkButton';
+import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
 import { StaffLayout } from '../../components/StaffLayout';
 import { TextField } from '../../components/TextField';
-import { Title } from '../../components/Title';
 import { isActive } from '../../components/isActive';
 import { colors, fonts, sizes, space } from '../../theme';
 import { addDays, Day, today } from '../../utils/dates';
@@ -76,10 +76,9 @@ export default function NewClient() {
   return (
     <StaffLayout active="clients">
       <LinkButton label="Retour aux clients" onPress={() => router.navigate('/accueil/clients')} />
-      <View style={styles.heading}>
-        <Title>Nouveau client</Title>
+      <PageHeader title="Nouveau client">
         <Paragraph>Vérifiez d'abord que le client n'a pas déjà une fiche avec la recherche.</Paragraph>
-      </View>
+      </PageHeader>
 
       <View style={styles.form}>
         <View style={styles.row}>
@@ -183,9 +182,6 @@ export default function NewClient() {
 }
 
 const styles = StyleSheet.create({
-  heading: {
-    gap: space.m,
-  },
   form: {
     maxWidth: 720,
     gap: space.xl,

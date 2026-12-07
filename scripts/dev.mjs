@@ -6,6 +6,8 @@ const env = Object.fromEntries(
   Object.entries(process.env).filter(([key]) => !key.toLowerCase().startsWith('npm_config_')),
 );
 const isWindows = process.platform === 'win32';
+// `npm run dev -- --lan`: the API also answers on the local network, for Expo Go (`npm run mobile -- --local`).
+const lan = process.argv.includes('--lan');
 
 function runSync(command, cwd) {
   if (spawnSync(command, { cwd, env, shell: true, stdio: 'inherit' }).status !== 0) process.exit(1);
@@ -18,7 +20,7 @@ const services = [
   {
     name: 'api',
     color: 36,
-    command: 'dotnet watch run --project backend/src/Kineline.Api --non-interactive',
+    command: `dotnet watch run --project backend/src/Kineline.Api --non-interactive${lan ? ' -- --urls http://0.0.0.0:5000' : ''}`,
     // .NET file watchers each take an inotify instance; Linux allows only 128 per user by default.
     env: { DOTNET_USE_POLLING_FILE_WATCHER: '1' },
   },

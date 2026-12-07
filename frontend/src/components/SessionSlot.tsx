@@ -38,7 +38,7 @@ export function SessionSlot({ seance, open, hint, onPress }: { seance: Seance; o
               <Text style={[styles.activity, !open && styles.closedText]}>{seance.activite}</Text>
               <View style={styles.tags}>
                 <SeanceStatus seance={seance} />
-                {seance.manquants != null && <Tag label={missingLabel(seance.manquants)} tone="soft" />}
+                {open && seance.manquants != null && <Tag label={missingLabel(seance.manquants)} tone="soft" />}
               </View>
               {open && <Text style={styles.hint}>{hint}</Text>}
             </View>

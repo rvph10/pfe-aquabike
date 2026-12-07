@@ -2,10 +2,13 @@ using System.Security.Claims;
 using Kineline.Api.Common;
 using Kineline.Api.Data;
 using Kineline.Api.Features.Abonnements;
+using Kineline.Api.Features.Employes;
 using Kineline.Api.Infrastructure;
+using Kineline.Api.Infrastructure.Email;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Kineline.Api.Features.Suspensions;
 
@@ -66,6 +69,8 @@ public static class SuspensionEndpoints
         TimeProvider time,
         IConfiguration configuration,
         IWebHostEnvironment environment,
+        EmailQueue emails,
+        IOptions<EmailOptions> options,
         CancellationToken ct)
     {
         if (request.DateFin < request.DateDebut)
@@ -173,6 +178,14 @@ public static class SuspensionEndpoints
         {
             fullPaths.ForEach(File.Delete);
             throw;
+        }
+
+        var client = await db.Users.Where(u => u.Id == userId).Select(u => $"{u.Prenom} {u.Nom}").SingleAsync(ct);
+        var cartes = cards.Select(c => $"{c.Formule.Activite.Nom} ({c.Formule.Nom})").ToList();
+        var link = $"{options.Value.AppUrl.TrimEnd('/')}/admin/suspensions";
+        foreach (var manager in await Managers.ListAsync(db, ct))
+        {
+            emails.Enqueue(IllnessDeclaredEmail.Create(manager.Email, manager.Prenom, client, cartes, request.DateDebut, request.DateFin, weeks, link));
         }
         return TypedResults.Created((string?)null, new SuspensionCreated(suspensions
             .Select(s => new DeclaredCard(s.Id, s.AbonnementId, s.Abonnement.Formule.Activite.Nom, weeks, s.Abonnement.DateFin))

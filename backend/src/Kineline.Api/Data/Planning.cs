@@ -35,6 +35,8 @@ public class Seance
     public DateTimeOffset LimiteAnnulation { get; set; }
     public StatutSeance Statut { get; set; }
     public string? MotifAnnulation { get; set; }
+    // When the clients who could come were asked to book it, see SeanceRescue.
+    public DateTimeOffset? RelanceLe { get; set; }
 }
 
 public class Fermeture

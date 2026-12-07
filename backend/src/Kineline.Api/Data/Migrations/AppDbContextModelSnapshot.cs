@@ -167,6 +167,16 @@ namespace Kineline.Api.Data.Migrations
                         .HasColumnType("date")
                         .HasColumnName("date_naissance");
 
+                    b.Property<DateOnly?>("DerniereRelance")
+                        .HasColumnType("date")
+                        .HasColumnName("derniere_relance");
+
+                    b.Property<bool>("RecevoirRelances")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("recevoir_relances");
+
                     b.HasKey("UtilisateurId")
                         .HasName("pk_client");
 
@@ -489,6 +499,10 @@ namespace Kineline.Api.Data.Migrations
                     b.Property<string>("MotifAnnulation")
                         .HasColumnType("text")
                         .HasColumnName("motif_annulation");
+
+                    b.Property<DateTimeOffset?>("RelanceLe")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("relance_le");
 
                     b.Property<StatutSeance>("Statut")
                         .HasColumnType("statut_seance")

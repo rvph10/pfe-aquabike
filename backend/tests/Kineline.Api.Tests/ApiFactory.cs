@@ -44,6 +44,8 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         {
             // It would cancel the small sessions of other tests whenever one of them moves the clock.
             services.Remove(services.Single(d => d.ImplementationType == typeof(SeanceAutoCancellation)));
+            // It would email the clients of other tests whenever one of them leaves a small session.
+            services.Remove(services.Single(d => d.ImplementationType == typeof(SeanceRescue)));
             services.AddSingleton<IEmailSender>(Emails);
             services.AddSingleton<TimeProvider>(Clock);
             services.AddSingleton<IStripeClient>(new StripeClient("sk_test_fake",

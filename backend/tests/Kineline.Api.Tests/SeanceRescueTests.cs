@@ -1,0 +1,223 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using Kineline.Api.Common;
+using Kineline.Api.Data;
+using Kineline.Api.Features.Account;
+using Kineline.Api.Features.Auth;
+using Kineline.Api.Features.Planning;
+using Kineline.Api.Features.Reservations;
+using Kineline.Api.Features.Seances;
+using Kineline.Api.Features.Statistiques;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace Kineline.Api.Tests;
+
+[Collection(nameof(ApiCollection))]
+public class SeanceRescueTests(ApiFactory factory)
+{
+    private static readonly TimeSpan NoEmail = TimeSpan.FromMilliseconds(300);
+
+    private DateOnly Today => Brussels.Today(factory.Clock);
+
+    private static DateTimeOffset At(DateOnly day, TimeOnly local)
+    {
+        var time = day.ToDateTime(local);
+        return new DateTimeOffset(time, Brussels.Zone.GetUtcOffset(time)).ToUniversalTime();
+    }
+
+    // The service is not hosted in tests: each test runs it at the moment it needs, without moving the clock.
+    // Sessions are put far ahead so that a run does not reach the sessions of other tests.
+    private Task<int> RunAsync(DateTimeOffset now) =>
+        ActivatorUtilities.CreateInstance<SeanceRescue>(factory.Services).RescueAsync(now, CancellationToken.None);
+
+    private async Task<long> NewActiviteAsync()
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var activite = new Activite { Nom = $"Test {Guid.NewGuid():N}", Capacite = 16 };
+        db.Activites.Add(activite);
+        await db.SaveChangesAsync();
+        return activite.Id;
+    }
+
+    private async Task<Seance> NewSeanceAsync(long activiteId, DateTimeOffset debut, StatutSeance statut = StatutSeance.Planifiee)
+    {
+        var seance = new Seance
+        {
+            ActiviteId = activiteId,
+            Debut = debut,
+            Fin = debut.AddMinutes(45),
+            Capacite = 16,
+            LimiteAnnulation = debut.AddHours(-6),
+            Statut = statut,
+        };
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.Seances.Add(seance);
+        await db.SaveChangesAsync();
+        return seance;
+    }
+
+    // A client with a 10-session pass for `activite` valid until `cardEnd`, booked on `booked` or waiting for it.
+    private async Task<(Guid Id, string Email)> NewClientAsync(
+        long activiteId,
+        DateOnly cardEnd,
+        Seance? booked = null,
+        Seance? waiting = null,
+        bool actif = true,
+        bool withEmail = true,
+        bool recevoirRelances = true)
+    {
+        var email = $"{Guid.NewGuid():N}@example.com";
+        await using var scope = factory.Services.CreateAsyncScope();
+        var user = new Utilisateur
+        {
+            UserName = email,
+            Email = withEmail ? email : null,
+            EmailConfirmed = withEmail,
+            Prenom = "Anne",
+            Nom = "Dubois",
+            CreeLe = factory.Clock.GetUtcNow(),
+            Client = new Client
+            {
+                DateNaissance = new DateOnly(1950, 1, 1),
+                Adresse = "Tubize",
+                DateInscription = Today,
+                Actif = actif,
+                RecevoirRelances = recevoirRelances,
+            },
+        };
+        await scope.ServiceProvider.GetRequiredService<UserManager<Utilisateur>>().CreateAsync(user);
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var abonnement = new Abonnement
+        {
+            ClientId = user.Id,
+            Formule = new Formule { ActiviteId = activiteId, Nom = "10 séances", NbSeances = 10, ValiditeSemaines = 10, Prix = 105, ValableDes = Today },
+            AcheteLe = factory.Clock.GetUtcNow(),
+            DateDebut = Today,
+            DateFin = cardEnd,
+            NbSeances = 10,
+            PrixPaye = 105,
+            Statut = StatutAbonnement.Actif,
+        };
+        db.Abonnements.Add(abonnement);
+        await db.SaveChangesAsync();
+        if (booked is not null)
+        {
+            db.Reservations.Add(new Reservation
+            {
+                ClientId = user.Id,
+                SeanceId = booked.Id,
+                AbonnementId = abonnement.Id,
+                Statut = StatutReservation.Confirmee,
+                ReserveeLe = factory.Clock.GetUtcNow(),
+            });
+        }
+        if (waiting is not null)
+        {
+            db.InscriptionsAttente.Add(new InscriptionAttente
+            {
+                ClientId = user.Id,
+                SeanceId = waiting.Id,
+                InscritLe = factory.Clock.GetUtcNow(),
+                Statut = StatutAttente.EnAttente,
+            });
+        }
+        await db.SaveChangesAsync();
+        return (user.Id, email);
+    }
+
+    [Fact]
+    public async Task A_small_class_is_offered_once_a_day_before_its_deadline_to_the_clients_who_could_come()
+    {
+        var day = Today.AddDays(500);
+        var debut = At(day, new TimeOnly(18, 30));
+        var opens = SeanceAutoCancellation.DeadlineOf(debut).AddHours(-24);
+        var activite = await NewActiviteAsync();
+        var seance = await NewSeanceAsync(activite, debut);
+        var cardEnd = day.AddDays(30);
+        var booked = new List<string>();
+        for (var i = 0; i < 5; i++)
+        {
+            booked.Add((await NewClientAsync(seance.ActiviteId, cardEnd, booked: seance)).Email);
+        }
+        var (_, invited) = await NewClientAsync(seance.ActiviteId, cardEnd);
+        var excluded = new[]
+        {
+            (await NewClientAsync(activite, cardEnd, waiting: seance)).Email,
+            (await NewClientAsync(await NewActiviteAsync(), cardEnd)).Email,
+            (await NewClientAsync(activite, day.AddDays(-1))).Email,
+            (await NewClientAsync(activite, cardEnd, actif: false)).Email,
+            (await NewClientAsync(activite, cardEnd, recevoirRelances: false)).Email,
+        };
+        await NewClientAsync(seance.ActiviteId, cardEnd, withEmail: false);
+
+        Assert.Equal(0, await RunAsync(opens.AddMinutes(-1)));
+        await Assert.ThrowsAsync<TimeoutException>(() => factory.Emails.NextAsync(invited, NoEmail));
+
+        Assert.Equal(1, await RunAsync(opens));
+        var email = await factory.Emails.NextAsync(invited);
+        Assert.StartsWith("Il manque 2 personnes pour la séance Test ", email.Subject);
+        Assert.EndsWith(" de demain à 18h30", email.Subject);
+        Assert.Contains($"/seance/{seance.Id}", email.TextBody);
+        Assert.Contains("/profil", email.TextBody);
+        foreach (var other in booked.Concat(excluded))
+        {
+            await Assert.ThrowsAsync<TimeoutException>(() => factory.Emails.NextAsync(other, NoEmail));
+        }
+
+        // A restart or the next run do not send it again, even to a client who could come since.
+        var (_, late) = await NewClientAsync(seance.ActiviteId, cardEnd);
+        Assert.Equal(0, await RunAsync(opens.AddMinutes(5)));
+        Assert.Equal(0, await RunAsync(opens.AddHours(23)));
+        await Assert.ThrowsAsync<TimeoutException>(() => factory.Emails.NextAsync(late, NoEmail));
+    }
+
+    [Fact]
+    public async Task A_class_with_seven_clients_or_past_its_deadline_is_not_offered()
+    {
+        var day = Today.AddDays(505);
+        var full = await NewSeanceAsync(await NewActiviteAsync(), At(day, new TimeOnly(18, 30)));
+        var cardEnd = day.AddDays(30);
+        for (var i = 0; i < 7; i++)
+        {
+            await NewClientAsync(full.ActiviteId, cardEnd, booked: full);
+        }
+        var (_, fullInvited) = await NewClientAsync(full.ActiviteId, cardEnd);
+        var morning = await NewSeanceAsync(await NewActiviteAsync(), At(day, new TimeOnly(9, 0)));
+        var (_, morningInvited) = await NewClientAsync(morning.ActiviteId, cardEnd);
+
+        // The morning class's deadline was at 20:00 the day before.
+        await RunAsync(At(day.AddDays(-1), new TimeOnly(20, 0)));
+        await Assert.ThrowsAsync<TimeoutException>(() => factory.Emails.NextAsync(fullInvited, NoEmail));
+        await Assert.ThrowsAsync<TimeoutException>(() => factory.Emails.NextAsync(morningInvited, NoEmail));
+    }
+
+    [Fact]
+    public async Task A_client_gets_one_email_a_day_listing_every_class_to_save()
+    {
+        var day = Today.AddDays(510);
+        var activite = await NewActiviteAsync();
+        var first = await NewSeanceAsync(activite, At(day, new TimeOnly(18, 30)));
+        var second = await NewSeanceAsync(activite, At(day, new TimeOnly(19, 30)));
+        var third = await NewSeanceAsync(activite, At(day, new TimeOnly(20, 30)));
+        var (_, invited) = await NewClientAsync(first.ActiviteId, day.AddDays(30));
+
+        // 18:30 and 19:30 are to save from 14:30 and 15:30 the day before, 20:30 from 16:30.
+        Assert.Equal(1, await RunAsync(At(day.AddDays(-1), new TimeOnly(16, 0))));
+        var email = await factory.Emails.NextAsync(invited);
+        Assert.Equal("Il manque des personnes pour 2 séances", email.Subject);
+        Assert.Contains($"/seance/{first.Id}", email.TextBody);
+        Assert.Contains($"/seance/{second.Id}", email.TextBody);
+        Assert.Contains("demain à 18h30 : il manque 7 personnes", email.TextBody);
+
+        Assert.Equal(0, await RunAsync(At(day.AddDays(-1), new TimeOnly(16, 30))));
+        await Assert.ThrowsAsync<TimeoutException>(() => factory.Emails.NextAsync(invited, NoEmail));
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        Assert.NotNull(await db.Seances.Where(s => s.Id == third.Id).Select(s => s.RelanceLe).SingleAsync());
+    }
+}

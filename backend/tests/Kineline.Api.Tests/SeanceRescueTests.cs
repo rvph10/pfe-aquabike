@@ -43,14 +43,18 @@ public class SeanceRescueTests(ApiFactory factory)
         return activite.Id;
     }
 
-    private async Task<Seance> NewSeanceAsync(long activiteId, DateTimeOffset debut, StatutSeance statut = StatutSeance.Planifiee)
+    private async Task<Seance> NewSeanceAsync(
+        long activiteId,
+        DateTimeOffset debut,
+        StatutSeance statut = StatutSeance.Planifiee,
+        short capacite = 16)
     {
         var seance = new Seance
         {
             ActiviteId = activiteId,
             Debut = debut,
             Fin = debut.AddMinutes(45),
-            Capacite = 16,
+            Capacite = capacite,
             LimiteAnnulation = debut.AddHours(-6),
             Statut = statut,
         };
@@ -128,6 +132,23 @@ public class SeanceRescueTests(ApiFactory factory)
         }
         await db.SaveChangesAsync();
         return (user.Id, email);
+    }
+
+    // A place held for a client of the waiting list until they answer.
+    private async Task HoldPlaceAsync(Seance seance, Guid clientId)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        db.InscriptionsAttente.Add(new InscriptionAttente
+        {
+            ClientId = clientId,
+            SeanceId = seance.Id,
+            InscritLe = factory.Clock.GetUtcNow(),
+            Statut = StatutAttente.Notifiee,
+            NotifieeLe = factory.Clock.GetUtcNow(),
+            ExpireLe = factory.Clock.GetUtcNow().AddHours(2),
+        });
+        await db.SaveChangesAsync();
     }
 
     private async Task<DateTimeOffset?> RelanceLeOfAsync(Seance seance)
@@ -276,6 +297,30 @@ public class SeanceRescueTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task A_full_class_is_not_offered_and_the_missing_count_stops_at_the_free_places()
+    {
+        var day = Today.AddDays(520);
+        var cardEnd = day.AddDays(30);
+        var full = await NewSeanceAsync(await NewActiviteAsync(), At(day, new TimeOnly(18, 30)), capacite: 6);
+        for (var i = 0; i < 4; i++)
+        {
+            await NewClientAsync(full.ActiviteId, cardEnd, booked: full);
+        }
+        await HoldPlaceAsync(full, (await NewClientAsync(full.ActiviteId, cardEnd)).Id);
+        await HoldPlaceAsync(full, (await NewClientAsync(full.ActiviteId, cardEnd)).Id);
+        var (_, fullInvited) = await NewClientAsync(full.ActiviteId, cardEnd);
+        var small = await NewSeanceAsync(await NewActiviteAsync(), At(day, new TimeOnly(18, 30)), capacite: 4);
+        await NewClientAsync(small.ActiviteId, cardEnd, booked: small);
+        await NewClientAsync(small.ActiviteId, cardEnd, booked: small);
+        var (_, smallInvited) = await NewClientAsync(small.ActiviteId, cardEnd);
+
+        Assert.Equal(1, await RunAsync(SeanceAutoCancellation.DeadlineOf(full.Debut).AddHours(-24)));
+        await Assert.ThrowsAsync<TimeoutException>(() => factory.Emails.NextAsync(fullInvited, NoEmail));
+        Assert.Null(await RelanceLeOfAsync(full));
+        Assert.StartsWith("Il manque 2 personnes", (await factory.Emails.NextAsync(smallInvited)).Subject);
+    }
+
+    [Fact]
     public async Task Planning_and_session_show_the_clients_missing_while_the_class_is_to_save()
     {
         var now = factory.Clock.GetUtcNow();
@@ -286,6 +331,9 @@ public class SeanceRescueTests(ApiFactory factory)
         var activite = await NewActiviteAsync();
         var seance = await NewSeanceAsync(activite, debut);
         var later = await NewSeanceAsync(activite, debut.AddDays(3));
+        var full = await NewSeanceAsync(await NewActiviteAsync(), debut, capacite: 2);
+        await NewClientAsync(full.ActiviteId, Today.AddDays(30), booked: full);
+        await HoldPlaceAsync(full, (await NewClientAsync(full.ActiviteId, Today.AddDays(30))).Id);
         var cardEnd = Today.AddDays(30);
         for (var i = 0; i < 5; i++)
         {
@@ -299,6 +347,8 @@ public class SeanceRescueTests(ApiFactory factory)
         Assert.Equal(2, (await InPlanning(seance)).Manquants);
         Assert.Equal(2, (await http.GetFromJsonAsync<SeanceResponse>($"/seances/{seance.Id}"))!.Manquants);
         Assert.Null((await InPlanning(later)).Manquants);
+        Assert.Null((await InPlanning(full)).Manquants);
+        Assert.Null((await http.GetFromJsonAsync<SeanceResponse>($"/seances/{full.Id}"))!.Manquants);
 
         await NewClientAsync(seance.ActiviteId, cardEnd, booked: seance);
         await NewClientAsync(seance.ActiviteId, cardEnd, booked: seance);

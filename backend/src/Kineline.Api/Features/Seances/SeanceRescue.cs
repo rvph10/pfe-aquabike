@@ -36,12 +36,13 @@ public class SeanceRescue(
         while (await timer.WaitForNextTickAsync(stoppingToken));
     }
 
-    // Clients still needed for the session to take place, or null when it is not to save at `now`.
-    public static int? MissingOf(DateTimeOffset debut, bool annulee, int inscrits, DateTimeOffset now)
+    // Clients still needed for the session to take place, no more than its free places, or null when it is not
+    // to save at `now`. A full session cannot be saved by booking.
+    public static int? MissingOf(DateTimeOffset debut, bool annulee, int inscrits, int placesLibres, DateTimeOffset now)
     {
         var deadline = SeanceAutoCancellation.DeadlineOf(debut);
-        return !annulee && inscrits <= SeanceAutoCancellation.MaxInscrits && now >= deadline - Ahead && now < deadline
-            ? SeanceAutoCancellation.MaxInscrits + 1 - inscrits
+        return !annulee && inscrits <= SeanceAutoCancellation.MaxInscrits && placesLibres > 0 && now >= deadline - Ahead && now < deadline
+            ? Math.Min(SeanceAutoCancellation.MaxInscrits + 1 - inscrits, placesLibres)
             : null;
     }
 
@@ -61,9 +62,15 @@ public class SeanceRescue(
                     Seance = s,
                     s.Activite.Nom,
                     Inscrits = db.Reservations.Count(r => r.SeanceId == s.Id && r.Statut == StatutReservation.Confirmee),
+                    Held = db.InscriptionsAttente.Count(i => i.SeanceId == s.Id && i.Statut == StatutAttente.Notifiee),
                 })
                 .ToListAsync(ct))
-            .Select(s => new { s.Seance, s.Nom, Manquants = MissingOf(s.Seance.Debut, false, s.Inscrits, now) })
+            .Select(s => new
+            {
+                s.Seance,
+                s.Nom,
+                Manquants = MissingOf(s.Seance.Debut, false, s.Inscrits, s.Seance.Capacite - s.Inscrits - s.Held, now),
+            })
             .Where(s => s.Manquants is not null)
             .OrderBy(s => s.Seance.Debut)
             .ToList();

@@ -76,7 +76,7 @@ public static class PlanningEndpoints
                 })
                 .ToListAsync(ct))
             .Select(s => new PlanningSeance(s.Id, s.Activite, s.Debut, s.Fin, s.Capacite, s.Capacite - s.Inscrits - s.Held,
-                s.Annulee, s.Reservee, SeanceRescue.MissingOf(s.Debut, s.Annulee, s.Inscrits, now)))
+                s.Annulee, s.Reservee, SeanceRescue.MissingOf(s.Debut, s.Annulee, s.Inscrits, s.Capacite - s.Inscrits - s.Held, now)))
             .ToArray();
         var activites = await db.Activites
             .Where(a => a.Actif)

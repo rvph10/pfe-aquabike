@@ -91,7 +91,8 @@ public static class ReservationEndpoints
             clientId is { } c && booked.Contains(c),
             credit,
             position,
-            SeanceRescue.MissingOf(seance.Debut, seance.Statut == StatutSeance.Annulee, booked.Count, time.GetUtcNow())));
+            SeanceRescue.MissingOf(seance.Debut, seance.Statut == StatutSeance.Annulee, booked.Count,
+                seance.Capacite - booked.Count - held, time.GetUtcNow())));
     }
 
     private static Task<IResult> Book(ReservationRequest request, ClaimsPrincipal principal, AppDbContext db, TimeProvider time, CancellationToken ct) =>

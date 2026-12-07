@@ -121,7 +121,7 @@ public class PresenceTests(ApiFactory factory)
         var seance = await NewSeanceAsync(startedMinutesAgo: -24 * 60, capacite: 1);
         await NewClientAsync(seance, "Dupont");
         var (first, _) = await NewClientAsync(seance, "Martin", book: false);
-        var (offered, _) = await NewClientAsync(seance, "Lambert", book: false);
+        var (offered, _) = await NewClientAsync(seance, "Maes", book: false);
         var (gone, _) = await NewClientAsync(seance, "Leroy", book: false);
         var now = factory.Clock.GetUtcNow();
         await using (var scope = factory.Services.CreateAsyncScope())
@@ -138,7 +138,7 @@ public class PresenceTests(ApiFactory factory)
 
         Assert.Equal([offered, first], sheet.Attente.Select(a => a.ClientId));
         Assert.Equal(["prevenu", "en_attente"], sheet.Attente.Select(a => a.Statut));
-        Assert.Equal("Lambert", sheet.Attente[0].Nom);
+        Assert.Equal("Maes", sheet.Attente[0].Nom);
     }
 
     [Fact]

@@ -36,6 +36,7 @@ export type ErrorCode =
   | 'session_not_full'
   | 'offer_closed'
   | 'suspension_decided'
+  | 'card_not_started'
   | 'network_error'
   | 'unknown_error';
 

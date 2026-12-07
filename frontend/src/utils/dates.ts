@@ -33,6 +33,14 @@ export function addDays(day: Day, days: number): Day {
   return date.toISOString().slice(0, 10);
 }
 
+export const MAX_EXTENSION_WEEKS = 52;
+
+// The end of a card given more weeks, same rule as the server: a card already over is extended from today.
+export function extendedEnd(dateFin: Day, weeks: number): Day {
+  const from = dateFin >= today() ? dateFin : addDays(today(), -1);
+  return addDays(from, 7 * weeks);
+}
+
 // "18h30", "9h45".
 export function formatTime(instant: string): string {
   return time.format(new Date(instant)).replace(':', 'h').replace(/^0/, '');
@@ -53,6 +61,11 @@ export function formatWeekday(day: Day): string {
 
 export function formatDayNumber(day: Day): string {
   return formatDayWith(day, { day: 'numeric' });
+}
+
+// "Janv.", where a strip of days enters a new month.
+export function formatMonth(day: Day): string {
+  return capitalize(formatDayWith(day, { month: 'short' }));
 }
 
 // "Mercredi 9 décembre".

@@ -1,9 +1,10 @@
-import { useState } from 'react';
-import { StyleSheet, Text, TextInput, TextInputProps, View } from 'react-native';
+import { Ref, useState } from 'react';
+import { StyleSheet, Text, TextInput, TextInputInstance, TextInputProps, View } from 'react-native';
 
 import { colors, fonts, sizes, space } from '../theme';
 
 type Props = TextInputProps & {
+  ref?: Ref<TextInputInstance>;
   label: string;
   error?: string;
 };
@@ -46,6 +47,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: colors.primary,
   },
+  // No browser focus ring: the focus contour below replaces it.
   input: {
     height: sizes.control,
     paddingHorizontal: space.l,
@@ -55,12 +57,19 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: 16,
     color: colors.text,
+    outlineStyle: 'solid',
+    outlineWidth: 0,
   },
+  // Drawn over the border, inside the field, so focusing does not move the text.
   focused: {
     borderColor: colors.primary,
+    outlineWidth: sizes.focus,
+    outlineColor: colors.primary,
+    outlineOffset: -sizes.focus,
   },
   invalid: {
     borderColor: colors.error,
+    outlineColor: colors.error,
   },
   error: {
     fontFamily: fonts.regular,

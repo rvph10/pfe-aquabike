@@ -24,7 +24,7 @@ namespace Kineline.Api.Data.Migrations
 
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "moyen_paiement", new[] { "en_ligne", "especes", "qr_code", "virement" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "presence", new[] { "absent", "non_pointe", "present" });
-            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "role_employe", new[] { "accueil", "admin" });
+            NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "role_employe", new[] { "accueil", "admin", "secretaire" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "statut_abonnement", new[] { "actif", "en_attente_paiement", "en_file", "epuise", "expire", "rembourse", "suspendu" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "statut_attente", new[] { "confirmee", "en_attente", "expiree", "notifiee", "retiree" });
             NpgsqlModelBuilderExtensions.HasPostgresEnum(modelBuilder, "statut_paiement", new[] { "annule", "en_attente", "valide" });
@@ -711,6 +711,52 @@ namespace Kineline.Api.Data.Migrations
                     b.ToTable("code_connexion", (string)null);
                 });
 
+            modelBuilder.Entity("Kineline.Api.Features.Prolongations.Prolongation", b =>
+                {
+                    b.Property<long>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("bigint")
+                        .HasColumnName("id");
+
+                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
+
+                    b.Property<long>("AbonnementId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("abonnement_id");
+
+                    b.Property<DateTimeOffset>("AccordeeLe")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("accordee_le");
+
+                    b.Property<Guid>("AccordeePar")
+                        .HasColumnType("uuid")
+                        .HasColumnName("accordee_par");
+
+                    b.Property<string>("Motif")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("motif");
+
+                    b.Property<int>("Semaines")
+                        .HasColumnType("integer")
+                        .HasColumnName("semaines");
+
+                    b.HasKey("Id")
+                        .HasName("pk_prolongation");
+
+                    b.HasIndex("AbonnementId")
+                        .HasDatabaseName("ix_prolongation_abonnement_id");
+
+                    b.HasIndex("AccordeePar")
+                        .HasDatabaseName("ix_prolongation_accordee_par");
+
+                    b.ToTable("prolongation", null, t =>
+                        {
+                            t.HasCheckConstraint("ck_prolongation_semaines", "semaines BETWEEN 1 AND 52");
+                        });
+                });
+
             modelBuilder.Entity("Kineline.Api.Features.Suspensions.JustificatifMedical", b =>
                 {
                     b.Property<long>("Id")
@@ -1063,6 +1109,25 @@ namespace Kineline.Api.Data.Migrations
                         .HasForeignKey("EncaissePar")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_paiement_employe_encaisse_par");
+
+                    b.Navigation("Abonnement");
+                });
+
+            modelBuilder.Entity("Kineline.Api.Features.Prolongations.Prolongation", b =>
+                {
+                    b.HasOne("Kineline.Api.Data.Abonnement", "Abonnement")
+                        .WithMany()
+                        .HasForeignKey("AbonnementId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_prolongation_abonnement_abonnement_id");
+
+                    b.HasOne("Kineline.Api.Data.Employe", null)
+                        .WithMany()
+                        .HasForeignKey("AccordeePar")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_prolongation_employe_accordee_par");
 
                     b.Navigation("Abonnement");
                 });

@@ -4,7 +4,7 @@ import { Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions,
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../api/client';
-import { useAuth } from '../auth/AuthProvider';
+import { isSecretariat, Role, useAuth } from '../auth/AuthProvider';
 import { CartButtonSpacer } from './CartButton';
 import { isActive } from './isActive';
 import { colors, fonts, sizes, space } from '../theme';
@@ -18,7 +18,7 @@ const WIDE = 900;
 const groups = [
   {
     label: 'Accueil',
-    adminOnly: false,
+    shownTo: () => true,
     links: [
       { key: 'aujourdhui', label: "Aujourd'hui", href: '/accueil/aujourdhui' },
       { key: 'clients', label: 'Clients', href: '/accueil/clients' },
@@ -26,15 +26,21 @@ const groups = [
     ],
   },
   {
+    label: 'Secrétariat',
+    shownTo: isSecretariat,
+    links: [
+      { key: 'fermetures', label: 'Fermetures', href: '/admin/fermetures' },
+      { key: 'suspensions', label: 'Suspensions', href: '/admin/suspensions' },
+    ],
+  },
+  {
     label: 'Admin',
-    adminOnly: true,
+    shownTo: (roles: Role[]) => roles.includes('admin'),
     links: [
       { key: 'activites', label: 'Activités', href: '/admin/activites' },
       { key: 'formules', label: 'Formules', href: '/admin/formules' },
-      { key: 'fermetures', label: 'Fermetures', href: '/admin/fermetures' },
       { key: 'employes', label: 'Employés', href: '/admin/employes' },
       { key: 'statistiques', label: 'Statistiques', href: '/admin/statistiques' },
-      { key: 'suspensions', label: 'Suspensions', href: '/admin/suspensions' },
     ],
   },
 ] as const;
@@ -45,7 +51,7 @@ type MenuTag = { label: string; description: string };
 
 // Tags on the menu point to what needs the staff now: a session going on, illness declarations to check.
 // Without them the menu still works, so a failed count only hides its tag: the screen shows its own errors.
-function useMenuTags(isAdmin: boolean, pendingSuspensions: number | undefined): Partial<Record<Section, MenuTag>> {
+function useMenuTags(reviewsSuspensions: boolean, pendingSuspensions: number | undefined): Partial<Record<Section, MenuTag>> {
   const [sessionNow, setSessionNow] = useState(false);
   const [pending, setPending] = useState<number>();
 
@@ -58,14 +64,14 @@ function useMenuTags(isAdmin: boolean, pendingSuspensions: number | undefined): 
         (jour) => setSessionNow(jour.seances.some((seance) => !seance.annulee && isNow(seance))),
         () => setSessionNow(false),
       );
-      if (isAdmin) {
+      if (reviewsSuspensions) {
         api<unknown[]>('/suspensions/demandes?traitees=false', { signal: controller.signal }).then(
           (demandes) => setPending(demandes.length),
           () => setPending(undefined),
         );
       }
       return () => controller.abort();
-    }, [isAdmin]),
+    }, [reviewsSuspensions]),
   );
 
   const suspensions = pendingSuspensions ?? pending;
@@ -78,7 +84,7 @@ function useMenuTags(isAdmin: boolean, pendingSuspensions: number | undefined): 
   };
 }
 
-// Staff screens: menu on the left on a computer, on top on a phone. Admin links only show to admins.
+// Staff screens: menu on the left on a computer, on top on a phone. Each group only shows to the roles it is for.
 // The suspensions screen gives its own count of declarations to check, so the menu follows its decisions.
 export function StaffLayout({
   active,
@@ -94,7 +100,7 @@ export function StaffLayout({
   const { width } = useWindowDimensions();
   const { top } = useSafeAreaInsets();
   const wide = width >= WIDE;
-  const tags = useMenuTags(roles.includes('admin'), pendingSuspensions);
+  const tags = useMenuTags(isSecretariat(roles), pendingSuspensions);
 
   // On a computer at the desk, / opens the client search from any screen, unless the employee is typing.
   useEffect(() => {
@@ -117,7 +123,7 @@ export function StaffLayout({
           <Logo height={28} />
         </Pressable>
         {groups
-          .filter((group) => !group.adminOnly || roles.includes('admin'))
+          .filter((group) => group.shownTo(roles))
           .map((group) => (
             <View key={group.label} style={styles.group}>
               {wide && <Text style={styles.section}>{group.label}</Text>}

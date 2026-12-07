@@ -33,4 +33,12 @@ export const sizes = {
   control: 54,
   touch: 44,
   border: 1.5,
+  focus: 2,
+} as const;
+
+// The phone app only: the website keeps square corners.
+export const radius = {
+  s: 8,
+  m: 12,
+  l: 16,
 } as const;

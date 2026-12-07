@@ -25,12 +25,19 @@ public static class StripeWebhookEndpoints
         TimeProvider time,
         CancellationToken ct)
     {
+        // Without this header Stripe.net throws a NullReferenceException, not a StripeException.
+        string? signature = request.Headers["Stripe-Signature"];
+        if (string.IsNullOrEmpty(signature))
+        {
+            return ApiProblem.Create(StatusCodes.Status400BadRequest, ErrorCodes.ValidationFailed, "Signature Stripe invalide.");
+        }
+
         var json = await new StreamReader(request.Body).ReadToEndAsync(ct);
         Event stripeEvent;
         try
         {
             // The API version of the events follows the Stripe account, not this library.
-            stripeEvent = EventUtility.ConstructEvent(json, request.Headers["Stripe-Signature"], options.Value.WebhookSecret,
+            stripeEvent = EventUtility.ConstructEvent(json, signature, options.Value.WebhookSecret,
                 throwOnApiVersionMismatch: false);
         }
         catch (StripeException)

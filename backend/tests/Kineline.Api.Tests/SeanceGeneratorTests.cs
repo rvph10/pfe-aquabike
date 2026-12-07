@@ -14,6 +14,7 @@ public class SeanceGeneratorTests(ApiFactory factory)
     {
         var day = Brussels.Today(factory.Clock).AddDays(1);
         var closed = day.AddDays(7);
+        var closedLast = day.AddDays(7 * (SeanceGenerator.WeeksAhead - 1));
         var activite = new Activite { Nom = $"Test {Guid.NewGuid():N}", Capacite = 12 };
         await using (var scope = factory.Services.CreateAsyncScope())
         {
@@ -26,7 +27,9 @@ public class SeanceGeneratorTests(ApiFactory factory)
                 JoursAvantLimite = 0,
                 HeureLimite = new TimeOnly(12, 0),
             });
-            db.Fermetures.Add(new Fermeture { DateDebut = closed, DateFin = closed, Motif = "Test" });
+            db.Fermetures.AddRange(
+                new Fermeture { DateDebut = closed, DateFin = closed, Motif = "Test" },
+                new Fermeture { DateDebut = closedLast, DateFin = closedLast, Motif = "Test" });
             await db.SaveChangesAsync();
         }
 
@@ -45,6 +48,7 @@ public class SeanceGeneratorTests(ApiFactory factory)
                 .Where(d => !fermetures.Any(f => d >= f.DateDebut && d <= f.DateFin));
 
             Assert.DoesNotContain(closed, expected);
+            Assert.DoesNotContain(closedLast, expected);
             Assert.Equal(expected, seances.Select(s => Brussels.DateOf(s.Debut)));
             var first = seances[0];
             Assert.Equal(new TimeOnly(18, 30), TimeOnly.FromDateTime(TimeZoneInfo.ConvertTime(first.Debut, Brussels.Zone).DateTime));

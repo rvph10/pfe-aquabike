@@ -1,6 +1,7 @@
 using System.Security.Claims;
 using Kineline.Api.Common;
 using Kineline.Api.Data;
+using Kineline.Api.Features.Abonnements;
 using Kineline.Api.Features.Auth;
 using Kineline.Api.Infrastructure.Email;
 using Microsoft.AspNetCore.Identity;
@@ -8,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kineline.Api.Features.Suspensions;
 
-// `Statut`: "a_traiter" until an admin has checked the certificate, then "acceptee" or "refusee".
+// `Statut`: "a_traiter" until the secretary or an admin has checked the certificate, then "acceptee" or "refusee".
 // `Certificat` is the file's content type, null once the file is deleted. `DecideePar` is null for the
 // suspensions accepted on receipt, before admins checked them.
 public record SuspensionDemande(
@@ -32,16 +33,15 @@ public record DecisionRequest(bool? Accepter, int? Semaines);
 
 public record DecisionResponse(DateOnly? FinCarte);
 
-// UC24: an admin checks each declaration's certificate, then accepts the weeks asked for or other weeks, which
-// extend the card, or refuses, which leaves it unchanged.
+// UC24: the secretary or an admin checks each declaration's certificate, then accepts the weeks asked for or other
+// weeks, which extend the card, or refuses, which leaves it unchanged.
 public static class SuspensionReviewEndpoints
 {
-    public const int MaxWeeks = 52;
     private const int TreatedShown = 50;
 
     public static void MapSuspensionReviewEndpoints(this IEndpointRouteBuilder app)
     {
-        var review = app.MapGroup("/suspensions").RequireAuthorization(Policies.Admin);
+        var review = app.MapGroup("/suspensions").RequireAuthorization(Policies.Secretariat);
         review.MapGet("/demandes", GetDemandes);
         review.MapGet("/{id:long}/certificat", GetCertificat);
         review.MapPost("/{id:long}/decision", Decide);
@@ -103,10 +103,10 @@ public static class SuspensionReviewEndpoints
         {
             return ApiProblem.Create(StatusCodes.Status400BadRequest, ErrorCodes.ValidationFailed, "Acceptez ou refusez la demande.");
         }
-        if (accepter && request.Semaines is not (>= 1 and <= MaxWeeks))
+        if (accepter && request.Semaines is not (>= 1 and <= AbonnementExtension.MaxWeeks))
         {
             return ApiProblem.Create(StatusCodes.Status400BadRequest, ErrorCodes.ValidationFailed,
-                $"Indiquez une durée de 1 à {MaxWeeks} semaines.");
+                $"Indiquez une durée de 1 à {AbonnementExtension.MaxWeeks} semaines.");
         }
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -130,15 +130,7 @@ public static class SuspensionReviewEndpoints
         var card = suspension.Abonnement;
         if (accepter)
         {
-            // A card still running is extended from its end. One that ended while the certificate waited is
-            // extended from today: the client loses none of the weeks granted.
-            var today = Brussels.Today(time);
-            var end = card.DateFin!.Value;
-            card.DateFin = (end >= today ? end : today.AddDays(-1)).AddDays(7 * weeks);
-            if (card.Statut == StatutAbonnement.Expire)
-            {
-                card.Statut = StatutAbonnement.Actif;
-            }
+            AbonnementExtension.Extend(card, weeks, Brussels.Today(time));
         }
         suspension.Semaines = weeks;
         suspension.Statut = accepter ? StatutSuspension.Acceptee : StatutSuspension.Refusee;

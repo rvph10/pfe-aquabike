@@ -14,15 +14,3 @@ export async function saveRefreshToken(token: string | null): Promise<void> {
   if (token === null) await SecureStore.deleteItemAsync(KEY);
   else await SecureStore.setItemAsync(KEY, token);
 }
-
-const WELCOMED = 'kineline.welcomed';
-
-// The app's welcome screen shows on the first launch only. The web has none.
-export async function loadWelcomed(): Promise<boolean> {
-  if (Platform.OS === 'web') return true;
-  return (await SecureStore.getItemAsync(WELCOMED)) !== null;
-}
-
-export async function saveWelcomed(): Promise<void> {
-  await SecureStore.setItemAsync(WELCOMED, '1');
-}

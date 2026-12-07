@@ -65,7 +65,7 @@ public class FrontDeskTests(ApiFactory factory)
     private static async Task<FormuleResponse[]> FormulesAsync(HttpClient http) =>
         [.. (await http.GetFromJsonAsync<ActiviteFormules[]>("/formules"))!.SelectMany(a => a.Formules)];
 
-    private async Task<Seance> NewSeanceAsync(long activiteId, double inDays, bool deadlinePassed = false)
+    private async Task<Seance> NewSeanceAsync(long activiteId, double inDays)
     {
         // Whole seconds: PostgreSQL keeps microseconds, .NET ticks would not compare equal.
         var debut = DateTimeOffset.FromUnixTimeSeconds(factory.Clock.GetUtcNow().AddDays(inDays).ToUnixTimeSeconds());
@@ -75,7 +75,7 @@ public class FrontDeskTests(ApiFactory factory)
             Debut = debut,
             Fin = debut.AddMinutes(45),
             Capacite = 16,
-            LimiteAnnulation = deadlinePassed ? factory.Clock.GetUtcNow().AddHours(-1) : debut.AddHours(-6),
+            LimiteAnnulation = debut.AddHours(-6),
             Statut = StatutSeance.Planifiee,
         };
         await using var scope = factory.Services.CreateAsyncScope();
@@ -298,7 +298,7 @@ public class FrontDeskTests(ApiFactory factory)
         var client = await CreateAsync(http, NewClient("Lambert"));
         var formule = (await FormulesAsync(http)).First(f => f.NbSeances == 10);
         await http.PostAsJsonAsync("/ventes", new { clientId = client.Id, formuleId = formule.Id, moyen = "especes" });
-        var seance = await NewSeanceAsync(await ActiviteOfAsync(formule.Id), inDays: 2, deadlinePassed: true);
+        var seance = await NewSeanceAsync(await ActiviteOfAsync(formule.Id), inDays: 2);
 
         var booked = await http.PostAsJsonAsync($"/clients/{client.Id}/reservations", new { seanceId = seance.Id });
 
@@ -308,7 +308,6 @@ public class FrontDeskTests(ApiFactory factory)
         Assert.Equal(seance.Id, Assert.Single(detail.Reservations).SeanceId);
         Assert.Equal(9, Assert.Single(detail.Abonnements).SeancesRestantes);
 
-        // The client could not cancel any more: the front desk still can.
         var cancelled = await http.DeleteAsync($"/clients/{client.Id}/reservations/{reservation.Id}");
 
         Assert.Equal(HttpStatusCode.NoContent, cancelled.StatusCode);

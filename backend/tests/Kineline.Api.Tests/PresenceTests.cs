@@ -154,12 +154,12 @@ public class PresenceTests(ApiFactory factory)
     [Fact]
     public async Task Cancelling_a_marked_booking_clears_its_attendance()
     {
-        var (desk, _) = await NewEmployeeAsync(RoleEmploye.Accueil);
+        var (secretary, _) = await NewEmployeeAsync(RoleEmploye.Secretaire);
         var seance = await NewSeanceAsync(startedMinutesAgo: -5);
         var (clientId, reservationId) = await NewClientAsync(seance, "Dupont");
-        await desk.PutAsJsonAsync($"/presences/reservations/{reservationId}", new { presence = "present" });
+        await secretary.PutAsJsonAsync($"/presences/reservations/{reservationId}", new { presence = "present" });
 
-        var response = await desk.DeleteAsync($"/clients/{clientId}/reservations/{reservationId}");
+        var response = await secretary.DeleteAsync($"/clients/{clientId}/reservations/{reservationId}");
 
         Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
         var reservation = await ReservationAsync(reservationId!.Value);

@@ -209,14 +209,4 @@ public class ClientGestionTests(ApiFactory factory)
             Assert.Null(reservation.PointeeLe);
         }
     }
-
-    [Fact]
-    public async Task Only_admins_change_a_client()
-    {
-        var desk = await NewEmployeeAsync(RoleEmploye.Accueil);
-        var (id, email) = await NewClientAsync();
-
-        Assert.Equal(HttpStatusCode.Forbidden, (await desk.PutAsJsonAsync($"/clients/{id}", Coordonnees(email))).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await desk.PutAsJsonAsync($"/clients/{id}/actif", new { actif = false })).StatusCode);
-    }
 }

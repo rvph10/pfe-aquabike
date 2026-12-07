@@ -24,7 +24,7 @@ public static class SeanceEndpoints
 
     public static void MapSeanceEndpoints(this IEndpointRouteBuilder app)
     {
-        app.MapPost("/seances/{id:long}/annulation", Cancel).RequireAuthorization(Policies.Admin);
+        app.MapPost("/seances/{id:long}/annulation", Cancel).RequireAuthorization(Policies.Secretariat);
         app.MapPut("/seances/{id:long}/capacite", SetCapacity).RequireAuthorization(Policies.Staff);
     }
 

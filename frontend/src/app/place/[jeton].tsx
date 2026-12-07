@@ -197,7 +197,7 @@ export default function PlaceOffer() {
   return (
     <View style={styles.root}>
       <AppHeader />
-      <ScrollView style={styles.scroll} contentContainerStyle={[styles.page, styles.content]}>
+      <ScrollView style={styles.scroll} contentContainerStyle={[styles.page, styles.content]} contentInsetAdjustmentBehavior="automatic">
         <View style={styles.column} accessibilityLiveRegion="polite">
           {body}
         </View>

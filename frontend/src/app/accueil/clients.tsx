@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { api, ApiError } from '../../api/client';
-import { useAuth } from '../../auth/AuthProvider';
+import { isSecretariat, useAuth } from '../../auth/AuthProvider';
 import { Button } from '../../components/Button';
 import { CancelTag } from '../../components/CancelTag';
 import { ClientSearch } from '../../components/ClientSearch';
@@ -17,7 +17,18 @@ import { Tag } from '../../components/Tag';
 import { TextField } from '../../components/TextField';
 import { Title } from '../../components/Title';
 import { colors, fonts, sizes, space } from '../../theme';
-import { addDays, dayOf, formatLongDay, formatTime, toLongDate, today } from '../../utils/dates';
+import {
+  addDays,
+  Day,
+  dayOf,
+  extendedEnd,
+  formatLongDay,
+  formatShortDate,
+  formatTime,
+  MAX_EXTENSION_WEEKS,
+  toLongDate,
+  today,
+} from '../../utils/dates';
 import { formatPrice } from '../../utils/prices';
 
 const WIDE = 1100;
@@ -31,6 +42,9 @@ const BOOKINGS_HEIGHT = 275;
 
 type Payment = { montant: number; moyen: 'en_ligne' | 'virement' | 'qr_code' | 'especes'; payeLe: string | null };
 
+// An admin's extension of the pass: `par` is the admin's name.
+type Extension = { semaines: number; motif: string; par: string; le: string };
+
 type Card = {
   id: number;
   activite: string;
@@ -41,9 +55,10 @@ type Card = {
   dateDebut: string | null;
   dateFin: string | null;
   paiement: Payment | null;
+  prolongations: Extension[];
 };
 
-type Booking = { id: number; seanceId: number; activite: string; debut: string; seanceAnnulee: boolean };
+type Booking = { id: number; seanceId: number; activite: string; debut: string; limiteAnnulation: string; seanceAnnulee: boolean };
 
 type ClientDetail = {
   id: string;
@@ -112,6 +127,7 @@ function ClientFile({ id }: { id: string }) {
   const [cancelError, setCancelError] = useState<string>();
   const [bookingsWidth, setBookingsWidth] = useState(0);
   const [showOthers, setShowOthers] = useState(false);
+  const [extended, setExtended] = useState<string>();
 
   // Reloaded on focus: coming back from a sale shows the new pass.
   useFocusEffect(
@@ -157,9 +173,12 @@ function ClientFile({ id }: { id: string }) {
     }
   }
 
+  // The front desk student keeps the client's deadline; the secretary and the admin unbook until the session starts.
   const cancelArea = (booking: Booking) =>
     booking.seanceAnnulee || new Date(booking.debut) <= new Date() ? (
       <Tag label={booking.seanceAnnulee ? 'Annulée par le centre' : 'En cours'} tone="neutral" />
+    ) : !isSecretariat(roles) && new Date(booking.limiteAnnulation) <= new Date() ? (
+      <Tag label="Délai dépassé" tone="neutral" />
     ) : (
       <CancelTag
         onPress={() => {
@@ -172,6 +191,13 @@ function ClientFile({ id }: { id: string }) {
   const active = client.abonnements.filter((card) => cardStatus(card) === 'Active');
   const others = client.abonnements.filter((card) => cardStatus(card) !== 'Active');
   const column = (index: number) => (index === LABELS.length - 1 ? styles.colFill : COLUMNS[index]);
+  // Only an admin extends a pass.
+  const onExtended = roles.includes('admin')
+    ? (message: string) => {
+        setExtended(message);
+        setAttempt((count) => count + 1);
+      }
+    : undefined;
 
   const details = [
     { label: 'Date de naissance', value: toLongDate(client.dateNaissance) },
@@ -221,6 +247,7 @@ function ClientFile({ id }: { id: string }) {
       {editing ? (
         <EditDetails
           client={client}
+          canChangeEmail={isSecretariat(roles)}
           onCancel={() => setEditing(false)}
           onSaved={() => {
             setEditing(false);
@@ -237,9 +264,10 @@ function ClientFile({ id }: { id: string }) {
           ))}
         </View>
       )}
-      {roles.includes('admin') && !editing && (
-        <AdminActions
+      {!editing && (
+        <RecordActions
           client={client}
+          canDeactivate={isSecretariat(roles)}
           onEdit={() => setEditing(true)}
           onChanged={() => setAttempt((count) => count + 1)}
         />
@@ -297,6 +325,11 @@ function ClientFile({ id }: { id: string }) {
       <Text role="heading" style={styles.subtitle}>
         Abonnements
       </Text>
+      {extended !== undefined && (
+        <Text role="status" style={styles.done}>
+          {extended}
+        </Text>
+      )}
       {client.abonnements.length === 0 ? (
         <Paragraph>Aucun abonnement en cours.</Paragraph>
       ) : (
@@ -306,7 +339,7 @@ function ClientFile({ id }: { id: string }) {
           ) : (
             <View style={styles.cards}>
               {active.map((card) => (
-                <CardSummary key={card.id} card={card} />
+                <CardSummary key={card.id} card={card} onExtended={onExtended} />
               ))}
             </View>
           )}
@@ -319,7 +352,7 @@ function ClientFile({ id }: { id: string }) {
               {showOthers && (
                 <View style={styles.cards}>
                   {others.map((card) => (
-                    <CardSummary key={card.id} card={card} />
+                    <CardSummary key={card.id} card={card} onExtended={onExtended} />
                   ))}
                 </View>
               )}
@@ -350,8 +383,18 @@ function ClientFile({ id }: { id: string }) {
   );
 }
 
-// UC19: only an admin changes the details or deactivates the client.
-function AdminActions({ client, onEdit, onChanged }: { client: ClientDetail; onEdit: () => void; onChanged: () => void }) {
+// UC19: every employee changes the details; only the secretary and the admin deactivate the client.
+function RecordActions({
+  client,
+  canDeactivate,
+  onEdit,
+  onChanged,
+}: {
+  client: ClientDetail;
+  canDeactivate: boolean;
+  onEdit: () => void;
+  onChanged: () => void;
+}) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -372,7 +415,7 @@ function AdminActions({ client, onEdit, onChanged }: { client: ClientDetail; onE
   }
 
   return (
-    <View style={styles.adminActions}>
+    <View style={styles.recordActions}>
       {confirming ? (
         <View style={styles.confirm}>
           <Paragraph>
@@ -392,11 +435,12 @@ function AdminActions({ client, onEdit, onChanged }: { client: ClientDetail; onE
       ) : (
         <View style={styles.bookingActions}>
           <LinkButton label="Modifier les coordonnées" onPress={onEdit} />
-          {client.actif ? (
-            <LinkButton label="Désactiver le client" onPress={() => setConfirming(true)} />
-          ) : (
-            <LinkButton label="Réactiver le client" onPress={() => setActif(true)} />
-          )}
+          {canDeactivate &&
+            (client.actif ? (
+              <LinkButton label="Désactiver le client" onPress={() => setConfirming(true)} />
+            ) : (
+              <LinkButton label="Réactiver le client" onPress={() => setActif(true)} />
+            ))}
         </View>
       )}
       {error !== undefined && (
@@ -408,7 +452,18 @@ function AdminActions({ client, onEdit, onChanged }: { client: ClientDetail; onE
   );
 }
 
-function EditDetails({ client, onCancel, onSaved }: { client: ClientDetail; onCancel: () => void; onSaved: () => void }) {
+// The email is the sign-in address: changing it hands over the account, so the front desk student cannot.
+function EditDetails({
+  client,
+  canChangeEmail,
+  onCancel,
+  onSaved,
+}: {
+  client: ClientDetail;
+  canChangeEmail: boolean;
+  onCancel: () => void;
+  onSaved: () => void;
+}) {
   const [prenom, setPrenom] = useState(client.prenom);
   const [nom, setNom] = useState(client.nom);
   const [dateNaissance, setDateNaissance] = useState<string | null>(client.dateNaissance);
@@ -472,15 +527,23 @@ function EditDetails({ client, onCancel, onSaved }: { client: ClientDetail; onCa
         </View>
       </View>
       <TextField label="Adresse" value={adresse} onChangeText={setAdresse} maxLength={200} error={errors.adresse} />
-      <TextField
-        label={client.email === null ? 'Email (facultatif)' : 'Email'}
-        value={email}
-        onChangeText={setEmail}
-        keyboardType="email-address"
-        autoCapitalize="none"
-        maxLength={256}
-        error={errors.email}
-      />
+      {canChangeEmail ? (
+        <TextField
+          label={client.email === null ? 'Email (facultatif)' : 'Email'}
+          value={email}
+          onChangeText={setEmail}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          maxLength={256}
+          error={errors.email}
+        />
+      ) : (
+        <View style={styles.readOnly}>
+          <Text style={styles.fieldLabel}>Email</Text>
+          <Text style={styles.detailValue}>{client.email ?? 'Aucun'}</Text>
+          <Text style={styles.small}>Seuls la secrétaire et l'administrateur peuvent ajouter ou changer l'adresse email.</Text>
+        </View>
+      )}
       {formError !== undefined && (
         <Text role="alert" style={styles.error}>
           {formError}
@@ -527,12 +590,20 @@ function othersSummary(cards: Card[]): string {
   return `${head} (${parts.join(', ')})`;
 }
 
-function CardSummary({ card }: { card: Card }) {
+function weeksLabel(weeks: number): string {
+  return `${weeks} ${weeks === 1 ? 'semaine' : 'semaines'}`;
+}
+
+// `onExtended` is given to admins only.
+function CardSummary({ card, onExtended }: { card: Card; onExtended?: (message: string) => void }) {
+  const [extending, setExtending] = useState(false);
   const status = cardStatus(card);
   const remaining =
     card.seancesRestantes === null
       ? 'Séances illimitées'
       : `${card.seancesRestantes} ${card.seancesRestantes === 1 ? 'séance restante' : 'séances restantes'}`;
+  // A pass not started yet has no end date: its period starts at its first booking.
+  const dateFin = card.statut === 'actif' || card.statut === 'expire' ? card.dateFin : null;
 
   return (
     <View style={styles.card}>
@@ -553,12 +624,109 @@ function CardSummary({ card }: { card: Card }) {
           {card.paiement.payeLe !== null && ` le ${toLongDate(dayOf(card.paiement.payeLe))}`}
         </Text>
       )}
+      {card.prolongations.map((extension, index) => (
+        <Text key={index} style={styles.small}>
+          {`Prolongée de ${weeksLabel(extension.semaines)} le ${formatShortDate(dayOf(extension.le))} par ${extension.par} : ${extension.motif}`}
+        </Text>
+      ))}
+      {onExtended !== undefined &&
+        dateFin !== null &&
+        (extending ? (
+          <ExtendForm
+            card={card}
+            dateFin={dateFin}
+            onCancel={() => setExtending(false)}
+            onExtended={(message) => {
+              setExtending(false);
+              onExtended(message);
+            }}
+          />
+        ) : (
+          <LinkButton label="Prolonger" onPress={() => setExtending(true)} />
+        ))}
+    </View>
+  );
+}
+
+function ExtendForm({
+  card,
+  dateFin,
+  onCancel,
+  onExtended,
+}: {
+  card: Card;
+  dateFin: Day;
+  onCancel: () => void;
+  onExtended: (message: string) => void;
+}) {
+  const [weeks, setWeeks] = useState('');
+  const [motif, setMotif] = useState('');
+  const [errors, setErrors] = useState<{ weeks?: string; motif?: string }>({});
+  const [error, setError] = useState<string>();
+  const [sending, setSending] = useState(false);
+  const granted = /^\d+$/.test(weeks) && Number(weeks) >= 1 && Number(weeks) <= MAX_EXTENSION_WEEKS ? Number(weeks) : null;
+
+  async function extend() {
+    const found: { weeks?: string; motif?: string } = {};
+    if (granted === null) found.weeks = `Indiquez une durée de 1 à ${MAX_EXTENSION_WEEKS} semaines.`;
+    if (motif.trim() === '') found.motif = 'Indiquez le motif de la prolongation.';
+    setErrors(found);
+    setError(undefined);
+    if (granted === null || found.motif !== undefined) return;
+
+    setSending(true);
+    try {
+      const result = await api<{ dateFin: Day }>(`/abonnements/${card.id}/prolongations`, {
+        method: 'POST',
+        body: { semaines: granted, motif: motif.trim() },
+      });
+      onExtended(`Carte ${card.activite} prolongée de ${weeksLabel(granted)}, jusqu'au ${toLongDate(result.dateFin)}.`);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Une erreur est survenue. Réessayez.');
+      setSending(false);
+    }
+  }
+
+  return (
+    <View style={styles.extendForm}>
+      <View style={styles.preview}>
+        <Text style={styles.detailLabel}>Fin de la carte</Text>
+        <Text style={styles.previewDates}>
+          <Text style={styles.previousEnd}>{toLongDate(dateFin)}</Text>
+          {' → '}
+          <Text style={styles.newEnd}>{granted === null ? '…' : toLongDate(extendedEnd(dateFin, granted))}</Text>
+        </Text>
+      </View>
+      <TextField
+        label="Durée (semaines)"
+        value={weeks}
+        onChangeText={setWeeks}
+        keyboardType="number-pad"
+        inputMode="numeric"
+        maxLength={2}
+        error={errors.weeks}
+      />
+      <TextField label="Motif" value={motif} onChangeText={setMotif} maxLength={200} error={errors.motif} />
+      <Text style={styles.note}>Le client est prévenu par email s'il en a un.</Text>
+      {error !== undefined && (
+        <Text role="alert" style={styles.error}>
+          {error}
+        </Text>
+      )}
+      <View style={styles.formRow}>
+        <View style={styles.formCell}>
+          <Button label="Prolonger la carte" loading={sending} onPress={extend} />
+        </View>
+        <View style={[styles.formCell, styles.formCancel]}>
+          <LinkButton label="Annuler" onPress={onCancel} />
+        </View>
+      </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  adminActions: {
+  recordActions: {
     gap: space.s,
   },
   confirm: {
@@ -571,6 +739,40 @@ const styles = StyleSheet.create({
     padding: space.l,
     backgroundColor: colors.surfaceAlt,
   },
+  extendForm: {
+    gap: space.m,
+    marginTop: space.s,
+  },
+  // As on the suspension screen: the current end struck through, the new one in bold.
+  preview: {
+    gap: space.xs,
+    padding: space.l,
+    backgroundColor: colors.surfaceAlt,
+  },
+  previewDates: {
+    fontFamily: fonts.regular,
+    fontSize: 15,
+    color: colors.text,
+  },
+  previousEnd: {
+    color: colors.muted,
+    textDecorationLine: 'line-through',
+  },
+  newEnd: {
+    fontFamily: fonts.bold,
+    color: colors.primary,
+  },
+  note: {
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    lineHeight: 20,
+    color: colors.muted,
+  },
+  done: {
+    fontFamily: fonts.semibold,
+    fontSize: 15,
+    color: colors.primary,
+  },
   formRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -579,6 +781,15 @@ const styles = StyleSheet.create({
   formCell: {
     flexGrow: 1,
     flexBasis: 220,
+  },
+  readOnly: {
+    gap: space.xs,
+  },
+  // Same as the label of TextField.
+  fieldLabel: {
+    fontFamily: fonts.semibold,
+    fontSize: 14,
+    color: colors.primary,
   },
   formCancel: {
     justifyContent: 'center',

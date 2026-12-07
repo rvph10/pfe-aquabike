@@ -27,6 +27,7 @@ export type ErrorCode =
   | 'email_taken'
   | 'formula_unavailable'
   | 'formula_sold'
+  | 'formula_on_sale'
   | 'trial_already_used'
   | 'name_taken'
   | 'slot_taken'

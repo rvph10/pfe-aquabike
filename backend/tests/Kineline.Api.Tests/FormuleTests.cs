@@ -174,6 +174,28 @@ public class FormuleTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Only_a_waiting_formula_can_be_deleted()
+    {
+        var admin = await NewEmployeeAsync(RoleEmploye.Admin);
+        var activiteId = await NewActiviteAsync();
+        var waiting = await CreateAsync(admin, Formule(activiteId));
+        var onSale = await CreateOnSaleAsync(admin, Formule(activiteId, "5 séances", nbSeances: 5, prix: 65));
+        var sold = await CreateAsync(admin, Formule(activiteId, "20 séances", nbSeances: 20, prix: 220));
+        await SellAsync(sold);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await admin.DeleteAsync($"/formules/{waiting}")).StatusCode);
+        var stillOnSale = await admin.DeleteAsync($"/formules/{onSale}");
+        Assert.Equal(HttpStatusCode.Conflict, stillOnSale.StatusCode);
+        Assert.Equal(ErrorCodes.FormulaOnSale, await Code(stillOnSale));
+        var archivedSold = await admin.DeleteAsync($"/formules/{sold}");
+        Assert.Equal(HttpStatusCode.Conflict, archivedSold.StatusCode);
+        Assert.Equal(ErrorCodes.FormulaSold, await Code(archivedSold));
+
+        var left = (await admin.GetFromJsonAsync<Tarifs>("/formules/toutes"))!.Formules.Where(f => f.ActiviteId == activiteId);
+        Assert.Equal([onSale, sold], left.Select(f => f.Id).Order());
+    }
+
+    [Fact]
     public async Task Formula_needs_an_activity_a_price_and_a_coming_sale_date()
     {
         var admin = await NewEmployeeAsync(RoleEmploye.Admin);
@@ -200,5 +222,6 @@ public class FormuleTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.Forbidden, (await frontDesk.GetAsync("/formules/toutes")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await frontDesk.PostAsJsonAsync("/formules", Formule(1))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await frontDesk.PutAsJsonAsync("/formules/1/actif", new { actif = false })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await frontDesk.DeleteAsync("/formules/1")).StatusCode);
     }
 }

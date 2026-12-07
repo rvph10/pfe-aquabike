@@ -158,6 +158,45 @@ function FormuleDialog({
   );
 }
 
+// Only a waiting formula can go: it was never sold, so no pass is touched.
+function DeleteDialog({ formule, onClose, onDeleted }: { formule: Formule; onClose: () => void; onDeleted: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const title = `Supprimer ${formule.nom}`;
+
+  const remove = async () => {
+    setBusy(true);
+    setError(undefined);
+    try {
+      await api(`/formules/${formule.id}`, { method: 'DELETE' });
+      onDeleted();
+    } catch (failure) {
+      setError((failure as ApiError).message);
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog label={title} maxWidth={DIALOG_WIDTH} backdropLabel="Garder la formule" onClose={onClose}>
+      <Text role="heading" style={styles.dialogTitle}>
+        {title}
+      </Text>
+      <Paragraph>Cette formule n'a jamais été vendue : elle disparaît de la liste, aucune carte n'est touchée.</Paragraph>
+      {error !== undefined && (
+        <Text role="alert" style={styles.error}>
+          {error}
+        </Text>
+      )}
+      <View style={styles.confirmRow}>
+        <View style={styles.confirmButton}>
+          <Button label="Supprimer la formule" variant="secondary" loading={busy} onPress={remove} />
+        </View>
+        <LinkButton label="Garder la formule" onPress={onClose} />
+      </View>
+    </Dialog>
+  );
+}
+
 // Waiting formulas first, as they need the admin; then those on sale. The archived ones get their own table,
 // folded: they only matter to put one back on sale. A waiting formula was never sold, so it can still change.
 function FormuleGroup({
@@ -248,7 +287,9 @@ function FormuleRow({
   onChanged: () => void;
 }) {
   const [editing, setEditing] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [error, setError] = useState<string>();
+  const waiting = !formule.actif && formule.vendus === 0;
 
   const toggle = async () => {
     setError(undefined);
@@ -288,6 +329,7 @@ function FormuleRow({
               label={formule.actif ? 'Archiver' : formule.vendus === 0 ? 'Mettre en vente' : 'Remettre en vente'}
               onPress={toggle}
             />
+            {waiting && <LinkButton label="Supprimer" onPress={() => setDeleting(true)} />}
           </View>
           {editing && (
             <FormuleDialog
@@ -297,6 +339,16 @@ function FormuleRow({
               onClose={() => setEditing(false)}
               onSaved={() => {
                 setEditing(false);
+                onChanged();
+              }}
+            />
+          )}
+          {deleting && (
+            <DeleteDialog
+              formule={formule}
+              onClose={() => setDeleting(false)}
+              onDeleted={() => {
+                setDeleting(false);
                 onChanged();
               }}
             />
@@ -367,5 +419,15 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: 14,
     color: colors.error,
+  },
+  confirmRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: space.l,
+  },
+  confirmButton: {
+    flexGrow: 1,
+    flexBasis: 180,
   },
 });

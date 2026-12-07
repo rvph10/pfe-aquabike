@@ -2,11 +2,13 @@ using System.Security.Claims;
 using Kineline.Api.Common;
 using Kineline.Api.Data;
 using Kineline.Api.Features.Auth;
+using Kineline.Api.Features.Seances;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kineline.Api.Features.Planning;
 
+// `Manquants`: the clients still needed while the session is to save, see SeanceRescue.
 public record PlanningSeance(
     long Id,
     string Activite,
@@ -15,7 +17,8 @@ public record PlanningSeance(
     int Capacite,
     int PlacesLibres,
     bool Annulee,
-    bool Reservee);
+    bool Reservee,
+    int? Manquants);
 
 // Precedent and Suivant are the first days of the previous and next periods, null at the ends.
 public record PlanningResponse(
@@ -52,23 +55,29 @@ public static class PlanningEndpoints
         var to = Brussels.StartOf(start.AddDays(Days));
         var clientId = Roles.ClientIdOf(principal);
 
-        var seances = await db.Seances
-            .Where(s => s.Debut >= from && s.Debut < to)
-            .OrderBy(s => s.Debut)
-            .ThenBy(s => s.Activite.Nom)
-            .Select(s => new PlanningSeance(
-                s.Id,
-                s.Activite.Nom,
-                s.Debut,
-                s.Fin,
-                s.Capacite,
-                s.Capacite - db.Reservations.Count(r => r.SeanceId == s.Id && r.Statut == StatutReservation.Confirmee)
-                    - db.InscriptionsAttente.Count(i => i.SeanceId == s.Id && i.Statut == StatutAttente.Notifiee
+        var now = time.GetUtcNow();
+        var seances = (await db.Seances
+                .Where(s => s.Debut >= from && s.Debut < to)
+                .OrderBy(s => s.Debut)
+                .ThenBy(s => s.Activite.Nom)
+                .Select(s => new
+                {
+                    s.Id,
+                    Activite = s.Activite.Nom,
+                    s.Debut,
+                    s.Fin,
+                    s.Capacite,
+                    Inscrits = db.Reservations.Count(r => r.SeanceId == s.Id && r.Statut == StatutReservation.Confirmee),
+                    Held = db.InscriptionsAttente.Count(i => i.SeanceId == s.Id && i.Statut == StatutAttente.Notifiee
                         && (clientId == null || i.ClientId != clientId)),
-                s.Statut == StatutSeance.Annulee,
-                clientId != null && db.Reservations.Any(r =>
-                    r.SeanceId == s.Id && r.ClientId == clientId && r.Statut == StatutReservation.Confirmee)))
-            .ToArrayAsync(ct);
+                    Annulee = s.Statut == StatutSeance.Annulee,
+                    Reservee = clientId != null && db.Reservations.Any(r =>
+                        r.SeanceId == s.Id && r.ClientId == clientId && r.Statut == StatutReservation.Confirmee),
+                })
+                .ToListAsync(ct))
+            .Select(s => new PlanningSeance(s.Id, s.Activite, s.Debut, s.Fin, s.Capacite, s.Capacite - s.Inscrits - s.Held,
+                s.Annulee, s.Reservee, SeanceRescue.MissingOf(s.Debut, s.Annulee, s.Inscrits, s.Capacite - s.Inscrits - s.Held, now)))
+            .ToArray();
         var activites = await db.Activites
             .Where(a => a.Actif)
             .OrderBy(a => a.Nom)

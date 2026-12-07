@@ -55,6 +55,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             client.HasKey(c => c.UtilisateurId);
             client.Property(c => c.Adresse).HasMaxLength(200);
             client.Property(c => c.Actif).HasDefaultValue(true);
+            client.Property(c => c.RecevoirRelances).HasDefaultValue(true);
         });
 
         builder.Entity<Employe>(employe =>

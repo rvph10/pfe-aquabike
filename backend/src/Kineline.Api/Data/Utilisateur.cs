@@ -20,6 +20,9 @@ public class Client
     public string Adresse { get; set; } = "";
     public DateOnly DateInscription { get; set; }
     public bool Actif { get; set; } = true;
+    public bool RecevoirRelances { get; set; } = true;
+    // Brussels day of the last email asking to fill a session: at most one a day.
+    public DateOnly? DerniereRelance { get; set; }
 }
 
 public enum RoleEmploye

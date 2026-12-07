@@ -32,6 +32,7 @@ type PlanningSeance = {
   placesLibres: number;
   annulee: boolean;
   reservee: boolean;
+  manquants: number | null;
 };
 
 type Planning = {

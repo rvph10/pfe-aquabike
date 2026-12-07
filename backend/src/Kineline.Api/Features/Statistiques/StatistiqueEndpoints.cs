@@ -1,6 +1,7 @@
 using Kineline.Api.Common;
 using Kineline.Api.Data;
 using Kineline.Api.Features.Auth;
+using Kineline.Api.Features.Seances;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kineline.Api.Features.Statistiques;
@@ -12,7 +13,12 @@ public record RemplissageCreneau(long CreneauId, string Activite, short JourSema
 // who never came, the purchase of the card. `Absent` once it is `SemainesAbsence` weeks old.
 public record FrequentationClient(Guid Id, string Nom, string Prenom, int Venues, DateTimeOffset? DerniereVenue, DateTimeOffset DepuisLe, bool Absent);
 
-public record StatistiquesResponse(int Semaines, int SemainesAbsence, RemplissageCreneau[] Creneaux, FrequentationClient[] Clients);
+// Past sessions of the last `Semaines` weeks whose clients were asked to fill them (see SeanceRescue):
+// `Sauvees` took place, `Annulees` were cancelled for too few clients anyway. A session cancelled for another
+// reason (teacher ill) counts in neither.
+public record RelancesSeances(int Sauvees, int Annulees);
+
+public record StatistiquesResponse(int Semaines, int SemainesAbsence, RemplissageCreneau[] Creneaux, FrequentationClient[] Clients, RelancesSeances Relances);
 
 public static class StatistiqueEndpoints
 {
@@ -85,6 +91,11 @@ public static class StatistiqueEndpoints
             .OrderBy(c => c.DepuisLe)
             .ToArray();
 
-        return TypedResults.Ok(new StatistiquesResponse(Semaines, SemainesAbsence, [.. remplissage], clients));
+        var relancees = db.Seances.Where(s => s.RelanceLe != null && s.Debut >= from && s.Debut < now);
+        var relances = new RelancesSeances(
+            await relancees.CountAsync(s => s.Statut == StatutSeance.Planifiee, ct),
+            await relancees.CountAsync(s => s.Statut == StatutSeance.Annulee && s.MotifAnnulation == SeanceAutoCancellation.Motif, ct));
+
+        return TypedResults.Ok(new StatistiquesResponse(Semaines, SemainesAbsence, [.. remplissage], clients, relances));
     }
 }

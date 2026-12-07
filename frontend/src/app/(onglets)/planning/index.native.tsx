@@ -18,6 +18,7 @@ import { Button } from '../../../components/Button';
 import { isActive } from '../../../components/isActive';
 import { EmptyState } from '../../../components/EmptyState';
 import { LinkButton } from '../../../components/LinkButton';
+import { missingLabel } from '../../../components/SeanceStatus';
 import { Tag } from '../../../components/Tag';
 import { colors, fonts, radius, space } from '../../../theme';
 import { addDays, Day, dayOf, formatDayNumber, formatLongDay, formatMonth, formatTime, formatWeekday, today } from '../../../utils/dates';
@@ -31,6 +32,7 @@ type PlanningSeance = {
   placesLibres: number;
   annulee: boolean;
   reservee: boolean;
+  manquants: number | null;
 };
 
 type Planning = {
@@ -253,7 +255,8 @@ function daysBetween(from: Day, to: Day): Day[] {
   return days;
 }
 
-// One session: start and end times, the activity, then its places in words. Only a booking gets a tag.
+// One session: start and end times, the activity, then its places in words. A booking gets a tag, and so does a small
+// class that still needs clients.
 function SeanceRow({ seance, onPress }: { seance: PlanningSeance; onPress: () => void }) {
   const open = !seance.annulee && new Date(seance.debut) > new Date();
   const minutes = Math.round((new Date(seance.fin).getTime() - new Date(seance.debut).getTime()) / 60000);
@@ -287,6 +290,7 @@ function SeanceRow({ seance, onPress }: { seance: PlanningSeance; onPress: () =>
         <Text style={[styles.detail, few && styles.detailFew]} numberOfLines={1}>
           {minutes} min · {places}
         </Text>
+        {open && seance.manquants !== null && <Tag label={missingLabel(seance.manquants)} tone="soft" />}
       </View>
       {seance.reservee && open && <Tag label="Réservée" />}
       {open && <Text style={styles.chevron}>›</Text>}

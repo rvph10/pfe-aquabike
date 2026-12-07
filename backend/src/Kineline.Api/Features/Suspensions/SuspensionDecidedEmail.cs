@@ -8,7 +8,8 @@ public static class SuspensionDecidedEmail
 {
     private static readonly CultureInfo French = CultureInfo.GetCultureInfo("fr-BE");
 
-    public static EmailMessage Create(string to, string? prenom, string activite, bool accepted, int weeks, DateOnly? finCarte)
+    public static EmailMessage Create(string to, string? prenom, string activite, bool accepted, int weeks, DateOnly? finCarte,
+        int cancelledBookings)
     {
         var bonjour = string.IsNullOrEmpty(prenom) ? "Bonjour," : $"Bonjour {prenom},";
         var fin = finCarte?.ToString("d MMMM yyyy", French);
@@ -17,6 +18,12 @@ public static class SuspensionDecidedEmail
         var message = accepted
             ? $"Votre certificat médical a été vérifié. Votre carte {activite} est prolongée de {semaines}"
                 + (fin is null ? "." : $", jusqu'au {fin}.")
+                + cancelledBookings switch
+                {
+                    0 => "",
+                    1 => " La séance que vous aviez réservée pendant cette période est annulée et vous est rendue.",
+                    _ => $" Les {cancelledBookings} séances que vous aviez réservées pendant cette période sont annulées et vous sont rendues.",
+                }
             : $"Votre demande de suspension pour la carte {activite} est refusée : la carte n'est pas prolongée"
                 + (fin is null ? "." : $" et reste valable jusqu'au {fin}.");
         const string contact = "Pour toute question, contactez l'accueil au 02 355 33 24.";

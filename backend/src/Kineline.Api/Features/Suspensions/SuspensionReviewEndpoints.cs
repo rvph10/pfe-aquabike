@@ -3,9 +3,11 @@ using Kineline.Api.Common;
 using Kineline.Api.Data;
 using Kineline.Api.Features.Abonnements;
 using Kineline.Api.Features.Auth;
+using Kineline.Api.Features.ListeAttente;
 using Kineline.Api.Infrastructure.Email;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Kineline.Api.Features.Suspensions;
 
@@ -34,7 +36,8 @@ public record DecisionRequest(bool? Accepter, int? Semaines);
 public record DecisionResponse(DateOnly? FinCarte);
 
 // UC24: the secretary or an admin checks each declaration's certificate, then accepts the weeks asked for or other
-// weeks, which extend the card, or refuses, which leaves it unchanged.
+// weeks, which extend the card, or refuses, which leaves it unchanged. Accepting also cancels the sessions the card
+// booked during the illness and gives them back, so the client books others (client meeting of 7/12).
 public static class SuspensionReviewEndpoints
 {
     private const int TreatedShown = 50;
@@ -94,6 +97,7 @@ public static class SuspensionReviewEndpoints
         UserManager<Utilisateur> users,
         AppDbContext db,
         EmailQueue emails,
+        IOptions<EmailOptions> options,
         TimeProvider time,
         IConfiguration configuration,
         IWebHostEnvironment environment,
@@ -128,14 +132,29 @@ public static class SuspensionReviewEndpoints
 
         var weeks = accepter ? request.Semaines!.Value : 0;
         var card = suspension.Abonnement;
+        var now = time.GetUtcNow();
+        var cancelled = new List<Reservation>();
         if (accepter)
         {
-            AbonnementExtension.Extend(card, weeks, Brussels.Today(time));
+            var today = Brussels.Today(time);
+            AbonnementExtension.Extend(card, 7 * weeks, today, await AbonnementExtension.ClosuresAsync(db, card.Formule.ActiviteId, today, ct));
+            var from = Brussels.StartOf(suspension.DateDebut);
+            var to = Brussels.StartOf(suspension.DateFin.AddDays(1));
+            cancelled = await db.Reservations
+                .Where(r => r.AbonnementId == card.Id && r.Statut == StatutReservation.Confirmee
+                    && r.Seance.Debut >= from && r.Seance.Debut < to && r.Seance.Debut > now)
+                .ToListAsync(ct);
+            foreach (var reservation in cancelled)
+            {
+                reservation.Statut = StatutReservation.Annulee;
+                reservation.AnnuleeLe = now;
+                reservation.AnnuleeParClient = false;
+            }
         }
         suspension.Semaines = weeks;
         suspension.Statut = accepter ? StatutSuspension.Acceptee : StatutSuspension.Refusee;
         suspension.DecideePar = Guid.Parse(users.GetUserId(principal)!);
-        suspension.DecideeLe = time.GetUtcNow();
+        suspension.DecideeLe = now;
         // Once checked, the certificate is no longer needed. File first, as in JustificatifPurge.
         if (suspension.Justificatif is { } justificatif)
         {
@@ -143,13 +162,18 @@ public static class SuspensionReviewEndpoints
             db.JustificatifsMedicaux.Remove(justificatif);
         }
         await db.SaveChangesAsync(ct);
+        var offers = await WaitingList.OfferAsync(db, options.Value.AppUrl, cancelled.Select(r => r.SeanceId).ToList(), now, ct);
         await transaction.CommitAsync(ct);
 
+        foreach (var offer in offers)
+        {
+            emails.Enqueue(offer);
+        }
         var client = await db.Users.Where(u => u.Id == card.ClientId).Select(u => new { u.Email, u.Prenom }).FirstAsync(ct);
         if (!string.IsNullOrEmpty(client.Email))
         {
             emails.Enqueue(SuspensionDecidedEmail.Create(
-                client.Email, client.Prenom, card.Formule.Activite.Nom, accepter, weeks, card.DateFin));
+                client.Email, client.Prenom, card.Formule.Activite.Nom, accepter, weeks, card.DateFin, cancelled.Count));
         }
         return TypedResults.Ok(new DecisionResponse(card.DateFin));
     }

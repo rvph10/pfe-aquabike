@@ -538,6 +538,79 @@ public class SuspensionTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Accepting_cancels_the_sessions_booked_during_the_illness_and_gives_them_back()
+    {
+        var (_, admin) = await NewEmployeeAsync(RoleEmploye.Admin);
+        var (userId, token) = await SignInAsClient();
+        var cardId = await AddCard(userId);
+        var today = Brussels.Today(factory.Clock);
+        long during, after;
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var activiteId = await db.Abonnements.Where(a => a.Id == cardId).Select(a => a.Formule.ActiviteId).SingleAsync();
+            var seances = new[] { today.AddDays(2), today.AddDays(10) }.Select(day =>
+            {
+                var debut = Brussels.StartOf(day).AddHours(10);
+                return new Seance
+                {
+                    ActiviteId = activiteId,
+                    Debut = debut,
+                    Fin = debut.AddMinutes(45),
+                    Capacite = 16,
+                    LimiteAnnulation = debut.AddHours(-6),
+                    Statut = StatutSeance.Planifiee,
+                };
+            }).ToList();
+            db.Seances.AddRange(seances);
+            await db.SaveChangesAsync();
+            db.Reservations.AddRange(seances.Select(seance => new Reservation
+            {
+                ClientId = userId,
+                SeanceId = seance.Id,
+                AbonnementId = cardId,
+                Statut = StatutReservation.Confirmee,
+                ReserveeLe = factory.Clock.GetUtcNow(),
+            }));
+            await db.SaveChangesAsync();
+            (during, after) = (seances[0].Id, seances[1].Id);
+        }
+        var created = await Send(token, [cardId], dateDebut: $"{today.AddDays(1):yyyy-MM-dd}", dateFin: $"{today.AddDays(5):yyyy-MM-dd}");
+        var suspensionId = Assert.Single((await created.Content.ReadFromJsonAsync<SuspensionCreated>())!.Cartes).SuspensionId;
+
+        var response = await admin.PostAsJsonAsync($"/suspensions/{suspensionId}/decision", new { accepter = true, semaines = 1 });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            Assert.Equal(StatutReservation.Annulee, await db.Reservations.Where(r => r.SeanceId == during).Select(r => r.Statut).SingleAsync());
+            Assert.Equal(StatutReservation.Confirmee, await db.Reservations.Where(r => r.SeanceId == after).Select(r => r.Statut).SingleAsync());
+            var email = (await db.Users.SingleAsync(u => u.Id == userId)).Email!;
+            Assert.Contains("La séance que vous aviez réservée pendant cette période est annulée", (await factory.Emails.NextAsync(email)).TextBody);
+        }
+    }
+
+    [Fact]
+    public async Task Accepted_weeks_skip_the_days_the_centre_is_closed()
+    {
+        var (_, admin) = await NewEmployeeAsync(RoleEmploye.Admin);
+        var (_, suspensionId) = await DeclareAsync();
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            var activiteId = await db.Suspensions.Where(s => s.Id == suspensionId).Select(s => s.Abonnement.Formule.ActiviteId).SingleAsync();
+            // The card ends on 8 January: the activity is closed the week after.
+            db.Fermetures.Add(new Fermeture { DateDebut = new DateOnly(2027, 1, 9), DateFin = new DateOnly(2027, 1, 15), Motif = "Test", ActiviteId = activiteId });
+            await db.SaveChangesAsync();
+        }
+
+        var response = await admin.PostAsJsonAsync($"/suspensions/{suspensionId}/decision", new { accepter = true, semaines = 1 });
+
+        Assert.Equal(new DateOnly(2027, 1, 22), (await response.Content.ReadFromJsonAsync<DecisionResponse>())!.FinCarte);
+    }
+
+    [Fact]
     public async Task Unknown_request_is_not_found()
     {
         var (_, admin) = await NewEmployeeAsync(RoleEmploye.Admin);

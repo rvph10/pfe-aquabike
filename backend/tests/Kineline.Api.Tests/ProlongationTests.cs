@@ -192,7 +192,21 @@ public class ProlongationTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task Only_an_admin_extends_a_card()
+    public async Task Secretary_extends_a_card()
+    {
+        var (_, secretary) = await NewEmployeeAsync(RoleEmploye.Secretaire);
+        var (clientId, _) = await NewClientAsync();
+        var card = await AddCardAsync(clientId, Today.AddDays(10));
+
+        var response = await secretary.PostAsJsonAsync($"/abonnements/{card.Id}/prolongations",
+            new { semaines = 2, motif = "Geste commercial" });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(Today.AddDays(24), (await CardAsync(card.Id)).DateFin);
+    }
+
+    [Fact]
+    public async Task The_front_desk_cannot_extend_a_card()
     {
         var (_, frontDesk) = await NewEmployeeAsync(RoleEmploye.Accueil);
         var (clientId, _) = await NewClientAsync();

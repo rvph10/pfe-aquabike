@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { api, ApiError } from '../../api/client';
-import { useAuth } from '../../auth/AuthProvider';
+import { isSecretariat, useAuth } from '../../auth/AuthProvider';
 import { Button } from '../../components/Button';
 import { CancelTag } from '../../components/CancelTag';
 import { ClientSearch } from '../../components/ClientSearch';
@@ -42,7 +42,7 @@ type Card = {
   paiement: Payment | null;
 };
 
-type Booking = { id: number; seanceId: number; activite: string; debut: string; seanceAnnulee: boolean };
+type Booking = { id: number; seanceId: number; activite: string; debut: string; limiteAnnulation: string; seanceAnnulee: boolean };
 
 type ClientDetail = {
   id: string;
@@ -151,9 +151,12 @@ function ClientFile({ id }: { id: string }) {
     }
   }
 
+  // The front desk student keeps the client's deadline; the secretary and the admin unbook until the session starts.
   const cancelArea = (booking: Booking) =>
     booking.seanceAnnulee || new Date(booking.debut) <= new Date() ? (
       <Tag label={booking.seanceAnnulee ? 'Annulée par le centre' : 'En cours'} tone="neutral" />
+    ) : !isSecretariat(roles) && new Date(booking.limiteAnnulation) <= new Date() ? (
+      <Tag label="Délai dépassé" tone="neutral" />
     ) : (
       <CancelTag
         onPress={() => {
@@ -231,9 +234,10 @@ function ClientFile({ id }: { id: string }) {
           ))}
         </View>
       )}
-      {roles.includes('admin') && !editing && (
-        <AdminActions
+      {!editing && (
+        <RecordActions
           client={client}
+          canDeactivate={isSecretariat(roles)}
           onEdit={() => setEditing(true)}
           onChanged={() => setAttempt((count) => count + 1)}
         />
@@ -344,8 +348,18 @@ function ClientFile({ id }: { id: string }) {
   );
 }
 
-// UC19: only an admin changes the details or deactivates the client.
-function AdminActions({ client, onEdit, onChanged }: { client: ClientDetail; onEdit: () => void; onChanged: () => void }) {
+// UC19: every employee changes the details; only the secretary and the admin deactivate the client.
+function RecordActions({
+  client,
+  canDeactivate,
+  onEdit,
+  onChanged,
+}: {
+  client: ClientDetail;
+  canDeactivate: boolean;
+  onEdit: () => void;
+  onChanged: () => void;
+}) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -366,7 +380,7 @@ function AdminActions({ client, onEdit, onChanged }: { client: ClientDetail; onE
   }
 
   return (
-    <View style={styles.adminActions}>
+    <View style={styles.recordActions}>
       {confirming ? (
         <View style={styles.confirm}>
           <Paragraph>
@@ -386,11 +400,12 @@ function AdminActions({ client, onEdit, onChanged }: { client: ClientDetail; onE
       ) : (
         <View style={styles.bookingActions}>
           <LinkButton label="Modifier les coordonnées" onPress={onEdit} />
-          {client.actif ? (
-            <LinkButton label="Désactiver le client" onPress={() => setConfirming(true)} />
-          ) : (
-            <LinkButton label="Réactiver le client" onPress={() => setActif(true)} />
-          )}
+          {canDeactivate &&
+            (client.actif ? (
+              <LinkButton label="Désactiver le client" onPress={() => setConfirming(true)} />
+            ) : (
+              <LinkButton label="Réactiver le client" onPress={() => setActif(true)} />
+            ))}
         </View>
       )}
       {error !== undefined && (
@@ -552,7 +567,7 @@ function CardSummary({ card }: { card: Card }) {
 }
 
 const styles = StyleSheet.create({
-  adminActions: {
+  recordActions: {
     gap: space.s,
   },
   confirm: {

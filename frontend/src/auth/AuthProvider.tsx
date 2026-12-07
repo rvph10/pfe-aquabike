@@ -4,11 +4,16 @@ import { Platform } from 'react-native';
 import { api, ApiError, setAuthHooks } from '../api/client';
 import { loadRefreshToken, saveRefreshToken } from './storage';
 
-export type Role = 'client' | 'admin' | 'accueil';
+export type Role = 'client' | 'admin' | 'secretaire' | 'accueil';
 
 // Same roles as the backend's Staff policy.
 export function isStaff(roles: Role[]): boolean {
-  return roles.includes('admin') || roles.includes('accueil');
+  return roles.includes('admin') || roles.includes('secretaire') || roles.includes('accueil');
+}
+
+// Same roles as the backend's Secretariat policy: what the front desk student may not do.
+export function isSecretariat(roles: Role[]): boolean {
+  return roles.includes('admin') || roles.includes('secretaire');
 }
 
 // An employee who is not also a client: they sell from the Vente screen and manage sessions, they do not buy or book.

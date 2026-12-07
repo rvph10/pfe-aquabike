@@ -6,7 +6,7 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { Platform } from 'react-native';
 
-import { AuthProvider, isStaff, useAuth } from '../auth/AuthProvider';
+import { AuthProvider, isSecretariat, isStaff, useAuth } from '../auth/AuthProvider';
 import { CartProvider } from '../cart/CartProvider';
 import { CartButton } from '../components/CartButton';
 import { CartDrawer } from '../components/CartDrawer';
@@ -87,13 +87,15 @@ function Screens() {
         <Stack.Screen name="accueil/vente" />
         <Stack.Screen name="accueil/reservation" />
       </Stack.Protected>
+      <Stack.Protected guard={signedIn && isSecretariat(roles)} redirectTo={fallback}>
+        <Stack.Screen name="admin/fermetures" />
+        <Stack.Screen name="admin/suspensions" />
+      </Stack.Protected>
       <Stack.Protected guard={signedIn && roles.includes('admin')} redirectTo={fallback}>
         <Stack.Screen name="admin/activites" />
         <Stack.Screen name="admin/employes" />
-        <Stack.Screen name="admin/fermetures" />
         <Stack.Screen name="admin/formules" />
         <Stack.Screen name="admin/statistiques" />
-        <Stack.Screen name="admin/suspensions" />
       </Stack.Protected>
       <Stack.Protected guard={signedIn && profileRequired} redirectTo={fallback}>
         <Stack.Screen name="complete-profile" />

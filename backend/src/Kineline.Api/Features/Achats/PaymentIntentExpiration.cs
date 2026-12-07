@@ -9,7 +9,6 @@ namespace Kineline.Api.Features.Achats;
 // cancels the order and its cards, as for an expired session.
 public class PaymentIntentExpiration(
     IServiceScopeFactory scopes,
-    IStripeClient stripe,
     TimeProvider time,
     ILogger<PaymentIntentExpiration> logger) : BackgroundService
 {
@@ -41,8 +40,10 @@ public class PaymentIntentExpiration(
             .Select(p => p.Reference!)
             .Distinct()
             .ToListAsync(ct);
+        if (references.Count == 0) return;
 
-        var service = new PaymentIntentService(stripe);
+        // Asked for only now: without Stripe keys the API still starts, as everything but the payment works.
+        var service = new PaymentIntentService(scope.ServiceProvider.GetRequiredService<IStripeClient>());
         foreach (var reference in references)
         {
             try

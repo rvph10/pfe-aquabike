@@ -171,16 +171,6 @@ namespace Kineline.Api.Data.Migrations
                         .HasColumnType("date")
                         .HasColumnName("derniere_relance");
 
-                    b.Property<bool>("NotificationEmail")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("boolean")
-                        .HasDefaultValue(true)
-                        .HasColumnName("notification_email");
-
-                    b.Property<bool>("NotificationPush")
-                        .HasColumnType("boolean")
-                        .HasColumnName("notification_push");
-
                     b.Property<bool>("RecevoirRelances")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("boolean")
@@ -190,10 +180,7 @@ namespace Kineline.Api.Data.Migrations
                     b.HasKey("UtilisateurId")
                         .HasName("pk_client");
 
-                    b.ToTable("client", null, t =>
-                        {
-                            t.HasCheckConstraint("ck_client_notification", "notification_email OR notification_push");
-                        });
+                    b.ToTable("client", (string)null);
                 });
 
             modelBuilder.Entity("Kineline.Api.Data.Creneau", b =>
@@ -750,42 +737,6 @@ namespace Kineline.Api.Data.Migrations
                     b.ToTable("code_connexion", (string)null);
                 });
 
-            modelBuilder.Entity("Kineline.Api.Features.Notifications.AppareilPush", b =>
-                {
-                    b.Property<long>("Id")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("bigint")
-                        .HasColumnName("id");
-
-                    NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
-
-                    b.Property<DateTimeOffset>("EnregistreLe")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("enregistre_le");
-
-                    b.Property<string>("Jeton")
-                        .IsRequired()
-                        .HasMaxLength(200)
-                        .HasColumnType("character varying(200)")
-                        .HasColumnName("jeton");
-
-                    b.Property<Guid>("UtilisateurId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("utilisateur_id");
-
-                    b.HasKey("Id")
-                        .HasName("pk_appareil_push");
-
-                    b.HasIndex("Jeton")
-                        .IsUnique()
-                        .HasDatabaseName("ix_appareil_push_jeton");
-
-                    b.HasIndex("UtilisateurId")
-                        .HasDatabaseName("ix_appareil_push_utilisateur_id");
-
-                    b.ToTable("appareil_push", (string)null);
-                });
-
             modelBuilder.Entity("Kineline.Api.Features.Prolongations.Prolongation", b =>
                 {
                     b.Property<long>("Id")
@@ -1186,16 +1137,6 @@ namespace Kineline.Api.Data.Migrations
                         .HasConstraintName("fk_paiement_employe_encaisse_par");
 
                     b.Navigation("Abonnement");
-                });
-
-            modelBuilder.Entity("Kineline.Api.Features.Notifications.AppareilPush", b =>
-                {
-                    b.HasOne("Kineline.Api.Data.Utilisateur", null)
-                        .WithMany()
-                        .HasForeignKey("UtilisateurId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired()
-                        .HasConstraintName("fk_appareil_push_utilisateur_utilisateur_id");
                 });
 
             modelBuilder.Entity("Kineline.Api.Features.Prolongations.Prolongation", b =>

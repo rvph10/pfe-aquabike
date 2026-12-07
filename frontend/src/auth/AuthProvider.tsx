@@ -2,7 +2,6 @@ import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, 
 import { Platform } from 'react-native';
 
 import { api, ApiError, setAuthHooks } from '../api/client';
-import { registerPushToken } from '../notifications/registerPushToken';
 import { loadRefreshToken, saveRefreshToken } from './storage';
 
 export type Role = 'client' | 'admin' | 'secretaire' | 'accueil';
@@ -105,15 +104,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     void refresh();
     return () => setAuthHooks(null);
   }, [refresh]);
-
-  // At each sign-in, and each launch with a saved session, so the account always has this phone's current token.
-  // The prompt is only shown when the client chooses push in their profile. Without a development build there is
-  // no token: the client keeps getting emails.
-  useEffect(() => {
-    if (state.status === 'signedIn' && Platform.OS !== 'web') {
-      registerPushToken(false).catch(() => undefined);
-    }
-  }, [state.status]);
 
   const value = useMemo<AuthContextValue>(
     () => ({

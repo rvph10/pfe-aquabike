@@ -42,10 +42,7 @@ CREATE TABLE client (
   utilisateur_id uuid PRIMARY KEY REFERENCES utilisateur(id) ON DELETE CASCADE,
   date_naissance date NOT NULL,
   adresse varchar(200) NOT NULL,
-  date_inscription date NOT NULL DEFAULT current_date,
-  notification_email boolean NOT NULL DEFAULT true,
-  notification_push boolean NOT NULL DEFAULT false,
-  CHECK (notification_email OR notification_push)
+  date_inscription date NOT NULL DEFAULT current_date
 );
 
 CREATE TABLE employe (
@@ -74,13 +71,6 @@ CREATE TABLE notification (
   contenu text NOT NULL,
   statut statut_notification NOT NULL DEFAULT 'en_attente',
   envoyee_le timestamptz
-);
-
-CREATE TABLE appareil_push (
-  id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
-  utilisateur_id uuid NOT NULL REFERENCES utilisateur(id) ON DELETE CASCADE,
-  jeton varchar(200) NOT NULL UNIQUE,
-  enregistre_le timestamptz NOT NULL DEFAULT now()
 );
 
 CREATE TABLE activite (

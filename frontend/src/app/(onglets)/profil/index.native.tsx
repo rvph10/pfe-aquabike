@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { Stack, useRouter } from 'expo-router';
 import { ReactNode, useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -9,6 +10,7 @@ import { isActive } from '../../../components/isActive';
 import { LinkButton } from '../../../components/LinkButton';
 import { Paragraph } from '../../../components/Paragraph';
 import { PhoneField } from '../../../components/PhoneField';
+import { registerPushToken } from '../../../notifications/registerPushToken';
 import { colors, fonts, radius, sizes, space } from '../../../theme';
 import { toLongDate } from '../../../utils/dates';
 
@@ -23,10 +25,18 @@ type Me = {
   adresse: string | null;
 };
 
+type Preferences = { email: boolean; push: boolean };
+
+const CHANNELS: { label: string; preferences: Preferences }[] = [
+  { label: 'Par email', preferences: { email: true, push: false } },
+  { label: 'Sur ce téléphone', preferences: { email: false, push: true } },
+  { label: 'Les deux', preferences: { email: true, push: true } },
+];
+
 // The phone version of the account: who is signed in, their details in one group, help in another, then sign out.
 export default function Profile() {
   const router = useRouter();
-  const { signOut } = useAuth();
+  const { roles, signOut } = useAuth();
   const [me, setMe] = useState<Me>();
   const [loadError, setLoadError] = useState<string>();
 
@@ -97,6 +107,8 @@ export default function Profile() {
         <InfoRow label="Adresse" value={me.adresse} />
         <PhoneRow telephone={me.telephone} onSaved={(telephone) => setMe({ ...me, telephone })} />
       </Section>
+
+      {roles.includes('client') && <NotificationsSection />}
 
       <Section title="Aide">
         <LinkRow
@@ -233,6 +245,72 @@ function PhoneRow({ telephone, onSaved }: { telephone: string | null; onSaved: (
   );
 }
 
+// How the client is told about a cancelled session or a freed place. Push is only offered here, on the phone.
+function NotificationsSection() {
+  const [preferences, setPreferences] = useState<Preferences>();
+  const [error, setError] = useState<string>();
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    api<Preferences>('/me/notifications').then(setPreferences, (e) =>
+      setError(e instanceof ApiError ? e.message : 'Une erreur est survenue.'),
+    );
+  }, []);
+
+  const choose = async (next: Preferences) => {
+    setSaving(true);
+    setError(undefined);
+    try {
+      if (next.push && !(await registerPushToken(true))) {
+        setError('Autorisez les notifications de Kineline dans les réglages du téléphone, puis réessayez.');
+        return;
+      }
+      await api('/me/notifications', { method: 'PUT', body: next });
+      setPreferences(next);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Les notifications ne sont pas disponibles sur ce téléphone.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <View style={styles.section}>
+      <Text role="heading" style={styles.sectionTitle}>
+        Être prévenu
+      </Text>
+      <View role="radiogroup" accessibilityLabel="Être prévenu" style={styles.group}>
+        {preferences === undefined && error === undefined ? (
+          <ActivityIndicator color={colors.primary} style={styles.row} />
+        ) : (
+          CHANNELS.map(({ label, preferences: channel }) => {
+            const checked = preferences?.email === channel.email && preferences?.push === channel.push;
+            return (
+              <Pressable
+                key={label}
+                accessibilityRole="radio"
+                aria-checked={checked}
+                disabled={saving || preferences === undefined}
+                onPress={() => choose(channel)}
+                style={(state) => [styles.row, styles.line, isActive(state) && styles.rowActive]}
+              >
+                <Text style={[styles.value, styles.rowText]}>{label}</Text>
+                {checked && <Ionicons name="checkmark" size={22} color={colors.primary} />}
+              </Pressable>
+            );
+          })
+        )}
+      </View>
+      {error !== undefined && (
+        <Text role="alert" style={[styles.footer, styles.error]}>
+          {error}
+        </Text>
+      )}
+      <Text style={styles.footer}>Quand une séance est annulée ou qu'une place se libère pour vous.</Text>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
   root: {
     flex: 1,
@@ -359,6 +437,9 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 20,
     color: colors.muted,
+  },
+  error: {
+    color: colors.error,
   },
   signOut: {
     alignItems: 'center',

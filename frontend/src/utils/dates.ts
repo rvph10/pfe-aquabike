@@ -55,6 +55,11 @@ export function formatDayNumber(day: Day): string {
   return formatDayWith(day, { day: 'numeric' });
 }
 
+// "Janv.", where a strip of days enters a new month.
+export function formatMonth(day: Day): string {
+  return capitalize(formatDayWith(day, { month: 'short' }));
+}
+
 // "Mercredi 9 décembre".
 export function formatLongDay(day: Day): string {
   return capitalize(formatDayWith(day, { weekday: 'long', day: 'numeric', month: 'long' }));

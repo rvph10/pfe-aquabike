@@ -15,7 +15,8 @@ type CartContextValue = {
   count: number;
   total: number;
   isOpen: boolean;
-  // Adds one of this pass and opens the cart, so the client sees what was added.
+  // Adds one of this pass. On the website it also opens the cart, so the client sees what was added; the app shows
+  // the count on the prices page instead.
   add: (line: Omit<CartLine, 'quantite'>) => void;
   setQuantite: (formuleId: number, quantite: number) => void;
   remove: (formuleId: number) => void;
@@ -59,7 +60,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
             ? current.map((l) => (l.formuleId === line.formuleId ? { ...l, quantite: l.quantite + 1 } : l))
             : [...current, { ...line, quantite: 1 }],
         );
-        setIsOpen(true);
+        if (Platform.OS === 'web') setIsOpen(true);
       },
       setQuantite: (formuleId, quantite) =>
         setLines((current) =>

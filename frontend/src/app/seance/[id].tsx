@@ -1,7 +1,6 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { ReactNode, useCallback, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { api, ApiError } from '../../api/client';
 import { isStaffOnly, useAuth } from '../../auth/AuthProvider';
@@ -10,6 +9,7 @@ import { Button } from '../../components/Button';
 import { CoverImage } from '../../components/CoverImage';
 import { LinkButton } from '../../components/LinkButton';
 import { Paragraph } from '../../components/Paragraph';
+import { SuccessMark } from '../../components/SuccessMark';
 import { TextField } from '../../components/TextField';
 import { placesLabel, SeanceStatus } from '../../components/SeanceStatus';
 import { Title } from '../../components/Title';
@@ -72,7 +72,6 @@ export default function SeanceScreen() {
   const [sending, setSending] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const back = () => (router.canGoBack() ? router.back() : router.replace('/planning'));
-  const { bottom } = useSafeAreaInsets();
 
   useFocusEffect(
     useCallback(() => {
@@ -276,11 +275,10 @@ export default function SeanceScreen() {
     <View style={styles.root}>
       <AppHeader />
       <ScrollView automaticallyAdjustKeyboardInsets style={styles.scroll} contentContainerStyle={[styles.page, styles.content]}>
-        {/* In the app the session opens in a sheet over the planning. */}
-        {booking === undefined && <LinkButton label={Platform.OS === 'web' ? 'Retour au planning' : 'Fermer'} onPress={back} />}
+        {booking === undefined && <LinkButton label="Retour au planning" onPress={back} />}
         {body}
       </ScrollView>
-      {!wide && booking === undefined && action !== undefined && <View style={[styles.bottomBar, { paddingBottom: space.l + bottom }]}>{action}</View>}
+      {!wide && booking === undefined && action !== undefined && <View style={styles.bottomBar}>{action}</View>}
     </View>
   );
 }
@@ -411,51 +409,6 @@ function Booked({
         <LinkButton label="Retour au planning" onPress={onPlanning} />
       </View>
     </View>
-  );
-}
-
-// A square that pops in, then a check that draws itself. Skipped when the system asks for reduced motion.
-function SuccessMark() {
-  const box = useRef(new Animated.Value(0)).current;
-  const check = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    const useNativeDriver = Platform.OS !== 'web';
-    // The check starts during the bounce: waiting for the spring to settle takes almost two seconds.
-    const animation = Animated.parallel([
-      Animated.spring(box, { toValue: 1, friction: 5, tension: 90, useNativeDriver }),
-      Animated.timing(check, { toValue: 1, delay: 250, duration: 260, easing: Easing.out(Easing.cubic), useNativeDriver }),
-    ]);
-    AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
-      if (reduce) {
-        box.setValue(1);
-        check.setValue(1);
-      } else {
-        animation.start();
-      }
-    });
-    return () => animation.stop();
-  }, [box, check]);
-
-  return (
-    <Animated.View
-      accessibilityElementsHidden
-      importantForAccessibility="no-hide-descendants"
-      style={[
-        styles.mark,
-        { opacity: box, transform: [{ scale: box.interpolate({ inputRange: [0, 1], outputRange: [0.4, 1] }) }] },
-      ]}
-    >
-      <Animated.View
-        style={[
-          styles.check,
-          {
-            opacity: check,
-            transform: [{ rotate: '-45deg' }, { scale: check.interpolate({ inputRange: [0, 1], outputRange: [0.3, 1] }) }],
-          },
-        ]}
-      />
-    </Animated.View>
   );
 }
 
@@ -627,20 +580,5 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: 17,
     color: colors.text,
-  },
-  mark: {
-    width: 76,
-    height: 76,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.primary,
-  },
-  check: {
-    width: 34,
-    height: 18,
-    marginTop: -space.s,
-    borderLeftWidth: 5,
-    borderBottomWidth: 5,
-    borderColor: colors.accent,
   },
 });

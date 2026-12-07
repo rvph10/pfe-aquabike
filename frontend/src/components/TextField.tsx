@@ -1,9 +1,10 @@
-import { useState } from 'react';
-import { StyleSheet, Text, TextInput, TextInputProps, View } from 'react-native';
+import { Ref, useState } from 'react';
+import { StyleSheet, Text, TextInput, TextInputInstance, TextInputProps, View } from 'react-native';
 
 import { colors, fonts, sizes, space } from '../theme';
 
 type Props = TextInputProps & {
+  ref?: Ref<TextInputInstance>;
   label: string;
   error?: string;
 };

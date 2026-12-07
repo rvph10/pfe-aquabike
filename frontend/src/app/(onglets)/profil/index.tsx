@@ -1,19 +1,17 @@
-import { useRouter } from 'expo-router';
 import { ReactNode, useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Platform, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import { api, ApiError } from '../../api/client';
-import { useAuth } from '../../auth/AuthProvider';
-import { AppHeader } from '../../components/AppHeader';
-import { Button } from '../../components/Button';
-import { CartButtonSpacer } from '../../components/CartButton';
-import { LinkButton } from '../../components/LinkButton';
-import { Paragraph } from '../../components/Paragraph';
-import { SignInPrompt } from '../../components/SignInPrompt';
-import { TextField } from '../../components/TextField';
-import { Title } from '../../components/Title';
-import { colors, fonts, sizes, space } from '../../theme';
-import { toLongDate } from '../../utils/dates';
+import { api, ApiError } from '../../../api/client';
+import { useAuth } from '../../../auth/AuthProvider';
+import { AppHeader } from '../../../components/AppHeader';
+import { Button } from '../../../components/Button';
+import { CartButtonSpacer } from '../../../components/CartButton';
+import { LinkButton } from '../../../components/LinkButton';
+import { Paragraph } from '../../../components/Paragraph';
+import { TextField } from '../../../components/TextField';
+import { Title } from '../../../components/Title';
+import { colors, fonts, sizes, space } from '../../../theme';
+import { toLongDate } from '../../../utils/dates';
 
 const WIDE = 900;
 const MAX_WIDTH = 1200;
@@ -27,14 +25,7 @@ type Me = {
   adresse: string | null;
 };
 
-// A visitor only reaches this tab in the app, where it invites them to sign in.
-export default function ProfileScreen() {
-  const { status } = useAuth();
-  return status === 'signedIn' ? <Profile /> : <SignInPrompt title="Compte" text="Connectez-vous pour réserver vos séances, suivre vos réservations et le solde de vos cartes." />;
-}
-
-function Profile() {
-  const router = useRouter();
+export default function Profile() {
   const { signOut } = useAuth();
   const { width } = useWindowDimensions();
   const wide = width >= WIDE;
@@ -72,10 +63,6 @@ function Profile() {
             </View>
             <View style={wide && styles.side}>
               <Card title="Compte">
-                {/* On the web this link is in the account menu of the header, which the app does not show. */}
-                {Platform.OS !== 'web' && (
-                  <LinkButton label="Déclarer une maladie" onPress={() => router.push('/declarer-maladie')} />
-                )}
                 <Button label="Se déconnecter" variant="secondary" onPress={signOut} />
               </Card>
             </View>

@@ -43,11 +43,7 @@ public class SeanceRescueTests(ApiFactory factory)
         return activite.Id;
     }
 
-    private async Task<Seance> NewSeanceAsync(
-        long activiteId,
-        DateTimeOffset debut,
-        StatutSeance statut = StatutSeance.Planifiee,
-        short capacite = 16)
+    private async Task<Seance> NewSeanceAsync(long activiteId, DateTimeOffset debut, string? motifAnnulation = null, short capacite = 16)
     {
         var seance = new Seance
         {
@@ -56,7 +52,8 @@ public class SeanceRescueTests(ApiFactory factory)
             Fin = debut.AddMinutes(45),
             Capacite = capacite,
             LimiteAnnulation = debut.AddHours(-6),
-            Statut = statut,
+            Statut = motifAnnulation is null ? StatutSeance.Planifiee : StatutSeance.Annulee,
+            MotifAnnulation = motifAnnulation,
         };
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -379,13 +376,14 @@ public class SeanceRescueTests(ApiFactory factory)
         var now = factory.Clock.GetUtcNow();
         var activite = await NewActiviteAsync();
         var saved = await NewSeanceAsync(activite, now.AddDays(-3));
-        var cancelled = await NewSeanceAsync(activite, now.AddDays(-2), StatutSeance.Annulee);
+        var cancelled = await NewSeanceAsync(activite, now.AddDays(-2), SeanceAutoCancellation.Motif);
+        var teacherIll = await NewSeanceAsync(activite, now.AddDays(-2).AddHours(1), "Professeur malade");
         var coming = await NewSeanceAsync(activite, now.AddDays(1));
         await NewSeanceAsync(activite, now.AddDays(-1));
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            long[] ids = [saved.Id, cancelled.Id, coming.Id];
+            long[] ids = [saved.Id, cancelled.Id, teacherIll.Id, coming.Id];
             await db.Seances.Where(s => ids.Contains(s.Id)).ExecuteUpdateAsync(s => s.SetProperty(x => x.RelanceLe, now.AddDays(-4)));
         }
 

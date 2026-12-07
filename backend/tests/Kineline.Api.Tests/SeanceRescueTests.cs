@@ -250,6 +250,37 @@ public class SeanceRescueTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Planning_and_session_show_the_clients_missing_while_the_class_is_to_save()
+    {
+        var now = factory.Clock.GetUtcNow();
+        // The one evening class at 18:30 whose deadline, 4 hours before, comes within the next day.
+        var debut = Enumerable.Range(0, 3)
+            .Select(days => At(Today.AddDays(days), new TimeOnly(18, 30)))
+            .First(d => d.AddHours(-4) > now && d.AddHours(-28) <= now);
+        var activite = await NewActiviteAsync();
+        var seance = await NewSeanceAsync(activite, debut);
+        var later = await NewSeanceAsync(activite, debut.AddDays(3));
+        var cardEnd = Today.AddDays(30);
+        for (var i = 0; i < 5; i++)
+        {
+            await NewClientAsync(seance.ActiviteId, cardEnd, booked: seance);
+        }
+        var http = factory.CreateClient();
+
+        async Task<PlanningSeance> InPlanning(Seance s) =>
+            (await http.GetFromJsonAsync<PlanningResponse>($"/planning?du={Brussels.DateOf(s.Debut):yyyy-MM-dd}"))!.Seances.Single(p => p.Id == s.Id);
+
+        Assert.Equal(2, (await InPlanning(seance)).Manquants);
+        Assert.Equal(2, (await http.GetFromJsonAsync<SeanceResponse>($"/seances/{seance.Id}"))!.Manquants);
+        Assert.Null((await InPlanning(later)).Manquants);
+
+        await NewClientAsync(seance.ActiviteId, cardEnd, booked: seance);
+        await NewClientAsync(seance.ActiviteId, cardEnd, booked: seance);
+        Assert.Null((await InPlanning(seance)).Manquants);
+        Assert.Null((await http.GetFromJsonAsync<SeanceResponse>($"/seances/{seance.Id}"))!.Manquants);
+    }
+
+    [Fact]
     public async Task A_client_turns_the_emails_off_in_their_profile()
     {
         var (_, email) = await NewClientAsync(await NewActiviteAsync(), Today.AddDays(30));

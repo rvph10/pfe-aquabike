@@ -11,7 +11,8 @@ import { LinkButton } from '../../components/LinkButton';
 import { Paragraph } from '../../components/Paragraph';
 import { SuccessMark } from '../../components/SuccessMark';
 import { TextField } from '../../components/TextField';
-import { placesLabel, SeanceStatus } from '../../components/SeanceStatus';
+import { missingLabel, placesLabel, SeanceStatus } from '../../components/SeanceStatus';
+import { Tag } from '../../components/Tag';
 import { Title } from '../../components/Title';
 import { colors, fonts, sizes, space } from '../../theme';
 import { Day, dayOf, formatDeadline, formatLongDay, formatTime, toLongDate } from '../../utils/dates';
@@ -41,6 +42,7 @@ type Seance = {
   reservee: boolean;
   credit: Credit | null;
   positionAttente: number | null;
+  manquants: number | null;
 };
 
 type Motif = 'prof_malade' | 'chlore' | 'trop_peu_inscrits' | 'autre';
@@ -228,7 +230,10 @@ export default function SeanceScreen() {
     body = (
       <View style={[styles.columns, wide && styles.columnsWide]}>
         <View style={[styles.main, wide && styles.mainWide]}>
-          <SeanceStatus seance={seance} />
+          <View style={styles.tags}>
+            <SeanceStatus seance={seance} />
+            {seance.manquants !== null && <Tag label={missingLabel(seance.manquants)} tone="soft" />}
+          </View>
           <View style={styles.heading}>
             <Text style={styles.day}>{formatLongDay(dayOf(seance.debut))}</Text>
             <Title>{seance.activite}</Title>
@@ -445,6 +450,11 @@ const styles = StyleSheet.create({
   },
   main: {
     gap: space.l,
+  },
+  tags: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.s,
   },
   mainWide: {
     flex: 1,

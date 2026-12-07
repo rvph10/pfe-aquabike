@@ -3,9 +3,18 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { isActive } from './isActive';
 import { colors, fonts, sizes, space } from '../theme';
 import { formatTime } from '../utils/dates';
-import { SeanceStatus } from './SeanceStatus';
+import { missingLabel, SeanceStatus } from './SeanceStatus';
+import { Tag } from './Tag';
 
-type Seance = { activite: string; debut: string; fin: string; placesLibres: number; annulee: boolean; reservee: boolean };
+type Seance = {
+  activite: string;
+  debut: string;
+  fin: string;
+  placesLibres: number;
+  annulee: boolean;
+  reservee: boolean;
+  manquants?: number | null;
+};
 
 // A session of the planning. Only an open one can be pressed; the hint says what comes next.
 export function SessionSlot({ seance, open, hint, onPress }: { seance: Seance; open: boolean; hint: string; onPress: () => void }) {
@@ -27,7 +36,10 @@ export function SessionSlot({ seance, open, hint, onPress }: { seance: Seance; o
             </View>
             <View style={styles.slotText}>
               <Text style={[styles.activity, !open && styles.closedText]}>{seance.activite}</Text>
-              <SeanceStatus seance={seance} />
+              <View style={styles.tags}>
+                <SeanceStatus seance={seance} />
+                {seance.manquants != null && <Tag label={missingLabel(seance.manquants)} tone="soft" />}
+              </View>
               {open && <Text style={styles.hint}>{hint}</Text>}
             </View>
             {open && (
@@ -79,6 +91,11 @@ const styles = StyleSheet.create({
   },
   closedText: {
     color: colors.muted,
+  },
+  tags: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.s,
   },
   hint: {
     fontFamily: fonts.regular,

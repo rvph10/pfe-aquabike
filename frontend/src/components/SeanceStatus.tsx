@@ -15,6 +15,11 @@ export function SeanceStatus({ seance }: Props) {
   return <Tag label="Places libres" />;
 }
 
+// A small class still needs clients to take place: they are asked by email the day before it would be cancelled.
+export function missingLabel(manquants: number): string {
+  return manquants === 1 ? 'Il manque 1 personne' : `Il manque ${manquants} personnes`;
+}
+
 export function placesLabel(placesLibres: number, capacite: number): string {
   if (placesLibres <= 0) return `Complet · ${capacite} ${capacite === 1 ? 'place' : 'places'}`;
   return `${placesLibres} ${placesLibres === 1 ? 'place libre' : 'places libres'} sur ${capacite}`;

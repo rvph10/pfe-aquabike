@@ -10,6 +10,7 @@ import { Button } from '../../components/Button';
 import { EmptyState } from '../../components/EmptyState';
 import { isActive } from '../../components/isActive';
 import { LinkButton } from '../../components/LinkButton';
+import { missingLabel } from '../../components/SeanceStatus';
 import { SuccessMark } from '../../components/SuccessMark';
 import { ActiviteFormules, Formule } from '../../data/formules';
 import { colors, fonts, radius, space } from '../../theme';
@@ -36,6 +37,7 @@ type Seance = {
   reservee: boolean;
   credit: Credit | null;
   positionAttente: number | null;
+  manquants: number | null;
 };
 
 type Booking = {
@@ -239,6 +241,7 @@ export default function SeanceScreen() {
             {seance.activite} · {minutes} min
           </Text>
           <Text style={[styles.status, styles[status.tone]]}>{status.label}</Text>
+          {seance.manquants !== null && <Text style={[styles.status, styles.few]}>{missingLabel(seance.manquants)}</Text>}
         </View>
         {content}
         {error !== undefined && (

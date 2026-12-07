@@ -12,7 +12,7 @@ import { TextField } from '../../components/TextField';
 import { Title } from '../../components/Title';
 import { colors, fonts, sizes, space } from '../../theme';
 
-type Role = 'admin' | 'accueil';
+type Role = 'admin' | 'secretaire' | 'accueil';
 
 type Employe = {
   id: string;
@@ -26,11 +26,13 @@ type Employe = {
 
 const roleLabels: Record<Role, string> = {
   admin: 'Administrateur',
+  secretaire: 'Secrétaire',
   accueil: "Étudiant à l'accueil",
 };
 
 const roleChoices: { key: Role; label: string }[] = [
   { key: 'accueil', label: roleLabels.accueil },
+  { key: 'secretaire', label: roleLabels.secretaire },
   { key: 'admin', label: roleLabels.admin },
 ];
 
@@ -40,12 +42,15 @@ function plural(count: number, one: string, many: string): string {
 
 function summary(employes: Employe[]): string {
   const actifs = employes.filter((employe) => employe.actif);
-  const admins = actifs.filter((employe) => employe.role === 'admin').length;
-  const etudiants = actifs.filter((employe) => employe.role === 'accueil').length;
-  return `${plural(admins, 'administrateur', 'administrateurs')}, ${plural(etudiants, 'étudiant', 'étudiants')} à l'accueil`;
+  const count = (role: Role) => actifs.filter((employe) => employe.role === role).length;
+  return [
+    plural(count('admin'), 'administrateur', 'administrateurs'),
+    plural(count('secretaire'), 'secrétaire', 'secrétaires'),
+    `${plural(count('accueil'), 'étudiant', 'étudiants')} à l'accueil`,
+  ].join(', ');
 }
 
-// B9 (UC25): the admin adds front desk students and admins, and deactivates those who leave.
+// B9 (UC25): the admin adds front desk students, secretaries and admins, and deactivates those who leave.
 export default function Employes() {
   const [employes, setEmployes] = useState<Employe[]>();
   const [loadError, setLoadError] = useState<string>();
@@ -263,7 +268,10 @@ function EmployeForm({
               {errors.role}
             </Text>
           )}
-          <Text style={styles.small}>Un étudiant voit Aujourd'hui, Clients et Vente. Un administrateur voit tout.</Text>
+          <Text style={styles.small}>
+            Un étudiant voit Aujourd'hui, Clients et Vente. Une secrétaire voit aussi les fermetures et les suspensions,
+            désactive un client et annule une séance. Un administrateur voit tout.
+          </Text>
         </View>
       )}
       {formError !== undefined && (

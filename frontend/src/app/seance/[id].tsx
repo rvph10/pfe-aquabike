@@ -3,7 +3,7 @@ import { ReactNode, useCallback, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { api, ApiError } from '../../api/client';
-import { isStaffOnly, useAuth } from '../../auth/AuthProvider';
+import { isSecretariat, isStaffOnly, useAuth } from '../../auth/AuthProvider';
 import { AppHeader } from '../../components/AppHeader';
 import { Button } from '../../components/Button';
 import { CoverImage } from '../../components/CoverImage';
@@ -263,7 +263,7 @@ export default function SeanceScreen() {
               <LinkButton label="Revenir au planning" onPress={back} />
             </View>
           )}
-          {roles.includes('admin') && !seance.annulee && !started && (
+          {isSecretariat(roles) && !seance.annulee && !started && (
             <CancelSeance seance={seance} onCancelled={() => setAttempt((count) => count + 1)} />
           )}
         </View>
@@ -295,7 +295,8 @@ function Row({ label, value, note }: { label: string; value: string; note?: stri
   );
 }
 
-// B5 (UC22): the admin cancels the session with a reason. Booked clients get their session back and an email.
+// B5 (UC22): the secretary or the admin cancels the session with a reason. Booked clients get their session back
+// and an email.
 function CancelSeance({ seance, onCancelled }: { seance: Seance; onCancelled: () => void }) {
   const [open, setOpen] = useState(false);
   const [motif, setMotif] = useState<Motif>();

@@ -1,7 +1,7 @@
 -- Schéma PFE : réservations aquatiques (PostgreSQL 13+)
 -- Référence lisible. Les tables réelles sont créées par les migrations EF Core (backend/src/Kineline.Api/Data/Migrations).
 
-CREATE TYPE role_employe AS ENUM ('admin', 'accueil');
+CREATE TYPE role_employe AS ENUM ('admin', 'secretaire', 'accueil');
 CREATE TYPE statut_seance AS ENUM ('planifiee', 'annulee');
 CREATE TYPE statut_abonnement AS ENUM ('en_attente_paiement', 'en_file', 'actif', 'suspendu', 'epuise', 'expire', 'rembourse');
 CREATE TYPE moyen_paiement AS ENUM ('en_ligne', 'virement', 'qr_code', 'especes');

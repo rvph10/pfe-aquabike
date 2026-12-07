@@ -3,7 +3,7 @@ import { ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useAuth } from '../auth/AuthProvider';
+import { isSecretariat, Role, useAuth } from '../auth/AuthProvider';
 import { CartButtonSpacer } from './CartButton';
 import { isActive } from './isActive';
 import { colors, fonts, sizes, space } from '../theme';
@@ -15,7 +15,7 @@ const WIDE = 900;
 const groups = [
   {
     label: 'Accueil',
-    adminOnly: false,
+    shownTo: () => true,
     links: [
       { key: 'aujourdhui', label: "Aujourd'hui", href: '/accueil/aujourdhui' },
       { key: 'clients', label: 'Clients', href: '/accueil/clients' },
@@ -23,22 +23,28 @@ const groups = [
     ],
   },
   {
+    label: 'Secrétariat',
+    shownTo: isSecretariat,
+    links: [
+      { key: 'fermetures', label: 'Fermetures', href: '/admin/fermetures' },
+      { key: 'suspensions', label: 'Suspensions', href: '/admin/suspensions' },
+    ],
+  },
+  {
     label: 'Admin',
-    adminOnly: true,
+    shownTo: (roles: Role[]) => roles.includes('admin'),
     links: [
       { key: 'activites', label: 'Activités', href: '/admin/activites' },
       { key: 'formules', label: 'Formules', href: '/admin/formules' },
-      { key: 'fermetures', label: 'Fermetures', href: '/admin/fermetures' },
       { key: 'employes', label: 'Employés', href: '/admin/employes' },
       { key: 'statistiques', label: 'Statistiques', href: '/admin/statistiques' },
-      { key: 'suspensions', label: 'Suspensions', href: '/admin/suspensions' },
     ],
   },
 ] as const;
 
 type Section = (typeof groups)[number]['links'][number]['key'];
 
-// Staff screens: menu on the left on a computer, on top on a phone. Admin links only show to admins.
+// Staff screens: menu on the left on a computer, on top on a phone. Each group only shows to the roles it is for.
 export function StaffLayout({ active, children }: { active: Section; children: ReactNode }) {
   const router = useRouter();
   const { signOut, roles } = useAuth();
@@ -53,7 +59,7 @@ export function StaffLayout({ active, children }: { active: Section; children: R
           <Logo height={28} />
         </Pressable>
         {groups
-          .filter((group) => !group.adminOnly || roles.includes('admin'))
+          .filter((group) => group.shownTo(roles))
           .map((group) => (
             <View key={group.label} style={styles.group}>
               {wide && <Text style={styles.section}>{group.label}</Text>}

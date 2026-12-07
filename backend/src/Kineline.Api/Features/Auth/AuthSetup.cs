@@ -20,7 +20,8 @@ public static class AuthSetup
             });
 
         services.AddAuthorizationBuilder()
-            .AddPolicy(Policies.Staff, policy => policy.RequireRole(Roles.Admin, Roles.Accueil))
+            .AddPolicy(Policies.Staff, policy => policy.RequireRole(Roles.Admin, Roles.Secretaire, Roles.Accueil))
+            .AddPolicy(Policies.Secretariat, policy => policy.RequireRole(Roles.Admin, Roles.Secretaire))
             .AddPolicy(Policies.Admin, policy => policy.RequireRole(Roles.Admin))
             .AddPolicy(Policies.Client, policy => policy.RequireRole(Roles.Client));
 

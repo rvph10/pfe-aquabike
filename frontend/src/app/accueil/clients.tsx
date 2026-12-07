@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { api, ApiError } from '../../api/client';
-import { useAuth } from '../../auth/AuthProvider';
+import { isSecretariat, useAuth } from '../../auth/AuthProvider';
 import { Button } from '../../components/Button';
 import { CancelTag } from '../../components/CancelTag';
 import { ClientSearch } from '../../components/ClientSearch';
@@ -42,7 +42,7 @@ type Card = {
   paiement: Payment | null;
 };
 
-type Booking = { id: number; seanceId: number; activite: string; debut: string; seanceAnnulee: boolean };
+type Booking = { id: number; seanceId: number; activite: string; debut: string; limiteAnnulation: string; seanceAnnulee: boolean };
 
 type ClientDetail = {
   id: string;
@@ -151,9 +151,12 @@ function ClientFile({ id }: { id: string }) {
     }
   }
 
+  // The front desk student keeps the client's deadline; the secretary and the admin unbook until the session starts.
   const cancelArea = (booking: Booking) =>
     booking.seanceAnnulee || new Date(booking.debut) <= new Date() ? (
       <Tag label={booking.seanceAnnulee ? 'Annulée par le centre' : 'En cours'} tone="neutral" />
+    ) : !isSecretariat(roles) && new Date(booking.limiteAnnulation) <= new Date() ? (
+      <Tag label="Délai dépassé" tone="neutral" />
     ) : (
       <CancelTag
         onPress={() => {
@@ -215,6 +218,7 @@ function ClientFile({ id }: { id: string }) {
       {editing ? (
         <EditDetails
           client={client}
+          canChangeEmail={isSecretariat(roles)}
           onCancel={() => setEditing(false)}
           onSaved={() => {
             setEditing(false);
@@ -231,9 +235,10 @@ function ClientFile({ id }: { id: string }) {
           ))}
         </View>
       )}
-      {roles.includes('admin') && !editing && (
-        <AdminActions
+      {!editing && (
+        <RecordActions
           client={client}
+          canDeactivate={isSecretariat(roles)}
           onEdit={() => setEditing(true)}
           onChanged={() => setAttempt((count) => count + 1)}
         />
@@ -344,8 +349,18 @@ function ClientFile({ id }: { id: string }) {
   );
 }
 
-// UC19: only an admin changes the details or deactivates the client.
-function AdminActions({ client, onEdit, onChanged }: { client: ClientDetail; onEdit: () => void; onChanged: () => void }) {
+// UC19: every employee changes the details; only the secretary and the admin deactivate the client.
+function RecordActions({
+  client,
+  canDeactivate,
+  onEdit,
+  onChanged,
+}: {
+  client: ClientDetail;
+  canDeactivate: boolean;
+  onEdit: () => void;
+  onChanged: () => void;
+}) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -366,7 +381,7 @@ function AdminActions({ client, onEdit, onChanged }: { client: ClientDetail; onE
   }
 
   return (
-    <View style={styles.adminActions}>
+    <View style={styles.recordActions}>
       {confirming ? (
         <View style={styles.confirm}>
           <Paragraph>
@@ -386,11 +401,12 @@ function AdminActions({ client, onEdit, onChanged }: { client: ClientDetail; onE
       ) : (
         <View style={styles.bookingActions}>
           <LinkButton label="Modifier les coordonnées" onPress={onEdit} />
-          {client.actif ? (
-            <LinkButton label="Désactiver le client" onPress={() => setConfirming(true)} />
-          ) : (
-            <LinkButton label="Réactiver le client" onPress={() => setActif(true)} />
-          )}
+          {canDeactivate &&
+            (client.actif ? (
+              <LinkButton label="Désactiver le client" onPress={() => setConfirming(true)} />
+            ) : (
+              <LinkButton label="Réactiver le client" onPress={() => setActif(true)} />
+            ))}
         </View>
       )}
       {error !== undefined && (
@@ -402,7 +418,18 @@ function AdminActions({ client, onEdit, onChanged }: { client: ClientDetail; onE
   );
 }
 
-function EditDetails({ client, onCancel, onSaved }: { client: ClientDetail; onCancel: () => void; onSaved: () => void }) {
+// The email is the sign-in address: changing it hands over the account, so the front desk student cannot.
+function EditDetails({
+  client,
+  canChangeEmail,
+  onCancel,
+  onSaved,
+}: {
+  client: ClientDetail;
+  canChangeEmail: boolean;
+  onCancel: () => void;
+  onSaved: () => void;
+}) {
   const [prenom, setPrenom] = useState(client.prenom);
   const [nom, setNom] = useState(client.nom);
   const [dateNaissance, setDateNaissance] = useState<string | null>(client.dateNaissance);
@@ -466,15 +493,23 @@ function EditDetails({ client, onCancel, onSaved }: { client: ClientDetail; onCa
         </View>
       </View>
       <TextField label="Adresse" value={adresse} onChangeText={setAdresse} maxLength={200} error={errors.adresse} />
-      <TextField
-        label={client.email === null ? 'Email (facultatif)' : 'Email'}
-        value={email}
-        onChangeText={setEmail}
-        keyboardType="email-address"
-        autoCapitalize="none"
-        maxLength={256}
-        error={errors.email}
-      />
+      {canChangeEmail ? (
+        <TextField
+          label={client.email === null ? 'Email (facultatif)' : 'Email'}
+          value={email}
+          onChangeText={setEmail}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          maxLength={256}
+          error={errors.email}
+        />
+      ) : (
+        <View style={styles.readOnly}>
+          <Text style={styles.fieldLabel}>Email</Text>
+          <Text style={styles.detailValue}>{client.email ?? 'Aucun'}</Text>
+          <Text style={styles.small}>Seuls la secrétaire et l'administrateur peuvent ajouter ou changer l'adresse email.</Text>
+        </View>
+      )}
       {formError !== undefined && (
         <Text role="alert" style={styles.error}>
           {formError}
@@ -552,7 +587,7 @@ function CardSummary({ card }: { card: Card }) {
 }
 
 const styles = StyleSheet.create({
-  adminActions: {
+  recordActions: {
     gap: space.s,
   },
   confirm: {
@@ -573,6 +608,15 @@ const styles = StyleSheet.create({
   formCell: {
     flexGrow: 1,
     flexBasis: 220,
+  },
+  readOnly: {
+    gap: space.xs,
+  },
+  // Same as the label of TextField.
+  fieldLabel: {
+    fontFamily: fonts.semibold,
+    fontSize: 14,
+    color: colors.primary,
   },
   formCancel: {
     justifyContent: 'center',

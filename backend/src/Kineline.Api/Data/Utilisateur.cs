@@ -26,6 +26,7 @@ public enum RoleEmploye
 {
     Admin,
     Accueil,
+    Secretaire,
 }
 
 public class Employe

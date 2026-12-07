@@ -85,6 +85,38 @@ public class EmployeTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Admin_adds_a_secretary()
+    {
+        var (_, admin) = await NewEmployeeAsync(RoleEmploye.Admin);
+        var email = NewEmail();
+
+        var response = await admin.PostAsJsonAsync("/employes", Request(email, role: "secretaire"));
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var created = (await response.Content.ReadFromJsonAsync<EmployeSummary>())!;
+        Assert.Equal("secretaire", (await FindAsync(admin, created.Id)).Role);
+        var (session, secretary) = await SignInAsync(email);
+        Assert.Equal([Roles.Secretaire], session.Roles);
+        Assert.Equal(HttpStatusCode.OK, (await secretary.GetAsync("/fermetures")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await secretary.GetAsync("/employes")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Role_change_applies_at_the_next_refresh()
+    {
+        var (_, admin) = await NewEmployeeAsync(RoleEmploye.Admin);
+        var (id, email) = await SeedAsync(u => u.Employe = new Employe { Role = RoleEmploye.Accueil });
+        var (session, _) = await SignInAsync(email);
+
+        var changed = await admin.PutAsJsonAsync($"/employes/{id}", Request(email, role: "secretaire"));
+        Assert.Equal(HttpStatusCode.NoContent, changed.StatusCode);
+        var refreshed = await factory.CreateClient().PostAsJsonAsync("/auth/refresh", new { refreshToken = session.RefreshToken });
+
+        Assert.Equal(HttpStatusCode.OK, refreshed.StatusCode);
+        Assert.Equal([Roles.Secretaire], (await refreshed.Content.ReadFromJsonAsync<SessionResponse>())!.Roles);
+    }
+
+    [Fact]
     public async Task Account_without_profile_becomes_the_employee()
     {
         var (_, admin) = await NewEmployeeAsync(RoleEmploye.Admin);

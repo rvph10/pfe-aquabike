@@ -7,7 +7,8 @@ namespace Kineline.Api.Features.Planning;
 // Creates the sessions of the coming weeks from the active weekly slots, skipping closures (UC27).
 public class SeanceGenerator(IServiceScopeFactory scopes, TimeProvider time, ILogger<SeanceGenerator> logger) : BackgroundService
 {
-    public const int WeeksAhead = 5;
+    // Bookings open three months ahead.
+    public const int WeeksAhead = 13;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

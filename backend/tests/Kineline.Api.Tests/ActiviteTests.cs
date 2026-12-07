@@ -181,6 +181,25 @@ public class ActiviteTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task New_deadline_the_day_before_reaches_the_planned_sessions()
+    {
+        var admin = await NewEmployeeAsync(RoleEmploye.Admin);
+        var (_, creneauId) = await CreateOnlineAsync(admin, $"Aquazen {Guid.NewGuid():N}");
+
+        var update = await admin.PutAsJsonAsync($"/creneaux/{creneauId}", new { joursAvantLimite = 1, heureLimite = "18:00:00", actif = true });
+        Assert.Equal(HttpStatusCode.NoContent, update.StatusCode);
+
+        var seances = await ComingSeancesAsync(creneauId);
+        Assert.NotEmpty(seances);
+        Assert.All(seances, s =>
+        {
+            var limite = TimeZoneInfo.ConvertTime(s.LimiteAnnulation, Brussels.Zone);
+            Assert.Equal(Brussels.DateOf(s.Debut).AddDays(-1), DateOnly.FromDateTime(limite.DateTime));
+            Assert.Equal(new TimeOnly(18, 0), TimeOnly.FromDateTime(limite.DateTime));
+        });
+    }
+
+    [Fact]
     public async Task Stopped_slot_keeps_only_its_booked_sessions_and_comes_back_when_reactivated()
     {
         var admin = await NewEmployeeAsync(RoleEmploye.Admin);

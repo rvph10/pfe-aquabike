@@ -218,6 +218,7 @@ function ClientFile({ id }: { id: string }) {
       {editing ? (
         <EditDetails
           client={client}
+          canChangeEmail={isSecretariat(roles)}
           onCancel={() => setEditing(false)}
           onSaved={() => {
             setEditing(false);
@@ -417,7 +418,18 @@ function RecordActions({
   );
 }
 
-function EditDetails({ client, onCancel, onSaved }: { client: ClientDetail; onCancel: () => void; onSaved: () => void }) {
+// The email is the sign-in address: changing it hands over the account, so the front desk student cannot.
+function EditDetails({
+  client,
+  canChangeEmail,
+  onCancel,
+  onSaved,
+}: {
+  client: ClientDetail;
+  canChangeEmail: boolean;
+  onCancel: () => void;
+  onSaved: () => void;
+}) {
   const [prenom, setPrenom] = useState(client.prenom);
   const [nom, setNom] = useState(client.nom);
   const [dateNaissance, setDateNaissance] = useState<string | null>(client.dateNaissance);
@@ -481,15 +493,23 @@ function EditDetails({ client, onCancel, onSaved }: { client: ClientDetail; onCa
         </View>
       </View>
       <TextField label="Adresse" value={adresse} onChangeText={setAdresse} maxLength={200} error={errors.adresse} />
-      <TextField
-        label={client.email === null ? 'Email (facultatif)' : 'Email'}
-        value={email}
-        onChangeText={setEmail}
-        keyboardType="email-address"
-        autoCapitalize="none"
-        maxLength={256}
-        error={errors.email}
-      />
+      {canChangeEmail ? (
+        <TextField
+          label={client.email === null ? 'Email (facultatif)' : 'Email'}
+          value={email}
+          onChangeText={setEmail}
+          keyboardType="email-address"
+          autoCapitalize="none"
+          maxLength={256}
+          error={errors.email}
+        />
+      ) : (
+        <View style={styles.readOnly}>
+          <Text style={styles.fieldLabel}>Email</Text>
+          <Text style={styles.detailValue}>{client.email ?? 'Aucun'}</Text>
+          <Text style={styles.small}>Seuls la secrétaire et l'administrateur peuvent ajouter ou changer l'adresse email.</Text>
+        </View>
+      )}
       {formError !== undefined && (
         <Text role="alert" style={styles.error}>
           {formError}
@@ -588,6 +608,15 @@ const styles = StyleSheet.create({
   formCell: {
     flexGrow: 1,
     flexBasis: 220,
+  },
+  readOnly: {
+    gap: space.xs,
+  },
+  // Same as the label of TextField.
+  fieldLabel: {
+    fontFamily: fonts.semibold,
+    fontSize: 14,
+    color: colors.primary,
   },
   formCancel: {
     justifyContent: 'center',

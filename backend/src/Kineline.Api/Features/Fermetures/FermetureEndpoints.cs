@@ -21,7 +21,7 @@ public static class FermetureEndpoints
 {
     public static void MapFermetureEndpoints(this IEndpointRouteBuilder app)
     {
-        var fermetures = app.MapGroup("/fermetures").RequireAuthorization(Policies.Admin);
+        var fermetures = app.MapGroup("/fermetures").RequireAuthorization(Policies.Secretariat);
         fermetures.MapGet("/", GetComing);
         fermetures.MapPost("/", Create);
         fermetures.MapDelete("/{id:long}", Delete);

@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kineline.Api.Features.Employes;
 
-// `Role`: "admin" or "accueil".
+// `Role`: "admin", "secretaire" or "accueil".
 // `Moi`: the signed-in admin, who cannot deactivate themself or change their own role.
 public record EmployeSummary(Guid Id, string Prenom, string Nom, string Email, string Role, bool Actif, bool Moi);
 
@@ -20,7 +20,7 @@ public record EmployeRequest(
 
 public record EmployeActif(bool Actif);
 
-// UC25 (B9): the admin adds front desk students and admins, and deactivates those who leave. Employees sign in
+// UC25 (B9): the admin adds front desk students, secretaries and admins, and deactivates those who leave. Employees sign in
 // with a code sent to their email, so there is no password to hand over.
 public static class EmployeEndpoints
 {
@@ -195,6 +195,7 @@ public static class EmployeEndpoints
     {
         Roles.Admin => RoleEmploye.Admin,
         Roles.Accueil => RoleEmploye.Accueil,
+        Roles.Secretaire => RoleEmploye.Secretaire,
         _ => null,
     };
 
@@ -202,6 +203,7 @@ public static class EmployeEndpoints
     {
         RoleEmploye.Admin => Roles.Admin,
         RoleEmploye.Accueil => Roles.Accueil,
+        RoleEmploye.Secretaire => Roles.Secretaire,
         _ => throw new InvalidOperationException($"Unknown role {role}"),
     };
 }

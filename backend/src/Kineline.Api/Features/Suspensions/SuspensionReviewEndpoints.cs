@@ -8,7 +8,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kineline.Api.Features.Suspensions;
 
-// `Statut`: "a_traiter" until an admin has checked the certificate, then "acceptee" or "refusee".
+// `Statut`: "a_traiter" until the secretary or an admin has checked the certificate, then "acceptee" or "refusee".
 // `Certificat` is the file's content type, null once the file is deleted. `DecideePar` is null for the
 // suspensions accepted on receipt, before admins checked them.
 public record SuspensionDemande(
@@ -32,8 +32,8 @@ public record DecisionRequest(bool? Accepter, int? Semaines);
 
 public record DecisionResponse(DateOnly? FinCarte);
 
-// UC24: an admin checks each declaration's certificate, then accepts the weeks asked for or other weeks, which
-// extend the card, or refuses, which leaves it unchanged.
+// UC24: the secretary or an admin checks each declaration's certificate, then accepts the weeks asked for or other
+// weeks, which extend the card, or refuses, which leaves it unchanged.
 public static class SuspensionReviewEndpoints
 {
     public const int MaxWeeks = 52;
@@ -41,7 +41,7 @@ public static class SuspensionReviewEndpoints
 
     public static void MapSuspensionReviewEndpoints(this IEndpointRouteBuilder app)
     {
-        var review = app.MapGroup("/suspensions").RequireAuthorization(Policies.Admin);
+        var review = app.MapGroup("/suspensions").RequireAuthorization(Policies.Secretariat);
         review.MapGet("/demandes", GetDemandes);
         review.MapGet("/{id:long}/certificat", GetCertificat);
         review.MapPost("/{id:long}/decision", Decide);

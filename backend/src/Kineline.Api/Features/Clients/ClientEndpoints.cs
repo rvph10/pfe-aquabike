@@ -77,9 +77,9 @@ public static class ClientEndpoints
         clients.MapGet("/", Search);
         clients.MapGet("/{id:guid}", GetDetail);
         clients.MapPost("/", Create);
-        // UC19: only an admin changes or deactivates a record.
-        clients.MapPut("/{id:guid}", Update).RequireAuthorization(Policies.Admin);
-        clients.MapPut("/{id:guid}/actif", SetActif).RequireAuthorization(Policies.Admin);
+        // UC19: only the secretary or an admin changes or deactivates a record.
+        clients.MapPut("/{id:guid}", Update).RequireAuthorization(Policies.Secretariat);
+        clients.MapPut("/{id:guid}/actif", SetActif).RequireAuthorization(Policies.Secretariat);
     }
 
     // By name ("lamb", "jeanine lambert", "helene" for "Hélène") or by birth date ("02/05/1951").

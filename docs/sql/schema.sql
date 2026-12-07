@@ -159,6 +159,8 @@ CREATE TABLE reservation (
   statut statut_reservation NOT NULL DEFAULT 'confirmee',
   reservee_le timestamptz NOT NULL DEFAULT now(),
   annulee_le timestamptz,
+  annulee_par_client boolean NOT NULL DEFAULT false,
+  signalee boolean NOT NULL DEFAULT false,
   presence presence NOT NULL DEFAULT 'non_pointe',
   pointee_le timestamptz,
   pointee_par uuid REFERENCES employe(utilisateur_id),

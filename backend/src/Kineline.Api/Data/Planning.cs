@@ -69,6 +69,11 @@ public class Reservation
     public long AbonnementId { get; set; }
     public StatutReservation Statut { get; set; }
     public DateTimeOffset ReserveeLe { get; set; }
+    public DateTimeOffset? AnnuleeLe { get; set; }
+    // Cancelled by the client, not by the centre: the managers learn it from the daily summary.
+    public bool AnnuleeParClient { get; set; }
+    // Already listed in a daily summary.
+    public bool Signalee { get; set; }
     public Presence Presence { get; set; }
     public DateTimeOffset? PointeeLe { get; set; }
     public Guid? PointeePar { get; set; }

@@ -1,3 +1,4 @@
+using Kineline.Api.Features.Reservations;
 using Kineline.Api.Features.Seances;
 using Kineline.Api.Infrastructure.Email;
 using Microsoft.AspNetCore.Hosting;
@@ -42,6 +43,8 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("RateLimiting:GlobalPerMinute", "10000");
         builder.ConfigureTestServices(services =>
         {
+            // It would list the cancellations of other tests whenever one of them moves the clock past the morning.
+            services.Remove(services.Single(d => d.ImplementationType == typeof(CancellationDigest)));
             // It would cancel the small sessions of other tests whenever one of them moves the clock.
             services.Remove(services.Single(d => d.ImplementationType == typeof(SeanceAutoCancellation)));
             // It would email the clients of other tests whenever one of them leaves a small session.

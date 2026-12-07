@@ -66,6 +66,7 @@ builder.Services.AddSingleton<WaitingListExpiration>();
 builder.Services.AddHostedService(services => services.GetRequiredService<WaitingListExpiration>());
 builder.Services.AddSingleton<PaymentIntentExpiration>();
 builder.Services.AddHostedService(services => services.GetRequiredService<PaymentIntentExpiration>());
+builder.Services.AddHostedService<CancellationDigest>();
 builder.Services.AddHostedService<SeanceAutoCancellation>();
 builder.Services.AddHostedService<SeanceRescue>();
 

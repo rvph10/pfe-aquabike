@@ -106,22 +106,26 @@ public class SuspensionTests(ApiFactory factory)
         return _client.SendAsync(request);
     }
 
-    private async Task<(Guid Id, HttpClient Http)> NewEmployeeAsync(RoleEmploye role)
+    private async Task<string> NewEmployeeEmailAsync(RoleEmploye role, bool actif = true)
     {
         var email = $"{Guid.NewGuid():N}@example.com";
-        await using (var scope = factory.Services.CreateAsyncScope())
+        await using var scope = factory.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<UserManager<Utilisateur>>().CreateAsync(new Utilisateur
         {
-            await scope.ServiceProvider.GetRequiredService<UserManager<Utilisateur>>().CreateAsync(new Utilisateur
-            {
-                UserName = email,
-                Email = email,
-                EmailConfirmed = true,
-                Nom = "Martin",
-                Prenom = "Valérie",
-                CreeLe = factory.Clock.GetUtcNow(),
-                Employe = new Employe { Role = role },
-            });
-        }
+            UserName = email,
+            Email = email,
+            EmailConfirmed = true,
+            Nom = "Martin",
+            Prenom = "Valérie",
+            CreeLe = factory.Clock.GetUtcNow(),
+            Employe = new Employe { Role = role, Actif = actif },
+        });
+        return email;
+    }
+
+    private async Task<(Guid Id, HttpClient Http)> NewEmployeeAsync(RoleEmploye role)
+    {
+        var email = await NewEmployeeEmailAsync(role);
         var http = factory.CreateClient();
         await http.PostAsJsonAsync("/auth/code", new { email });
         var code = await factory.Emails.NextCodeAsync(email);
@@ -381,6 +385,28 @@ public class SuspensionTests(ApiFactory factory)
         var suspensions = await db.Suspensions.Include(s => s.Justificatif).Where(s => ids.Contains(s.Id)).ToListAsync();
         Assert.Equal([first, second], suspensions.Select(s => s.AbonnementId).Order());
         Assert.NotEqual(suspensions[0].Justificatif!.CheminFichier, suspensions[1].Justificatif!.CheminFichier);
+    }
+
+    [Fact]
+    public async Task Declaration_is_emailed_to_the_admins_and_secretaries()
+    {
+        var admin = await NewEmployeeEmailAsync(RoleEmploye.Admin);
+        var secretary = await NewEmployeeEmailAsync(RoleEmploye.Secretaire);
+        var desk = await NewEmployeeEmailAsync(RoleEmploye.Accueil);
+        var former = await NewEmployeeEmailAsync(RoleEmploye.Admin, actif: false);
+
+        await DeclareAsync();
+
+        foreach (var manager in new[] { admin, secretary })
+        {
+            var email = await factory.Emails.NextAsync(manager);
+            Assert.Equal("Kineline : déclaration de maladie de Marie Dubois", email.Subject);
+            Assert.Contains("du 2 décembre 2026 au 15 décembre 2026 (2 semaines)", email.TextBody);
+            Assert.Contains("(10 séances)", email.TextBody);
+            Assert.Contains("/admin/suspensions", email.TextBody);
+        }
+        await Assert.ThrowsAsync<TimeoutException>(() => factory.Emails.NextAsync(desk, TimeSpan.FromMilliseconds(300)));
+        await Assert.ThrowsAsync<TimeoutException>(() => factory.Emails.NextAsync(former, TimeSpan.FromMilliseconds(300)));
     }
 
     [Fact]

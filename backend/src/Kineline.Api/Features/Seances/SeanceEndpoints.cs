@@ -66,7 +66,7 @@ public static class SeanceEndpoints
             return ApiProblem.Create(StatusCodes.Status409Conflict, ErrorCodes.SessionClosed, "Cette séance a déjà commencé.");
         }
 
-        var cancelled = await SeanceCancellation.CancelAsync(db, [seance], motif, ct);
+        var cancelled = await SeanceCancellation.CancelAsync(db, [seance], motif, extendCards: true, Brussels.Today(time), ct);
         await transaction.CommitAsync(ct);
 
         foreach (var email in cancelled.Emails)

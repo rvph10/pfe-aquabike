@@ -144,7 +144,7 @@ public class AbonnementQueueTests(ApiFactory factory)
 
         var booking = await BookAsync(http, await NewSeanceAsync(activite.Id, 3));
         Assert.Equal(next, booking.Credit.AbonnementId);
-        Assert.Equal(Today.AddDays(7 * 5), booking.Credit.DateFin);
+        Assert.Equal(await OpenDays.AfterAsync(factory, Today, 7 * 5, activite.Id), booking.Credit.DateFin);
     }
 
     [Fact]

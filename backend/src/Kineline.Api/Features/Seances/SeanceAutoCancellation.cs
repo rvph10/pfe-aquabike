@@ -83,7 +83,7 @@ public class SeanceAutoCancellation(
                 continue;
             }
 
-            var cancelled = await SeanceCancellation.CancelAsync(db, [seance], Motif, ct);
+            var cancelled = await SeanceCancellation.CancelAsync(db, [seance], Motif, extendCards: true, Brussels.Today(time), ct);
             await transaction.CommitAsync(ct);
             foreach (var email in cancelled.Emails)
             {

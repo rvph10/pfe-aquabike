@@ -1,6 +1,7 @@
 using System.ComponentModel.DataAnnotations;
 using Kineline.Api.Common;
 using Kineline.Api.Data;
+using Kineline.Api.Features.Abonnements;
 using Kineline.Api.Features.Auth;
 using Kineline.Api.Features.Planning;
 using Kineline.Api.Features.Seances;
@@ -88,7 +89,8 @@ public static class FermetureEndpoints
 
         var fermeture = new Fermeture { DateDebut = request.DateDebut, DateFin = request.DateFin, Motif = motif, ActiviteId = request.ActiviteId };
         db.Fermetures.Add(fermeture);
-        var cancelled = await SeanceCancellation.CancelAsync(db, seances, CancellationMotif(motif), ct);
+        var cancelled = await SeanceCancellation.CancelAsync(db, seances, CancellationMotif(motif), extendCards: false, today, ct);
+        await ExtendCardsAsync(db, fermeture, today, ct);
         await transaction.CommitAsync(ct);
 
         foreach (var email in cancelled.Emails)
@@ -96,6 +98,29 @@ public static class FermetureEndpoints
             emails.Enqueue(email);
         }
         return TypedResults.Ok(new NouvelleFermetureResponse(fermeture.Id, seances.Count, cancelled.Inscrits));
+    }
+
+    // The cards running during the closure get back the days of it that fell in their period, unless another closure
+    // had already closed them (client meeting of 7/12). A card not started yet counts the closures when it starts.
+    private static async Task ExtendCardsAsync(AppDbContext db, Fermeture fermeture, DateOnly today, CancellationToken ct)
+    {
+        var running = db.Abonnements.Where(a => a.Statut == StatutAbonnement.Actif
+            && a.DateDebut <= fermeture.DateFin && a.DateFin >= fermeture.DateDebut
+            && (fermeture.ActiviteId == null || a.Formule.ActiviteId == fermeture.ActiviteId));
+        var ids = await running.Select(a => a.Id).OrderBy(id => id).ToArrayAsync(ct);
+        // Same lock as an accepted suspension: the card's end date changes only once at a time.
+        await db.Database.ExecuteSqlAsync($"SELECT 1 FROM abonnement WHERE id = ANY({ids}) ORDER BY id FOR UPDATE", ct);
+        foreach (var card in await running.Include(a => a.Formule).Where(a => ids.Contains(a.Id)).ToListAsync(ct))
+        {
+            var closures = await AbonnementExtension.ClosuresAsync(db, card.Formule.ActiviteId, today, ct);
+            var others = closures.Where(f => f.Id != fermeture.Id).ToList();
+            var first = card.DateDebut!.Value > fermeture.DateDebut ? card.DateDebut.Value : fermeture.DateDebut;
+            var last = card.DateFin!.Value < fermeture.DateFin ? card.DateFin.Value : fermeture.DateFin;
+            var days = Enumerable.Range(0, last.DayNumber - first.DayNumber + 1)
+                .Count(offset => !AbonnementExtension.IsClosed(others, first.AddDays(offset)));
+            AbonnementExtension.Extend(card, days, today, closures);
+        }
+        await db.SaveChangesAsync(ct);
     }
 
     // A closure entered by mistake. The sessions it cancelled open again, unless another closure, a stopped slot or

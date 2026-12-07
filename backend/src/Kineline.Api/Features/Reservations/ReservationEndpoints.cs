@@ -1,11 +1,11 @@
 using System.Security.Claims;
 using Kineline.Api.Common;
 using Kineline.Api.Data;
+using Kineline.Api.Features.Abonnements;
 using Kineline.Api.Features.Auth;
 using Kineline.Api.Features.ListeAttente;
 using Kineline.Api.Features.Seances;
 using Kineline.Api.Infrastructure.Email;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -312,19 +312,21 @@ public static class ReservationEndpoints
             && (clientId == null || i.ClientId != clientId), ct);
 
     // An active pass for the session's activity, valid on its day, with a session left.
-    // A pass without dates was never used: its first booking starts it today.
+    // A pass without dates was never used: its first booking starts it today, and its period skips the closures.
     // A session the centre cancels does not use a credit.
     // When several fit, the one that ends first is used, then the oldest one not started yet (UC29).
     internal static async Task<CreditResponse?> FindCreditAsync(AppDbContext db, Guid clientId, Seance seance, DateOnly today, CancellationToken ct)
     {
         var day = Brussels.DateOf(seance.Debut);
-        var daysAhead = day.DayNumber - today.DayNumber;
+        var closures = await AbonnementExtension.ClosuresAsync(db, seance.ActiviteId, today, ct);
+        var openDaysAhead = Enumerable.Range(1, Math.Max(0, day.DayNumber - today.DayNumber))
+            .Count(offset => !AbonnementExtension.IsClosed(closures, today.AddDays(offset)));
         var credit = await db.Abonnements
             .Where(a => a.ClientId == clientId
                 && a.Statut == StatutAbonnement.Actif
                 && a.Formule.ActiviteId == seance.ActiviteId
                 && ((a.DateDebut <= day && a.DateFin >= day)
-                    || (a.DateDebut == null && 7 * a.Formule.ValiditeSemaines >= daysAhead)))
+                    || (a.DateDebut == null && 7 * a.Formule.ValiditeSemaines >= openDaysAhead)))
             .Select(a => new
             {
                 a.Id,
@@ -345,6 +347,6 @@ public static class ReservationEndpoints
         return credit is null
             ? null
             : new CreditResponse(credit.Id, credit.Nom, credit.NbSeances - credit.Utilisees,
-                credit.DateFin ?? today.AddDays(7 * credit.ValiditeSemaines), credit.DateFin is not null);
+                credit.DateFin ?? AbonnementExtension.AddOpenDays(today, 7 * credit.ValiditeSemaines, closures), credit.DateFin is not null);
     }
 }

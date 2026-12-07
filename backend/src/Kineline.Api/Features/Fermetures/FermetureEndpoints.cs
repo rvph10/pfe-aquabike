@@ -122,9 +122,11 @@ public static class FermetureEndpoints
         var bookings = await db.Reservations
             .Where(r => ids.Contains(r.SeanceId) && r.Statut == StatutReservation.Confirmee)
             .ToListAsync(ct);
+        var now = time.GetUtcNow();
         foreach (var reservation in bookings)
         {
             reservation.Statut = StatutReservation.Annulee;
+            reservation.AnnuleeLe = now;
         }
         db.Fermetures.Remove(fermeture);
         await db.SaveChangesAsync(ct);

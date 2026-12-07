@@ -402,6 +402,14 @@ namespace Kineline.Api.Data.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("abonnement_id");
 
+                    b.Property<DateTimeOffset?>("AnnuleeLe")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("annulee_le");
+
+                    b.Property<bool>("AnnuleeParClient")
+                        .HasColumnType("boolean")
+                        .HasColumnName("annulee_par_client");
+
                     b.Property<Guid>("ClientId")
                         .HasColumnType("uuid")
                         .HasColumnName("client_id");
@@ -425,6 +433,10 @@ namespace Kineline.Api.Data.Migrations
                     b.Property<long>("SeanceId")
                         .HasColumnType("bigint")
                         .HasColumnName("seance_id");
+
+                    b.Property<bool>("Signalee")
+                        .HasColumnType("boolean")
+                        .HasColumnName("signalee");
 
                     b.Property<StatutReservation>("Statut")
                         .HasColumnType("statut_reservation")

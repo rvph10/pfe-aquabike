@@ -67,6 +67,7 @@ builder.Services.AddHostedService(services => services.GetRequiredService<Waitin
 builder.Services.AddSingleton<PaymentIntentExpiration>();
 builder.Services.AddHostedService(services => services.GetRequiredService<PaymentIntentExpiration>());
 builder.Services.AddHostedService<SeanceAutoCancellation>();
+builder.Services.AddHostedService<CancellationDigest>();
 
 builder.Services.AddProblemDetails(options => options.CustomizeProblemDetails = ApiProblem.AddCodeIfMissing);
 builder.Services.AddValidation();

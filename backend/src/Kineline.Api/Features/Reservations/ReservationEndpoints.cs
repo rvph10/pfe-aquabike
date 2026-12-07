@@ -285,6 +285,8 @@ public static class ReservationEndpoints
 
         // Attendance can be taken in the morning for an evening session that is still open to cancellation.
         reservation.Statut = StatutReservation.Annulee;
+        reservation.AnnuleeLe = time.GetUtcNow();
+        reservation.AnnuleeParClient = !byFrontDesk;
         reservation.Presence = Presence.NonPointe;
         reservation.PointeeLe = null;
         reservation.PointeePar = null;

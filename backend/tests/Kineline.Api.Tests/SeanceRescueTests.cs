@@ -130,6 +130,34 @@ public class SeanceRescueTests(ApiFactory factory)
         return (user.Id, email);
     }
 
+    private async Task<HttpClient> SignInAsync(string email)
+    {
+        var http = factory.CreateClient();
+        await http.PostAsJsonAsync("/auth/code", new { email });
+        var code = await factory.Emails.NextCodeAsync(email);
+        var session = (await (await http.PostAsJsonAsync("/auth/verify", new { email, code }))
+            .Content.ReadFromJsonAsync<SessionResponse>())!;
+        http.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", session.AccessToken);
+        return http;
+    }
+
+    private async Task<HttpClient> NewAdminAsync()
+    {
+        var email = $"{Guid.NewGuid():N}@example.com";
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<UserManager<Utilisateur>>().CreateAsync(new Utilisateur
+            {
+                UserName = email,
+                Email = email,
+                EmailConfirmed = true,
+                CreeLe = factory.Clock.GetUtcNow(),
+                Employe = new Employe { Role = RoleEmploye.Admin },
+            });
+        }
+        return await SignInAsync(email);
+    }
+
     [Fact]
     public async Task A_small_class_is_offered_once_a_day_before_its_deadline_to_the_clients_who_could_come()
     {
@@ -219,5 +247,20 @@ public class SeanceRescueTests(ApiFactory factory)
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         Assert.NotNull(await db.Seances.Where(s => s.Id == third.Id).Select(s => s.RelanceLe).SingleAsync());
+    }
+
+    [Fact]
+    public async Task A_client_turns_the_emails_off_in_their_profile()
+    {
+        var (_, email) = await NewClientAsync(await NewActiviteAsync(), Today.AddDays(30));
+        var http = await SignInAsync(email);
+        Assert.True((await http.GetFromJsonAsync<MeResponse>("/me"))!.RecevoirRelances);
+
+        var off = await http.PutAsJsonAsync("/me/relances", new { recevoir = false });
+
+        Assert.Equal(HttpStatusCode.NoContent, off.StatusCode);
+        Assert.False((await http.GetFromJsonAsync<MeResponse>("/me"))!.RecevoirRelances);
+        var admin = await NewAdminAsync();
+        Assert.Equal(HttpStatusCode.Forbidden, (await admin.PutAsJsonAsync("/me/relances", new { recevoir = false })).StatusCode);
     }
 }

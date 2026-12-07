@@ -191,8 +191,7 @@ function ClientFile({ id }: { id: string }) {
   const active = client.abonnements.filter((card) => cardStatus(card) === 'Active');
   const others = client.abonnements.filter((card) => cardStatus(card) !== 'Active');
   const column = (index: number) => (index === LABELS.length - 1 ? styles.colFill : COLUMNS[index]);
-  // Only an admin extends a pass.
-  const onExtended = roles.includes('admin')
+  const onExtended = isSecretariat(roles)
     ? (message: string) => {
         setExtended(message);
         setAttempt((count) => count + 1);
@@ -594,7 +593,7 @@ function weeksLabel(weeks: number): string {
   return `${weeks} ${weeks === 1 ? 'semaine' : 'semaines'}`;
 }
 
-// `onExtended` is given to admins only.
+// `onExtended` is given to the secretary and admins only.
 function CardSummary({ card, onExtended }: { card: Card; onExtended?: (message: string) => void }) {
   const [extending, setExtending] = useState(false);
   const status = cardStatus(card);

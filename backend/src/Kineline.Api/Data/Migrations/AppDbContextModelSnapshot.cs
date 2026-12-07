@@ -167,6 +167,16 @@ namespace Kineline.Api.Data.Migrations
                         .HasColumnType("date")
                         .HasColumnName("date_naissance");
 
+                    b.Property<DateOnly?>("DerniereRelance")
+                        .HasColumnType("date")
+                        .HasColumnName("derniere_relance");
+
+                    b.Property<bool>("RecevoirRelances")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true)
+                        .HasColumnName("recevoir_relances");
+
                     b.HasKey("UtilisateurId")
                         .HasName("pk_client");
 
@@ -402,6 +412,14 @@ namespace Kineline.Api.Data.Migrations
                         .HasColumnType("bigint")
                         .HasColumnName("abonnement_id");
 
+                    b.Property<DateTimeOffset?>("AnnuleeLe")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("annulee_le");
+
+                    b.Property<bool>("AnnuleeParClient")
+                        .HasColumnType("boolean")
+                        .HasColumnName("annulee_par_client");
+
                     b.Property<Guid>("ClientId")
                         .HasColumnType("uuid")
                         .HasColumnName("client_id");
@@ -425,6 +443,10 @@ namespace Kineline.Api.Data.Migrations
                     b.Property<long>("SeanceId")
                         .HasColumnType("bigint")
                         .HasColumnName("seance_id");
+
+                    b.Property<bool>("Signalee")
+                        .HasColumnType("boolean")
+                        .HasColumnName("signalee");
 
                     b.Property<StatutReservation>("Statut")
                         .HasColumnType("statut_reservation")
@@ -489,6 +511,10 @@ namespace Kineline.Api.Data.Migrations
                     b.Property<string>("MotifAnnulation")
                         .HasColumnType("text")
                         .HasColumnName("motif_annulation");
+
+                    b.Property<DateTimeOffset?>("RelanceLe")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("relance_le");
 
                     b.Property<StatutSeance>("Statut")
                         .HasColumnType("statut_seance")

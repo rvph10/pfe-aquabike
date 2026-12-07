@@ -16,6 +16,7 @@ public record MeResponse(
     string? Telephone,
     DateOnly? DateNaissance,
     string? Adresse,
+    bool? RecevoirRelances,
     string[] Roles);
 
 public record ProfileRequest(
@@ -27,6 +28,8 @@ public record ProfileRequest(
 
 public record PhoneRequest([MaxLength(20)] string? Telephone);
 
+public record RelancesRequest(bool Recevoir);
+
 public static class AccountEndpoints
 {
     public static void MapAccountEndpoints(this IEndpointRouteBuilder app)
@@ -35,6 +38,7 @@ public static class AccountEndpoints
         me.MapGet("/", GetMe);
         me.MapPut("/profile", CompleteProfile);
         me.MapPut("/phone", UpdatePhone);
+        me.MapPut("/relances", UpdateRelances).RequireAuthorization(Policies.Client);
     }
 
     private static async Task<IResult> GetMe(ClaimsPrincipal principal, UserManager<Utilisateur> users, AppDbContext db, CancellationToken ct)
@@ -49,6 +53,7 @@ public static class AccountEndpoints
             user.PhoneNumber,
             user.Client?.DateNaissance,
             user.Client?.Adresse,
+            user.Client?.RecevoirRelances,
             await Roles.ForUserAsync(db, user.Id, ct)));
     }
 
@@ -99,6 +104,21 @@ public static class AccountEndpoints
         var id = Guid.Parse(users.GetUserId(principal)!);
         var user = await db.Users.FirstAsync(u => u.Id == id, ct);
         user.PhoneNumber = string.IsNullOrWhiteSpace(request.Telephone) ? null : request.Telephone.Trim();
+        await db.SaveChangesAsync(ct);
+        return TypedResults.NoContent();
+    }
+
+    // The emails asking to fill a small session, see SeanceRescue.
+    private static async Task<IResult> UpdateRelances(
+        RelancesRequest request,
+        ClaimsPrincipal principal,
+        UserManager<Utilisateur> users,
+        AppDbContext db,
+        CancellationToken ct)
+    {
+        var id = Guid.Parse(users.GetUserId(principal)!);
+        var client = await db.Clients.FirstAsync(c => c.UtilisateurId == id, ct);
+        client.RecevoirRelances = request.Recevoir;
         await db.SaveChangesAsync(ct);
         return TypedResults.NoContent();
     }

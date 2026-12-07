@@ -2,7 +2,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
-import { api, ApiError } from '../../../api/client';
+import { agendaUrl, api, ApiError } from '../../../api/client';
 import { AppHeader } from '../../../components/AppHeader';
 import { Button } from '../../../components/Button';
 import { CancelTag } from '../../../components/CancelTag';
@@ -20,8 +20,8 @@ const WIDE = 900;
 const PHONE = '02\u00a0355\u00a033\u00a024';
 const MAX_WIDTH = 1200;
 
-// Table columns sized to their longest content: "Mercredi 30 décembre", "Aquagym senior", "18h30 à 19h15", "Délai dépassé".
-const COLUMNS = [220, 200, 160, 190].map((width) => ({ flexGrow: 0, flexShrink: 1, flexBasis: width }));
+// Table columns sized to their longest content: "Mercredi 30 décembre", "Aquagym senior", "Ajouter à mon agenda", "Délai dépassé".
+const COLUMNS = [220, 200, 200, 190].map((width) => ({ flexGrow: 0, flexShrink: 1, flexBasis: width }));
 
 type Reservation = {
   id: number;
@@ -154,6 +154,7 @@ export default function MyReservationsScreen() {
                   <Text style={styles.text}>
                     {formatTime(reservation.debut)} à {formatTime(reservation.fin)}
                   </Text>
+                  {tab === 'coming' && <AgendaLink reservation={reservation} />}
                 </View>
                 {tab === 'coming' && (
                   <>
@@ -185,6 +186,7 @@ export default function MyReservationsScreen() {
                     <>
                       {cancelArea(reservation)}
                       <CancelDeadline reservation={reservation} />
+                      <AgendaLink reservation={reservation} />
                     </>
                   )}
                 </View>
@@ -245,6 +247,11 @@ function CancelArea({ reservation, onAsk }: { reservation: Reservation; onAsk: (
   if (!canCancel(reservation)) return <Tag label="Délai dépassé" tone="neutral" />;
 
   return <CancelTag onPress={onAsk} />;
+}
+
+function AgendaLink({ reservation }: { reservation: Reservation }) {
+  if (reservation.seanceAnnulee) return null;
+  return <LinkButton label="Ajouter à mon agenda" onPress={() => Linking.openURL(agendaUrl(reservation.seanceId))} />;
 }
 
 // After the deadline the client still needs to know who to call.

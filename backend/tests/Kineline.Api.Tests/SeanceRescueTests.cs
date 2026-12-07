@@ -130,6 +130,13 @@ public class SeanceRescueTests(ApiFactory factory)
         return (user.Id, email);
     }
 
+    private async Task<DateTimeOffset?> RelanceLeOfAsync(Seance seance)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return await db.Seances.Where(s => s.Id == seance.Id).Select(s => s.RelanceLe).SingleAsync();
+    }
+
     private async Task<HttpClient> SignInAsync(string email)
     {
         var http = factory.CreateClient();
@@ -242,11 +249,30 @@ public class SeanceRescueTests(ApiFactory factory)
         Assert.Contains($"/seance/{second.Id}", email.TextBody);
         Assert.Contains("demain à 18h30 : il manque 7 personnes", email.TextBody);
 
+        // The client already had today's email: 20:30 waits for the next day, still before its deadline at 16:30.
         Assert.Equal(0, await RunAsync(At(day.AddDays(-1), new TimeOnly(16, 30))));
         await Assert.ThrowsAsync<TimeoutException>(() => factory.Emails.NextAsync(invited, NoEmail));
-        await using var scope = factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        Assert.NotNull(await db.Seances.Where(s => s.Id == third.Id).Select(s => s.RelanceLe).SingleAsync());
+        Assert.Null(await RelanceLeOfAsync(third));
+
+        Assert.Equal(1, await RunAsync(At(day, new TimeOnly(8, 0))));
+        Assert.EndsWith("d'aujourd'hui à 20h30", (await factory.Emails.NextAsync(invited)).Subject);
+        Assert.NotNull(await RelanceLeOfAsync(third));
+    }
+
+    [Fact]
+    public async Task A_class_with_nobody_to_ask_is_tried_again_at_the_next_run()
+    {
+        var day = Today.AddDays(515);
+        var seance = await NewSeanceAsync(await NewActiviteAsync(), At(day, new TimeOnly(18, 30)));
+        var opens = SeanceAutoCancellation.DeadlineOf(seance.Debut).AddHours(-24);
+
+        Assert.Equal(0, await RunAsync(opens));
+        Assert.Null(await RelanceLeOfAsync(seance));
+
+        var (_, invited) = await NewClientAsync(seance.ActiviteId, day.AddDays(30));
+        Assert.Equal(1, await RunAsync(opens.AddMinutes(5)));
+        await factory.Emails.NextAsync(invited);
+        Assert.NotNull(await RelanceLeOfAsync(seance));
     }
 
     [Fact]

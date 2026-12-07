@@ -45,7 +45,8 @@ public class SeanceRescue(
             : null;
     }
 
-    // Offers the sessions to save at `now` that were never offered. Returns the number of emails sent.
+    // Offers the sessions to save at `now` that no email listed yet. A session without any client to ask today
+    // stays unmarked and is tried again at the next runs, until its deadline. Returns the number of emails sent.
     public async Task<int> RescueAsync(DateTimeOffset now, CancellationToken ct)
     {
         await using var scope = scopes.CreateAsyncScope();
@@ -73,6 +74,7 @@ public class SeanceRescue(
 
         var appUrl = options.Value.AppUrl.TrimEnd('/');
         var offers = new Dictionary<Guid, List<SessionToSave>>();
+        var offered = new HashSet<long>();
         foreach (var s in seances)
         {
             var seance = s.Seance;
@@ -98,10 +100,15 @@ public class SeanceRescue(
                     offers[clientId] = list = [];
                 }
                 list.Add(new SessionToSave(s.Nom, seance.Debut, s.Manquants!.Value, $"{appUrl}/seance/{seance.Id}"));
+                offered.Add(seance.Id);
             }
         }
 
-        var ids = seances.Select(s => s.Seance.Id).ToList();
+        if (offers.Count == 0)
+        {
+            return 0;
+        }
+        var ids = offered.ToList();
         var clientIds = offers.Keys.ToList();
         var recipients = await db.Users
             .Where(u => clientIds.Contains(u.Id))

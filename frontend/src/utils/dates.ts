@@ -95,3 +95,8 @@ export function formatRange(from: Day, to: Day): string {
   const start = formatDayWith(from, sameMonth ? { day: 'numeric' } : { day: 'numeric', month: 'long' });
   return `Du ${start} au ${formatDayWith(to, { day: 'numeric', month: 'long' })}`;
 }
+
+export function isNow(period: { debut: string; fin: string }): boolean {
+  const now = Date.now();
+  return new Date(period.debut).getTime() <= now && now < new Date(period.fin).getTime();
+}

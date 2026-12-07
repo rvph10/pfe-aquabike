@@ -9,6 +9,7 @@ import { CancelTag } from '../../components/CancelTag';
 import { ClientSearch } from '../../components/ClientSearch';
 import { DateField } from '../../components/DateField';
 import { LinkButton } from '../../components/LinkButton';
+import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
 import { SeanceDialog } from '../../components/SeanceDialog';
 import { StaffLayout } from '../../components/StaffLayout';
@@ -83,7 +84,8 @@ const paymentMethods: Record<Payment['moyen'], string> = {
 // B3: find a client, then see their details, passes and coming sessions.
 export default function Clients() {
   const router = useRouter();
-  const { id } = useLocalSearchParams<{ id?: string }>();
+  // `chercher` changes on each press of the / key: the search starts again, with the cursor in it.
+  const { id, chercher } = useLocalSearchParams<{ id?: string; chercher?: string }>();
   const { width } = useWindowDimensions();
   const wide = width >= WIDE;
 
@@ -91,15 +93,19 @@ export default function Clients() {
     <StaffLayout active="clients">
       <View style={[styles.layout, wide && styles.layoutWide]}>
         <View style={[styles.search, wide && styles.searchWide]}>
-          <ClientSearch selectedId={id} onSelect={(client) => router.setParams({ id: client.id })} />
+          <ClientSearch
+            key={chercher}
+            selectedId={id}
+            autoFocus={chercher !== undefined}
+            onSelect={(client) => router.setParams({ id: client.id })}
+          />
           <Button label="Créer une fiche client" variant="secondary" onPress={() => router.push('/accueil/nouveau-client')} />
         </View>
         <View style={styles.file}>
           {id === undefined ? (
-            <View style={styles.heading}>
-              <Title>Clients</Title>
+            <PageHeader title="Clients">
               <Paragraph>Recherchez un client par son nom ou sa date de naissance pour ouvrir sa fiche.</Paragraph>
-            </View>
+            </PageHeader>
           ) : (
             <ClientFile key={id} id={id} />
           )}

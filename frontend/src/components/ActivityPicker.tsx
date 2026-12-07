@@ -1,21 +1,27 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { isActive } from './isActive';
 import { colors, fonts, sizes, space } from '../theme';
 
+// Six and a half options: the cut one shows that a long list scrolls.
+const LIST_HEIGHT = sizes.touch * 6.5;
+
+// `all` adds a first choice for every activity at once, shown as null.
 export function ActivityPicker({
   activities,
   value,
+  all = true,
   onChange,
 }: {
   activities: string[];
   value: string | null;
+  all?: boolean;
   onChange: (activity: string | null) => void;
 }) {
   const [expanded, setExpanded] = useState(false);
   const options: { label: string; value: string | null }[] = [
-    { label: 'Toutes les activités', value: null },
+    ...(all ? [{ label: 'Toutes les activités', value: null }] : []),
     ...activities.map((name) => ({ label: name, value: name })),
   ];
 
@@ -34,7 +40,7 @@ export function ActivityPicker({
           <View style={[styles.chevron, expanded && styles.chevronUp]} />
         </Pressable>
         {expanded && (
-          <View role="list" style={styles.options}>
+          <ScrollView role="list" style={styles.options}>
             {options.map((option) => {
               const isSelected = option.value === value;
               return (
@@ -52,7 +58,7 @@ export function ActivityPicker({
                 </Pressable>
               );
             })}
-          </View>
+          </ScrollView>
         )}
       </View>
     </View>
@@ -108,6 +114,7 @@ const styles = StyleSheet.create({
     transform: [{ rotate: '225deg' }],
   },
   options: {
+    maxHeight: LIST_HEIGHT,
     position: 'absolute',
     top: '100%',
     left: 0,

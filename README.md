@@ -45,6 +45,15 @@ npm run mobile
 
 Scannez le QR code avec l'appareil photo (iPhone) ou avec Expo Go (Android). L'app utilise l'API déployée, https://api.kineline.lab.upintown.dev : le code de connexion arrive dans le Mailpit déployé, https://mail.kineline.lab.upintown.dev. Le paiement en ligne se fait depuis le site web.
 
+Pour utiliser l'API et les données de votre PC à la place :
+
+```bash
+npm run dev -- --lan
+npm run mobile -- --local
+```
+
+`--lan` ouvre l'API au réseau local, `--local` donne à l'app l'adresse du PC sur le Wi-Fi. Le code de connexion arrive alors dans le Mailpit local, http://localhost:8025. Le pare-feu Windows doit laisser entrer le port 5000.
+
 Les tests d'intégration lancent leur propre PostgreSQL avec Docker.
 
 ## Paiement en ligne (Stripe, mode test)

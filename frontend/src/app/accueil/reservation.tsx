@@ -7,12 +7,12 @@ import { ActivityPicker } from '../../components/ActivityPicker';
 import { Button } from '../../components/Button';
 import { DayPicker } from '../../components/DayPicker';
 import { LinkButton } from '../../components/LinkButton';
+import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
 import { SeanceDialog } from '../../components/SeanceDialog';
 import { placesLabel } from '../../components/SeanceStatus';
 import { SessionSlot } from '../../components/SessionSlot';
 import { StaffLayout } from '../../components/StaffLayout';
-import { Title } from '../../components/Title';
 import { colors, fonts, sizes, space } from '../../theme';
 import { addDays, Day, dayOf, formatLongDay, formatTime, today } from '../../utils/dates';
 
@@ -131,10 +131,9 @@ export default function DeskBooking() {
   return (
     <StaffLayout active="clients">
       <LinkButton label="Retour à la fiche" onPress={() => router.navigate({ pathname: '/accueil/clients', params: { id: client.id } })} />
-      <View style={styles.heading}>
-        <Title>Réserver une séance</Title>
+      <PageHeader title="Réserver une séance">
         <Paragraph>{`Pour ${client.prenom} ${client.nom}. Choisissez une activité et un jour, puis la séance à réserver.`}</Paragraph>
-      </View>
+      </PageHeader>
 
       {activities.length === 0 ? (
         <View style={styles.section}>
@@ -225,10 +224,6 @@ export default function DeskBooking() {
 }
 
 const styles = StyleSheet.create({
-  heading: {
-    gap: space.m,
-    maxWidth: 640,
-  },
   section: {
     gap: space.xl,
   },

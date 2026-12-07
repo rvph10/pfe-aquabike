@@ -1,22 +1,25 @@
 import { useFocusEffect, useLocalSearchParams } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Pressable, ScrollView, ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
 
 import { api, ApiError } from '../../api/client';
 import { Button } from '../../components/Button';
 import { ClientSearch } from '../../components/ClientSearch';
 import { LinkButton } from '../../components/LinkButton';
+import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
+import { SectionTitle } from '../../components/SectionTitle';
 import { StaffLayout } from '../../components/StaffLayout';
 import { Tag } from '../../components/Tag';
 import { TextField } from '../../components/TextField';
-import { Title } from '../../components/Title';
 import { isActive } from '../../components/isActive';
 import { colors, fonts, sizes, space } from '../../theme';
-import { addDays, Day, dayOf, formatDeadline, formatLongDay, formatShortDate, formatTime, today, toLongDate } from '../../utils/dates';
+import { addDays, Day, dayOf, formatDeadline, formatLongDay, formatShortDate, formatTime, isNow, today, toLongDate } from '../../utils/dates';
 
 // Four and a half rows of 80 px: the cut row shows that the list scrolls.
 const ROSTER_HEIGHT = 360;
+// About four sessions and a half, for the same reason: a busy day does not push the page far down.
+const SESSIONS_HEIGHT = 560;
 
 type SeanceDuJour = {
   id: number;
@@ -69,11 +72,6 @@ type SeancePresences = {
   attente: ClientEnAttente[];
 };
 
-function isNow(seance: { debut: string; fin: string }): boolean {
-  const now = Date.now();
-  return new Date(seance.debut).getTime() <= now && now < new Date(seance.fin).getTime();
-}
-
 // The session to open first: the one going on, else the next one, else the last one of the day.
 function defaultSeance(seances: SeanceDuJour[]): number | undefined {
   const open = seances.filter((seance) => !seance.annulee);
@@ -103,6 +101,22 @@ export default function Aujourdhui() {
   const [loadError, setLoadError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
   const reload = () => setAttempt((count) => count + 1);
+  const listScroll = useRef<ScrollViewInstance>(null);
+  // Rows are placed within their list: the finished sessions' list starts lower in the scroll.
+  const rows = useRef(new Map<number, { y: number; height: number; finished: boolean }>());
+  const finishedTop = useRef(0);
+  const listView = useRef({ offset: 0, height: 0 });
+
+  // The banner or the day's default can pick a session out of the list's sight: the list scrolls to it.
+  const reveal = useCallback((id: number | undefined) => {
+    const row = id === undefined ? undefined : rows.current.get(id);
+    const { offset, height } = listView.current;
+    if (row === undefined || height === 0) return;
+    const top = row.y + (row.finished ? finishedTop.current : 0);
+    if (top < offset) listScroll.current?.scrollTo({ y: top, animated: true });
+    else if (top + row.height > offset + height) listScroll.current?.scrollTo({ y: top + row.height - height, animated: true });
+  }, []);
+  useEffect(() => reveal(selected), [reveal, selected]);
 
   useFocusEffect(
     useCallback(() => {
@@ -129,17 +143,60 @@ export default function Aujourdhui() {
     setDay(next);
   };
 
+  // Sessions over go to the end of the list: the desk works on the ones to come.
+  const now = Date.now();
+  const seances = jour?.seances ?? [];
+  const upcoming = seances.filter((seance) => new Date(seance.fin).getTime() > now);
+  const finished = seances.filter((seance) => new Date(seance.fin).getTime() <= now);
+
+  const renderSeance = (seance: SeanceDuJour, done: boolean) => {
+    const current = isNow(seance) && !seance.annulee;
+    const chosen = seance.id === selected;
+    return (
+      <Pressable
+        key={seance.id}
+        role="listitem"
+        accessibilityRole="button"
+        aria-selected={chosen}
+        disabled={seance.annulee}
+        onPress={() => setSelected(seance.id)}
+        onLayout={(event) => {
+          rows.current.set(seance.id, { ...event.nativeEvent.layout, finished: done });
+          if (chosen) reveal(seance.id);
+        }}
+        style={(state) => [
+          styles.seance,
+          current && styles.seanceNow,
+          chosen ? styles.seanceChosen : !seance.annulee && isActive(state) && styles.seanceHovered,
+        ]}
+      >
+        <View style={styles.seanceTop}>
+          <Text style={[styles.seanceTime, done && styles.seanceTimeDone, chosen && styles.onDark]}>
+            {formatTime(seance.debut)} – {formatTime(seance.fin)}
+          </Text>
+          {current && <Tag label="En cours" />}
+          {seance.annulee && <Tag label="Annulée" tone="neutral" />}
+        </View>
+        <Tag label={seance.activite} tone="soft" />
+        {!seance.annulee && (
+          <Text style={[styles.small, chosen && styles.onDark]}>
+            {seance.inscrits}/{seance.capacite} inscrits · {seance.pointes} pointés
+          </Text>
+        )}
+      </Pressable>
+    );
+  };
+
   return (
     <StaffLayout active="aujourdhui">
-      <View style={styles.heading}>
-        <Title>{day === today() ? "Aujourd'hui" : formatLongDay(day)}</Title>
+      <PageHeader title={day === today() ? "Aujourd'hui" : formatLongDay(day)}>
         {day === today() && <Paragraph>{formatLongDay(day)}</Paragraph>}
         <View style={styles.dayNav}>
           <LinkButton label="Jour précédent" onPress={() => showDay(addDays(day, -1))} />
           {day !== today() && <LinkButton label="Revenir à aujourd'hui" onPress={() => showDay(today())} />}
           <LinkButton label="Jour suivant" onPress={() => showDay(addDays(day, 1))} />
         </View>
-      </View>
+      </PageHeader>
 
       {jour === undefined ? (
         loadError === undefined ? (
@@ -152,46 +209,67 @@ export default function Aujourdhui() {
       ) : jour.seances.length === 0 ? (
         <Paragraph>Aucune séance ce jour-là.</Paragraph>
       ) : (
-        <View style={styles.columns}>
-          <View role="list" style={styles.list}>
-            {jour.seances.map((seance) => {
-              const current = isNow(seance) && !seance.annulee;
-              const chosen = seance.id === selected;
-              return (
-                <Pressable
-                  key={seance.id}
-                  role="listitem"
-                  accessibilityRole="button"
-                  aria-selected={chosen}
-                  disabled={seance.annulee}
-                  onPress={() => setSelected(seance.id)}
-                  style={(state) => [
-                    styles.seance,
-                    current && styles.seanceNow,
-                    chosen ? styles.seanceChosen : !seance.annulee && isActive(state) && styles.seanceHovered,
-                  ]}
-                >
-                  <View style={styles.seanceTop}>
-                    <Text style={[styles.seanceTime, chosen && styles.onDark]}>
-                      {formatTime(seance.debut)} – {formatTime(seance.fin)}
-                    </Text>
-                    {current && <Tag label="En cours" />}
-                    {seance.annulee && <Tag label="Annulée" tone="neutral" />}
+        <>
+          {day === today() && <NowBanner seances={jour.seances} onOpen={setSelected} />}
+          <View style={styles.columns}>
+            <ScrollView
+              ref={listScroll}
+              style={styles.listScroll}
+              scrollEventThrottle={100}
+              onScroll={(event) => (listView.current.offset = event.nativeEvent.contentOffset.y)}
+              onLayout={(event) => {
+                listView.current.height = event.nativeEvent.layout.height;
+                reveal(selected);
+              }}
+            >
+              {upcoming.length > 0 && (
+                <View role="list" style={styles.list}>
+                  {upcoming.map((seance) => renderSeance(seance, false))}
+                </View>
+              )}
+              {finished.length > 0 && (
+                <>
+                  <View style={[styles.finishedTitle, upcoming.length > 0 && styles.finished]}>
+                    <SectionTitle>Terminées</SectionTitle>
                   </View>
-                  <Tag label={seance.activite} tone="soft" />
-                  {!seance.annulee && (
-                    <Text style={[styles.small, chosen && styles.onDark]}>
-                      {seance.inscrits}/{seance.capacite} inscrits · {seance.pointes} pointés
-                    </Text>
-                  )}
-                </Pressable>
-              );
-            })}
+                  <View
+                    role="list"
+                    accessibilityLabel="Séances terminées"
+                    style={styles.list}
+                    onLayout={(event) => (finishedTop.current = event.nativeEvent.layout.y)}
+                  >
+                    {finished.map((seance) => renderSeance(seance, true))}
+                  </View>
+                </>
+              )}
+            </ScrollView>
+            {selected !== undefined && <Attendance key={selected} seanceId={selected} onChanged={reload} />}
           </View>
-          {selected !== undefined && <Attendance key={selected} seanceId={selected} onChanged={reload} />}
-        </View>
+        </>
       )}
     </StaffLayout>
+  );
+}
+
+// What the desk needs first: the session going on, else the next one of the day. Pressed, it opens its sheet.
+function NowBanner({ seances, onOpen }: { seances: SeanceDuJour[]; onOpen: (id: number) => void }) {
+  const open = seances.filter((seance) => !seance.annulee);
+  const now = open.find(isNow);
+  const seance = now ?? open.find((item) => new Date(item.debut).getTime() > Date.now());
+  if (seance === undefined) return null;
+
+  const summary = `${seance.activite} · ${formatTime(seance.debut)} – ${formatTime(seance.fin)} · ${seance.inscrits} inscrits sur ${seance.capacite} · ${seance.pointes} pointés`;
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${now === undefined ? 'Prochaine séance' : 'Séance en cours'} : ${summary}. Ouvrir la feuille de présence`}
+      onPress={() => onOpen(seance.id)}
+      style={(state) => [styles.banner, isActive(state) && styles.bannerActive]}
+    >
+      <Tag label={now === undefined ? 'Prochaine séance' : 'En cours'} />
+      <Text style={styles.bannerText}>{summary}</Text>
+      <Text style={styles.bannerLink}>Feuille de présence →</Text>
+    </Pressable>
   );
 }
 
@@ -525,8 +603,29 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: space.l,
   },
-  heading: {
-    gap: space.s,
+  banner: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    gap: space.l,
+    padding: space.xl,
+    backgroundColor: colors.primary,
+  },
+  bannerActive: {
+    backgroundColor: colors.primaryDark,
+  },
+  bannerText: {
+    flexGrow: 1,
+    flexShrink: 1,
+    fontFamily: fonts.semibold,
+    fontSize: 17,
+    color: colors.surface,
+  },
+  bannerLink: {
+    fontFamily: fonts.semibold,
+    fontSize: 14,
+    textDecorationLine: 'underline',
+    color: colors.surface,
   },
   dayNav: {
     flexDirection: 'row',
@@ -539,10 +638,13 @@ const styles = StyleSheet.create({
     alignItems: 'flex-start',
     gap: space.xl,
   },
-  list: {
+  listScroll: {
     flexGrow: 1,
     flexBasis: 260,
     maxWidth: 360,
+    maxHeight: SESSIONS_HEIGHT,
+  },
+  list: {
     gap: space.s,
   },
   seance: {
@@ -574,6 +676,15 @@ const styles = StyleSheet.create({
     fontFamily: fonts.extrabold,
     fontSize: 16,
     color: colors.primary,
+  },
+  seanceTimeDone: {
+    color: colors.muted,
+  },
+  finishedTitle: {
+    paddingBottom: space.s,
+  },
+  finished: {
+    marginTop: space.l,
   },
   onDark: {
     color: colors.surface,

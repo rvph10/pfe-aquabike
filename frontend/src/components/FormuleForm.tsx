@@ -32,13 +32,14 @@ export function FormuleForm({
   onCancel,
   onSaved,
 }: {
-  title: string;
+  // Left out in a dialog, which shows its own title.
+  title?: string;
   activites?: ActiviteChoix[];
   formule?: Formule;
   // Set when the formula is created for one activity only: the activity is not asked.
   activite?: { id: number; nom: string };
   onCancel: () => void;
-  onSaved: () => void;
+  onSaved: (activiteId: number) => void;
 }) {
   const [activiteId, setActiviteId] = useState(formule?.activiteId ?? activite?.id);
   const [nom, setNom] = useState(formule?.nom ?? '');
@@ -64,7 +65,7 @@ export function FormuleForm({
     if (prix.trim() === '' || Number.isNaN(euros) || euros < 0.5 || euros > 10000) found.prix = 'Indiquez un prix d\'au moins 0,50 €, par exemple 120 ou 12,50.';
     setErrors(found);
     setFormError(undefined);
-    if (Object.keys(found).length > 0) return;
+    if (Object.keys(found).length > 0 || activiteId === undefined) return;
 
     setSending(true);
     const body = {
@@ -78,7 +79,7 @@ export function FormuleForm({
     try {
       if (formule === undefined) await api('/formules', { method: 'POST', body });
       else await api(`/formules/${formule.id}`, { method: 'PUT', body });
-      onSaved();
+      onSaved(activiteId);
     } catch (failure) {
       setFormError((failure as ApiError).message);
       setSending(false);
@@ -87,9 +88,11 @@ export function FormuleForm({
 
   return (
     <View style={styles.form}>
-      <Text role="heading" style={styles.formTitle}>
-        {title}
-      </Text>
+      {title !== undefined && (
+        <Text role="heading" style={styles.formTitle}>
+          {title}
+        </Text>
+      )}
       {activite === undefined && (
         <Choices
           label="Activité"
@@ -150,10 +153,7 @@ export function FormuleForm({
 
 const styles = StyleSheet.create({
   form: {
-    maxWidth: 720,
     gap: space.l,
-    padding: space.l,
-    backgroundColor: colors.surfaceAlt,
   },
   formTitle: {
     fontFamily: fonts.extrabold,

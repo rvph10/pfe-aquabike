@@ -1,14 +1,17 @@
-import { useRouter } from 'expo-router';
-import { ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { ReactNode, useCallback, useEffect, useState } from 'react';
+import { Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { api } from '../api/client';
 import { isSecretariat, Role, useAuth } from '../auth/AuthProvider';
 import { CartButtonSpacer } from './CartButton';
 import { isActive } from './isActive';
 import { colors, fonts, sizes, space } from '../theme';
+import { isNow, today } from '../utils/dates';
 import { LinkButton } from './LinkButton';
 import { Logo } from './Logo';
+import { Tag } from './Tag';
 
 const WIDE = 900;
 
@@ -44,13 +47,74 @@ const groups = [
 
 type Section = (typeof groups)[number]['links'][number]['key'];
 
+type MenuTag = { label: string; description: string };
+
+// Tags on the menu point to what needs the staff now: a session going on, illness declarations to check.
+// Without them the menu still works, so a failed count only hides its tag: the screen shows its own errors.
+function useMenuTags(reviewsSuspensions: boolean, pendingSuspensions: number | undefined): Partial<Record<Section, MenuTag>> {
+  const [sessionNow, setSessionNow] = useState(false);
+  const [pending, setPending] = useState<number>();
+
+  useFocusEffect(
+    useCallback(() => {
+      const controller = new AbortController();
+      api<{ seances: { debut: string; fin: string; annulee: boolean }[] }>(`/presences?jour=${today()}`, {
+        signal: controller.signal,
+      }).then(
+        (jour) => setSessionNow(jour.seances.some((seance) => !seance.annulee && isNow(seance))),
+        () => setSessionNow(false),
+      );
+      if (reviewsSuspensions) {
+        api<unknown[]>('/suspensions/demandes?traitees=false', { signal: controller.signal }).then(
+          (demandes) => setPending(demandes.length),
+          () => setPending(undefined),
+        );
+      }
+      return () => controller.abort();
+    }, [reviewsSuspensions]),
+  );
+
+  const suspensions = pendingSuspensions ?? pending;
+  return {
+    aujourdhui: sessionNow ? { label: 'En cours', description: 'une séance en cours' } : undefined,
+    suspensions:
+      suspensions !== undefined && suspensions > 0
+        ? { label: String(suspensions), description: `${suspensions} à traiter` }
+        : undefined,
+  };
+}
+
 // Staff screens: menu on the left on a computer, on top on a phone. Each group only shows to the roles it is for.
-export function StaffLayout({ active, children }: { active: Section; children: ReactNode }) {
+// The suspensions screen gives its own count of declarations to check, so the menu follows its decisions.
+export function StaffLayout({
+  active,
+  pendingSuspensions,
+  children,
+}: {
+  active: Section;
+  pendingSuspensions?: number;
+  children: ReactNode;
+}) {
   const router = useRouter();
   const { signOut, roles } = useAuth();
   const { width } = useWindowDimensions();
   const { top } = useSafeAreaInsets();
   const wide = width >= WIDE;
+  const tags = useMenuTags(isSecretariat(roles), pendingSuspensions);
+
+  // On a computer at the desk, / opens the client search from any screen, unless the employee is typing.
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    const onKey = (event: KeyboardEvent) => {
+      const target = event.target as HTMLElement;
+      const typing = target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
+      if (event.key !== '/' || typing || event.ctrlKey || event.metaKey || event.altKey) return;
+      event.preventDefault();
+      router.navigate({ pathname: '/accueil/clients', params: { chercher: String(Date.now()) } });
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [router]);
 
   return (
     <View style={[styles.root, wide && styles.rootWide, { paddingTop: top }]}>
@@ -66,15 +130,22 @@ export function StaffLayout({ active, children }: { active: Section; children: R
               <View style={wide ? styles.linksWide : styles.links}>
                 {group.links.map((link) => {
                   const current = link.key === active;
+                  const tag = tags[link.key];
                   return (
                     <Pressable
                       key={link.key}
                       accessibilityRole="link"
+                      accessibilityLabel={tag === undefined ? link.label : `${link.label}, ${tag.description}`}
                       aria-selected={current}
                       onPress={() => router.navigate(link.href)}
                       style={(state) => [styles.link, current ? styles.linkActive : isActive(state) && styles.linkHovered]}
                     >
                       <Text style={[styles.linkLabel, current && styles.linkLabelActive]}>{link.label}</Text>
+                      {tag !== undefined && (
+                        <View>
+                          <Tag label={tag.label} />
+                        </View>
+                      )}
                     </Pressable>
                   );
                 })}
@@ -82,6 +153,7 @@ export function StaffLayout({ active, children }: { active: Section; children: R
             </View>
           ))}
         <View style={wide ? styles.footer : styles.footerNarrow}>
+          {wide && Platform.OS === 'web' && <Text style={styles.hint}>Touche / : chercher un client</Text>}
           <LinkButton label="Se déconnecter" onPress={signOut} />
         </View>
       </View>
@@ -151,7 +223,10 @@ const styles = StyleSheet.create({
   },
   link: {
     minHeight: 48,
-    justifyContent: 'center',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.s,
     paddingHorizontal: space.l,
   },
   linkActive: {
@@ -175,6 +250,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.l,
     borderTopWidth: sizes.border,
     borderTopColor: colors.border,
+  },
+  hint: {
+    paddingBottom: space.s,
+    fontFamily: fonts.regular,
+    fontSize: 13,
+    color: colors.muted,
   },
   footerNarrow: {
     marginLeft: 'auto',

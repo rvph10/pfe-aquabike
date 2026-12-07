@@ -170,6 +170,24 @@ public class FrontDeskTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Front_desk_cannot_register_a_minor()
+    {
+        var http = await NewFrontDeskAsync();
+        var minor = new
+        {
+            nom = "Peeters",
+            prenom = "Jeanine",
+            dateNaissance = Brussels.Today(factory.Clock).AddYears(-18).AddDays(1),
+            adresse = "Avenue de Mons 3, 1480 Tubize",
+            consentement = true,
+        };
+
+        var response = await http.PostAsJsonAsync("/clients", minor);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
     public async Task Clients_cannot_use_the_front_desk_routes()
     {
         var client = await SignInAsync($"{Guid.NewGuid():N}@example.com");

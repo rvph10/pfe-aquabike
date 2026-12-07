@@ -72,6 +72,10 @@ public static class AccountEndpoints
         {
             return ApiProblem.Create(StatusCodes.Status400BadRequest, ErrorCodes.ValidationFailed, "Date de naissance invalide.");
         }
+        if (request.DateNaissance > today.AddYears(-Client.AgeMinimum))
+        {
+            return ApiProblem.Create(StatusCodes.Status400BadRequest, ErrorCodes.ValidationFailed, "Il faut avoir au moins 18 ans pour vous inscrire.");
+        }
 
         var id = Guid.Parse(users.GetUserId(principal)!);
         var user = await db.Users.Include(u => u.Client).FirstAsync(u => u.Id == id, ct);

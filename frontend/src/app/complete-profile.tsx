@@ -11,7 +11,7 @@ import { Paragraph } from '../components/Paragraph';
 import { TextField } from '../components/TextField';
 import { Title } from '../components/Title';
 import { space } from '../theme';
-import { addDays, Day, today } from '../utils/dates';
+import { adultBirthLimit, Day, today } from '../utils/dates';
 
 export default function CompleteProfile() {
   const { completeProfile, signOut } = useAuth();
@@ -25,7 +25,6 @@ export default function CompleteProfile() {
   const [busy, setBusy] = useState(false);
 
   const now = today();
-  const yesterday = addDays(now, -1);
 
   async function submit() {
     const next: Record<string, string> = {};
@@ -67,7 +66,7 @@ export default function CompleteProfile() {
           value={dateNaissance}
           onChange={setDateNaissance}
           minimumDate={`${Number(now.slice(0, 4)) - 120}${now.slice(4)}`}
-          maximumDate={yesterday}
+          maximumDate={adultBirthLimit()}
           initialDate="1960-01-01"
           error={errors.dateNaissance}
         />

@@ -235,6 +235,10 @@ public static class ClientEndpoints
         {
             return ApiProblem.Create(StatusCodes.Status400BadRequest, ErrorCodes.ValidationFailed, "Date de naissance invalide.");
         }
+        if (request.DateNaissance > today.AddYears(-Client.AgeMinimum))
+        {
+            return ApiProblem.Create(StatusCodes.Status400BadRequest, ErrorCodes.ValidationFailed, "Le client doit avoir au moins 18 ans.");
+        }
         var email = string.IsNullOrWhiteSpace(request.Email) ? null : LoginCodeService.Normalize(request.Email);
         if (email is null && user.Email is not null)
         {
@@ -353,6 +357,10 @@ public static class ClientEndpoints
         if (request.DateNaissance >= today || request.DateNaissance < today.AddYears(-120))
         {
             return ApiProblem.Create(StatusCodes.Status400BadRequest, ErrorCodes.ValidationFailed, "Date de naissance invalide.");
+        }
+        if (request.DateNaissance > today.AddYears(-Client.AgeMinimum))
+        {
+            return ApiProblem.Create(StatusCodes.Status400BadRequest, ErrorCodes.ValidationFailed, "Le client doit avoir au moins 18 ans.");
         }
 
         var email = string.IsNullOrWhiteSpace(request.Email) ? null : LoginCodeService.Normalize(request.Email);

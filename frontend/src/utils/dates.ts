@@ -33,6 +33,12 @@ export function addDays(day: Day, days: number): Day {
   return date.toISOString().slice(0, 10);
 }
 
+// The centre only takes adults: the latest birth date accepted.
+export function adultBirthLimit(): Day {
+  const now = today();
+  return `${Number(now.slice(0, 4)) - 18}${now.slice(4)}`;
+}
+
 export const MAX_EXTENSION_WEEKS = 52;
 
 // The end of a card given more weeks, same rule as the server: a card already over is extended from today.

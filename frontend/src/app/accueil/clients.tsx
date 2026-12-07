@@ -17,7 +17,7 @@ import { TextField } from '../../components/TextField';
 import { Title } from '../../components/Title';
 import { colors, fonts, sizes, space } from '../../theme';
 import {
-  addDays,
+  adultBirthLimit,
   Day,
   dayOf,
   extendedEnd,
@@ -510,7 +510,7 @@ function EditDetails({
             label="Date de naissance"
             value={dateNaissance}
             onChange={setDateNaissance}
-            maximumDate={addDays(today(), -1)}
+            maximumDate={adultBirthLimit()}
             initialDate={client.dateNaissance}
             error={errors.dateNaissance}
           />

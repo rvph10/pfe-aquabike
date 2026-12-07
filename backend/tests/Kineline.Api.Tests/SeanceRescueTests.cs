@@ -294,4 +294,27 @@ public class SeanceRescueTests(ApiFactory factory)
         var admin = await NewAdminAsync();
         Assert.Equal(HttpStatusCode.Forbidden, (await admin.PutAsJsonAsync("/me/relances", new { recevoir = false })).StatusCode);
     }
+
+    [Fact]
+    public async Task Statistics_count_the_classes_saved_and_cancelled_after_the_emails()
+    {
+        var admin = await NewAdminAsync();
+        var before = (await admin.GetFromJsonAsync<StatistiquesResponse>("/statistiques"))!.Relances;
+        var now = factory.Clock.GetUtcNow();
+        var activite = await NewActiviteAsync();
+        var saved = await NewSeanceAsync(activite, now.AddDays(-3));
+        var cancelled = await NewSeanceAsync(activite, now.AddDays(-2), StatutSeance.Annulee);
+        var coming = await NewSeanceAsync(activite, now.AddDays(1));
+        await NewSeanceAsync(activite, now.AddDays(-1));
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            long[] ids = [saved.Id, cancelled.Id, coming.Id];
+            await db.Seances.Where(s => ids.Contains(s.Id)).ExecuteUpdateAsync(s => s.SetProperty(x => x.RelanceLe, now.AddDays(-4)));
+        }
+
+        var after = (await admin.GetFromJsonAsync<StatistiquesResponse>("/statistiques"))!.Relances;
+
+        Assert.Equal((before.Sauvees + 1, before.Annulees + 1), (after.Sauvees, after.Annulees));
+    }
 }

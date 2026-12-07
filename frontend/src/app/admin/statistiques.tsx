@@ -32,7 +32,13 @@ type Client = {
   absent: boolean;
 };
 
-type Statistiques = { semaines: number; semainesAbsence: number; creneaux: Creneau[]; clients: Client[] };
+type Statistiques = {
+  semaines: number;
+  semainesAbsence: number;
+  creneaux: Creneau[];
+  clients: Client[];
+  relances: { sauvees: number; annulees: number };
+};
 
 const days = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
 
@@ -40,7 +46,8 @@ function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 
-// B10 (UC26): fill rate of each weekly slot, and the clients with a card who stopped coming.
+// B10 (UC26): fill rate of each weekly slot, the clients with a card who stopped coming, and what became of the small
+// classes whose clients were asked to fill them.
 export default function StatistiquesScreen() {
   const [stats, setStats] = useState<Statistiques>();
   const [loadError, setLoadError] = useState<string>();
@@ -104,6 +111,18 @@ export default function StatistiquesScreen() {
               ))}
           </View>
         ))}
+      </View>
+
+      <View style={styles.section}>
+        <Text role="heading" style={styles.sectionTitle}>
+          Séances relancées
+        </Text>
+        <Paragraph>
+          Séances qui manquaient d'inscrits la veille de leur annulation automatique : les clients qui pouvaient venir ont reçu un
+          email.
+        </Paragraph>
+        <CountRow label="Sauvées" detail="Assez d'inscrits, la séance a eu lieu" count={stats.relances.sauvees} />
+        <CountRow label="Annulées" detail="Pas assez d'inscrits malgré l'email" count={stats.relances.annulees} />
       </View>
 
       <View style={styles.section}>
@@ -172,6 +191,18 @@ function SlotRow({ creneau }: { creneau: Creneau }) {
           </View>
         </View>
       )}
+    </View>
+  );
+}
+
+function CountRow({ label, detail, count }: { label: string; detail: string; count: number }) {
+  return (
+    <View style={styles.row}>
+      <View style={styles.rowText}>
+        <Text style={styles.rowTitle}>{label}</Text>
+        <Text style={styles.small}>{detail}</Text>
+      </View>
+      <Text style={styles.rateValue}>{plural(count, 'séance', 'séances')}</Text>
     </View>
   );
 }

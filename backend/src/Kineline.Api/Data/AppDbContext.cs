@@ -59,6 +59,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
             client.Property(c => c.Adresse).HasMaxLength(200);
             client.Property(c => c.Actif).HasDefaultValue(true);
             client.Property(c => c.NotificationEmail).HasDefaultValue(true);
+            client.Property(c => c.RecevoirRelances).HasDefaultValue(true);
         });
 
         builder.Entity<AppareilPush>(appareil =>

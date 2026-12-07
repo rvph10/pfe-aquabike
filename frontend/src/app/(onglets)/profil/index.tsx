@@ -1,5 +1,5 @@
 import { ReactNode, useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { api, ApiError } from '../../../api/client';
 import { useAuth } from '../../../auth/AuthProvider';
@@ -23,6 +23,7 @@ type Me = {
   telephone: string | null;
   dateNaissance: string | null;
   adresse: string | null;
+  recevoirRelances: boolean | null;
 };
 
 export default function Profile() {
@@ -61,7 +62,10 @@ export default function Profile() {
             <View style={wide && styles.main}>
               <ContactCard me={me} onPhoneSaved={(telephone) => setMe({ ...me, telephone })} />
             </View>
-            <View style={wide && styles.side}>
+            <View style={[styles.columns, wide && styles.side]}>
+              {me.recevoirRelances !== null && (
+                <RelancesCard value={me.recevoirRelances} onSaved={(recevoirRelances) => setMe({ ...me, recevoirRelances })} />
+              )}
               <Card title="Compte">
                 <Button label="Se déconnecter" variant="secondary" onPress={signOut} />
               </Card>
@@ -139,6 +143,45 @@ function PhoneRow({ telephone, onSaved }: { telephone: string | null; onSaved: (
         <LinkButton label="Annuler" onPress={() => setEditing(false)} />
       </View>
     </View>
+  );
+}
+
+// The emails sent the day before a small class would be cancelled, to the clients who could fill it.
+function RelancesCard({ value, onSaved }: { value: boolean; onSaved: (value: boolean) => void }) {
+  const [error, setError] = useState<string>();
+  const [saving, setSaving] = useState(false);
+
+  async function toggle() {
+    setSaving(true);
+    setError(undefined);
+    try {
+      await api('/me/relances', { method: 'PUT', body: { recevoir: !value } });
+      onSaved(!value);
+    } catch (e) {
+      setError(e instanceof ApiError ? e.message : 'Une erreur est survenue. Réessayez.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Card title="Emails">
+      <Pressable accessibilityRole="checkbox" aria-checked={value} disabled={saving} onPress={toggle} style={styles.check}>
+        <View style={[styles.box, value && styles.boxChecked]}>{value && <View style={styles.boxMark} />}</View>
+        <View style={styles.rowText}>
+          <Text style={styles.checkLabel}>M'avertir quand une séance risque d'être annulée</Text>
+          <Text style={styles.rowLabel}>
+            S'il manque des inscrits à une séance que votre carte permet de réserver, nous vous écrivons la veille. Un email par jour au
+            plus.
+          </Text>
+        </View>
+      </Pressable>
+      {error !== undefined && (
+        <Text role="alert" style={styles.error}>
+          {error}
+        </Text>
+      )}
+    </Card>
   );
 }
 
@@ -252,6 +295,39 @@ const styles = StyleSheet.create({
   },
   form: {
     gap: space.l,
+  },
+  check: {
+    minHeight: sizes.touch,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: space.m,
+  },
+  box: {
+    width: 24,
+    height: 24,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: sizes.border,
+    borderColor: colors.primary,
+    backgroundColor: colors.surface,
+  },
+  boxChecked: {
+    backgroundColor: colors.primary,
+  },
+  boxMark: {
+    width: 10,
+    height: 10,
+    backgroundColor: colors.accent,
+  },
+  checkLabel: {
+    fontFamily: fonts.semibold,
+    fontSize: 16,
+    color: colors.text,
+  },
+  error: {
+    fontFamily: fonts.regular,
+    fontSize: 14,
+    color: colors.error,
   },
   note: {
     fontSize: 14,

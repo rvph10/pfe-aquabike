@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { Stack, useRouter } from 'expo-router';
 import { ReactNode, useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { api, ApiError } from '../../../api/client';
 import { useAuth } from '../../../auth/AuthProvider';
@@ -23,6 +23,7 @@ type Me = {
   telephone: string | null;
   dateNaissance: string | null;
   adresse: string | null;
+  recevoirRelances: boolean | null;
 };
 
 type Preferences = { email: boolean; push: boolean };
@@ -110,6 +111,10 @@ export default function Profile() {
 
       {roles.includes('client') && <NotificationsSection />}
 
+      {me.recevoirRelances !== null && (
+        <RelancesSection value={me.recevoirRelances} onSaved={(recevoirRelances) => setMe({ ...me, recevoirRelances })} />
+      )}
+
       <Section title="Aide">
         <LinkRow
           label="Déclarer une maladie"
@@ -147,6 +152,42 @@ function Section({ title, footer, children }: { title: string; footer?: string; 
       <View style={styles.group}>{children}</View>
       {footer !== undefined && <Text style={styles.footer}>{footer}</Text>}
     </View>
+  );
+}
+
+// The emails sent the day before a small class would be cancelled, to the clients who could fill it.
+function RelancesSection({ value, onSaved }: { value: boolean; onSaved: (value: boolean) => void }) {
+  const [saving, setSaving] = useState(false);
+
+  const change = async (next: boolean) => {
+    setSaving(true);
+    try {
+      await api('/me/relances', { method: 'PUT', body: { recevoir: next } });
+      onSaved(next);
+    } catch (e) {
+      Alert.alert('Réglage non enregistré', e instanceof ApiError ? e.message : 'Une erreur est survenue. Réessayez.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  return (
+    <Section
+      title="Emails"
+      footer="S'il manque des inscrits à une séance que votre carte permet de réserver, nous vous écrivons la veille. Un email par jour au plus."
+    >
+      <View style={[styles.row, styles.line]}>
+        <Text style={[styles.rowText, styles.value]}>Séances à compléter</Text>
+        <Switch
+          value={value}
+          onValueChange={change}
+          disabled={saving}
+          accessibilityLabel="M'avertir quand une séance risque d'être annulée"
+          trackColor={{ true: colors.primary, false: colors.border }}
+          thumbColor={colors.surface}
+        />
+      </View>
+    </Section>
   );
 }
 

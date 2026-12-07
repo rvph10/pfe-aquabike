@@ -3,6 +3,7 @@ using Kineline.Api.Common;
 using Kineline.Api.Data;
 using Kineline.Api.Features.Auth;
 using Kineline.Api.Features.ListeAttente;
+using Kineline.Api.Features.Seances;
 using Kineline.Api.Infrastructure.Email;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
@@ -25,7 +26,8 @@ public record SeanceResponse(
     DateTimeOffset LimiteAnnulation,
     bool Reservee,
     CreditResponse? Credit,
-    int? PositionAttente);
+    int? PositionAttente,
+    int? Manquants);
 
 public record ReservationRequest(long SeanceId);
 
@@ -88,7 +90,9 @@ public static class ReservationEndpoints
             seance.LimiteAnnulation,
             clientId is { } c && booked.Contains(c),
             credit,
-            position));
+            position,
+            SeanceRescue.MissingOf(seance.Debut, seance.Statut == StatutSeance.Annulee, booked.Count,
+                seance.Capacite - booked.Count - held, time.GetUtcNow())));
     }
 
     private static Task<IResult> Book(ReservationRequest request, ClaimsPrincipal principal, AppDbContext db, TimeProvider time, CancellationToken ct) =>
@@ -285,6 +289,8 @@ public static class ReservationEndpoints
 
         // Attendance can be taken in the morning for an evening session that is still open to cancellation.
         reservation.Statut = StatutReservation.Annulee;
+        reservation.AnnuleeLe = time.GetUtcNow();
+        reservation.AnnuleeParClient = !byFrontDesk;
         reservation.Presence = Presence.NonPointe;
         reservation.PointeeLe = null;
         reservation.PointeePar = null;

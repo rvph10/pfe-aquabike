@@ -318,6 +318,7 @@ public static class ClientEndpoints
         var freed = await coming.Select(r => r.SeanceId).ToListAsync(ct);
         var annulees = await coming.ExecuteUpdateAsync(s => s
             .SetProperty(r => r.Statut, StatutReservation.Annulee)
+            .SetProperty(r => r.AnnuleeLe, now)
             .SetProperty(r => r.Presence, Presence.NonPointe)
             .SetProperty(r => r.PointeeLe, (DateTimeOffset?)null)
             .SetProperty(r => r.PointeePar, (Guid?)null), ct);

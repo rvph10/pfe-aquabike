@@ -135,6 +135,7 @@ public static class SeanceEndpoints
         {
             // Attendance may have been taken in the morning; a cancelled booking is never marked.
             reservation.Statut = StatutReservation.Annulee;
+            reservation.AnnuleeLe = now;
             reservation.Presence = Presence.NonPointe;
             reservation.PointeeLe = null;
             reservation.PointeePar = null;

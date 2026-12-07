@@ -22,6 +22,9 @@ public class Client
     public bool Actif { get; set; } = true;
     public bool NotificationEmail { get; set; } = true;
     public bool NotificationPush { get; set; }
+    public bool RecevoirRelances { get; set; } = true;
+    // Brussels day of the last email asking to fill a session: at most one a day.
+    public DateOnly? DerniereRelance { get; set; }
 }
 
 public enum RoleEmploye

@@ -104,6 +104,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options)
         {
             fermeture.ToTable("fermeture", t => t.HasCheckConstraint("ck_fermeture_dates", "date_fin >= date_debut"));
             fermeture.Property(f => f.Motif).HasMaxLength(120);
+            fermeture.HasOne(f => f.Activite).WithMany().HasForeignKey(f => f.ActiviteId).OnDelete(DeleteBehavior.Restrict);
         });
 
         builder.Entity<Formule>(formule =>

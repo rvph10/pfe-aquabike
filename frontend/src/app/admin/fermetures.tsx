@@ -3,6 +3,7 @@ import { useCallback, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { api, ApiError } from '../../api/client';
+import { ActivityPicker } from '../../components/ActivityPicker';
 import { Button } from '../../components/Button';
 import { DateField } from '../../components/DateField';
 import { LinkButton } from '../../components/LinkButton';
@@ -18,7 +19,10 @@ type Fermeture = {
   dateDebut: Day;
   dateFin: Day;
   motif: string | null;
+  activite: string | null;
 };
+
+type Activite = { id: number; nom: string };
 
 type Created = {
   id: number;
@@ -30,13 +34,15 @@ function plural(count: number, one: string, many: string): string {
   return `${count} ${count === 1 ? one : many}`;
 }
 
-// B5 (UC23): the admin closes the centre for a period. Sessions already planned on it are cancelled.
+// B5 (UC23): the admin closes the centre, or one activity, for a period. Sessions already planned on it are cancelled.
 export default function Fermetures() {
   const [fermetures, setFermetures] = useState<Fermeture[]>();
   const [loadError, setLoadError] = useState<string>();
   const [debut, setDebut] = useState<Day | null>(null);
   const [fin, setFin] = useState<Day | null>(null);
   const [motif, setMotif] = useState('');
+  const [activites, setActivites] = useState<Activite[]>([]);
+  const [activite, setActivite] = useState<string | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string>();
   const [done, setDone] = useState<string>();
@@ -60,6 +66,15 @@ export default function Fermetures() {
     }, [attempt]),
   );
 
+  // Without the list the closure still works for the whole centre: the picker only offers fewer choices.
+  useFocusEffect(
+    useCallback(() => {
+      const controller = new AbortController();
+      api<Activite[]>('/activites', { signal: controller.signal }).then(setActivites, () => undefined);
+      return () => controller.abort();
+    }, []),
+  );
+
   async function submit() {
     const found: Record<string, string> = {};
     if (debut === null) found.debut = 'Indiquez le premier jour de fermeture.';
@@ -75,7 +90,12 @@ export default function Fermetures() {
     try {
       const created = await api<Created>('/fermetures', {
         method: 'POST',
-        body: { dateDebut: debut, dateFin: fin, motif: motif.trim() },
+        body: {
+          dateDebut: debut,
+          dateFin: fin,
+          motif: motif.trim(),
+          activiteId: activites.find((item) => item.nom === activite)?.id ?? null,
+        },
       });
       setDone(
         created.seancesAnnulees === 0
@@ -85,6 +105,7 @@ export default function Fermetures() {
       setDebut(null);
       setFin(null);
       setMotif('');
+      setActivite(null);
       setAttempt((count) => count + 1);
     } catch (failure) {
       setFormError((failure as ApiError).message);
@@ -118,6 +139,10 @@ export default function Fermetures() {
               error={errors.fin}
             />
           </View>
+        </View>
+        {/* Above the fields below it, so its open list is not hidden behind them. */}
+        <View style={styles.picker}>
+          <ActivityPicker activities={activites.map((item) => item.nom)} value={activite} onChange={setActivite} />
         </View>
         <TextField label="Motif" value={motif} onChangeText={setMotif} maxLength={120} error={errors.motif} />
         {formError !== undefined && (
@@ -196,7 +221,10 @@ function FermetureRow({ fermeture, onDeleted }: { fermeture: Fermeture; onDelete
       <Text style={styles.dates}>
         {fermeture.dateDebut === fermeture.dateFin ? formatLongDay(fermeture.dateDebut) : formatRange(fermeture.dateDebut, fermeture.dateFin)}
       </Text>
-      {fermeture.motif !== null && <Text style={styles.motif}>{fermeture.motif}</Text>}
+      <Text style={styles.motif}>
+        {fermeture.activite ?? 'Tout le centre'}
+        {fermeture.motif !== null && ` · ${fermeture.motif}`}
+      </Text>
       {fermeture.dateDebut > today() &&
         (confirming ? (
           <View style={styles.confirm}>
@@ -226,6 +254,9 @@ function FermetureRow({ fermeture, onDeleted }: { fermeture: Fermeture; onDelete
 }
 
 const styles = StyleSheet.create({
+  picker: {
+    zIndex: 1,
+  },
   actions: {
     flexDirection: 'row',
     paddingTop: space.xs,

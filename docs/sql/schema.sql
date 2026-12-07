@@ -108,6 +108,7 @@ CREATE TABLE seance (
 
 CREATE TABLE fermeture (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  activite_id bigint REFERENCES activite(id),
   date_debut date NOT NULL,
   date_fin date NOT NULL,
   motif varchar(120),

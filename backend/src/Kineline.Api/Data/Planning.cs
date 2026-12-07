@@ -39,9 +39,13 @@ public class Seance
     public DateTimeOffset? RelanceLe { get; set; }
 }
 
+// `ActiviteId`: null when the whole centre closes, else only that activity (client meeting of 7/12: at Christmas the
+// aquabike still runs two days while the other activities stop).
 public class Fermeture
 {
     public long Id { get; set; }
+    public long? ActiviteId { get; set; }
+    public Activite? Activite { get; set; }
     public DateOnly DateDebut { get; set; }
     public DateOnly DateFin { get; set; }
     public string? Motif { get; set; }

@@ -148,6 +148,43 @@ public class FermetureTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Closure_of_one_activity_leaves_the_others_planned()
+    {
+        var admin = await NewEmployeeAsync(RoleEmploye.Admin);
+        var (closed, email) = await NewSeanceAsync(InDays(330), booked: true);
+        var (other, _) = await NewSeanceAsync(InDays(330));
+
+        var response = await admin.PostAsJsonAsync("/fermetures",
+            new { dateDebut = InDays(330), dateFin = InDays(330), motif = "Coach absent", activiteId = closed.ActiviteId });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var created = (await response.Content.ReadFromJsonAsync<NouvelleFermetureResponse>())!;
+        Assert.Equal(1, created.SeancesAnnulees);
+        Assert.Equal(StatutSeance.Annulee, await StatutOfAsync(closed.Id));
+        Assert.Equal(StatutSeance.Planifiee, await StatutOfAsync(other.Id));
+        await factory.Emails.NextAsync(email!);
+        var coming = (await admin.GetFromJsonAsync<FermetureResponse[]>("/fermetures"))!;
+        Assert.Contains(coming, f => f.Id == created.Id && f.ActiviteId == closed.ActiviteId && f.Activite == closed.Activite.Nom);
+
+        await Close(admin, InDays(330), InDays(330), "Vidange");
+        Assert.Equal(StatutSeance.Annulee, await StatutOfAsync(other.Id));
+        Assert.Equal(HttpStatusCode.OK, (await admin.DeleteAsync($"/fermetures/{created.Id}")).StatusCode);
+        Assert.Equal(StatutSeance.Annulee, await StatutOfAsync(closed.Id));
+    }
+
+    [Fact]
+    public async Task Closure_of_an_unknown_activity_is_refused()
+    {
+        var admin = await NewEmployeeAsync(RoleEmploye.Admin);
+
+        var response = await admin.PostAsJsonAsync("/fermetures",
+            new { dateDebut = InDays(331), dateFin = InDays(331), motif = "Travaux", activiteId = 999999999 });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(ErrorCodes.ValidationFailed, await Code(response));
+    }
+
+    [Fact]
     public async Task Closure_needs_coming_dates_in_order_and_a_reason()
     {
         var admin = await NewEmployeeAsync(RoleEmploye.Admin);

@@ -51,7 +51,9 @@ public class SeanceGenerator(IServiceScopeFactory scopes, TimeProvider time, ILo
             ) d
             WHERE c.actif AND a.actif
               AND extract(isodow FROM d.jour) = c.jour_semaine
-              AND NOT EXISTS (SELECT 1 FROM fermeture f WHERE d.jour BETWEEN f.date_debut AND f.date_fin)
+              AND NOT EXISTS (
+                  SELECT 1 FROM fermeture f
+                  WHERE d.jour BETWEEN f.date_debut AND f.date_fin AND (f.activite_id IS NULL OR f.activite_id = c.activite_id))
             ON CONFLICT (activite_id, debut) DO NOTHING
             """, ct);
     }

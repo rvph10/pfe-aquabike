@@ -1,11 +1,11 @@
 using System.Security.Claims;
 using Kineline.Api.Common;
 using Kineline.Api.Data;
+using Kineline.Api.Features.Abonnements;
 using Kineline.Api.Features.Auth;
 using Kineline.Api.Features.ListeAttente;
 using Kineline.Api.Features.Seances;
 using Kineline.Api.Infrastructure.Email;
-using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 
@@ -52,10 +52,11 @@ public static class ReservationEndpoints
         reservations.MapPost("/", Book);
         reservations.MapDelete("/{id:long}", Cancel);
 
-        // The front desk books and cancels for a client, with or without an account.
-        var frontDesk = app.MapGroup("/clients/{clientId:guid}/reservations").RequireAuthorization(Policies.Staff);
-        frontDesk.MapPost("/", BookFor);
-        frontDesk.MapDelete("/{id:long}", CancelFor);
+        // The front desk books for a client, with or without an account. Only the secretary and the admin unbook one:
+        // the student at the desk does not (client meeting of 7/12).
+        var frontDesk = app.MapGroup("/clients/{clientId:guid}/reservations");
+        frontDesk.MapPost("/", BookFor).RequireAuthorization(Policies.Staff);
+        frontDesk.MapDelete("/{id:long}", CancelFor).RequireAuthorization(Policies.Secretariat);
     }
 
     // What the client sees before confirming: places left and the pass that would be used (UC06).
@@ -237,24 +238,19 @@ public static class ReservationEndpoints
         IOptions<EmailOptions> options,
         TimeProvider time,
         CancellationToken ct) =>
-        CancelAsync(db, emails, options.Value, Roles.ClientIdOf(principal)!.Value, id, byFrontDesk: false, afterDeadline: false, time, ct);
+        CancelAsync(db, emails, options.Value, Roles.ClientIdOf(principal)!.Value, id, byFrontDesk: false, time, ct);
 
     // The front desk student keeps the client's deadline. The secretary and the admin may cancel after it,
     // until the session starts.
-    private static async Task<IResult> CancelFor(
+    private static Task<IResult> CancelFor(
         Guid clientId,
         long id,
-        ClaimsPrincipal principal,
-        IAuthorizationService authorization,
         AppDbContext db,
         EmailQueue emails,
         IOptions<EmailOptions> options,
         TimeProvider time,
-        CancellationToken ct)
-    {
-        var afterDeadline = (await authorization.AuthorizeAsync(principal, Policies.Secretariat)).Succeeded;
-        return await CancelAsync(db, emails, options.Value, clientId, id, byFrontDesk: true, afterDeadline, time, ct);
-    }
+        CancellationToken ct) =>
+        CancelAsync(db, emails, options.Value, clientId, id, byFrontDesk: true, time, ct);
 
     // The freed place goes to the first client of the waiting list.
     private static async Task<IResult> CancelAsync(
@@ -264,7 +260,6 @@ public static class ReservationEndpoints
         Guid clientId,
         long id,
         bool byFrontDesk,
-        bool afterDeadline,
         TimeProvider time,
         CancellationToken ct)
     {
@@ -280,11 +275,11 @@ public static class ReservationEndpoints
         {
             return ApiProblem.Create(StatusCodes.Status409Conflict, ErrorCodes.SessionClosed, "Cette séance a déjà commencé.");
         }
-        if (!afterDeadline && reservation.Seance.LimiteAnnulation <= time.GetUtcNow())
+        // The secretary and the admin unbook a client until the session starts.
+        if (!byFrontDesk && reservation.Seance.LimiteAnnulation <= time.GetUtcNow())
         {
-            return ApiProblem.Create(StatusCodes.Status409Conflict, ErrorCodes.CancellationClosed, byFrontDesk
-                ? "Le délai d'annulation est dépassé. Seuls la secrétaire et l'administrateur peuvent encore désinscrire ce client."
-                : "Le délai d'annulation est dépassé. Contactez l'accueil au 02 355 33 24.");
+            return ApiProblem.Create(StatusCodes.Status409Conflict, ErrorCodes.CancellationClosed,
+                "Le délai d'annulation est dépassé. Contactez l'accueil au 02 355 33 24.");
         }
 
         // Attendance can be taken in the morning for an evening session that is still open to cancellation.
@@ -317,19 +312,21 @@ public static class ReservationEndpoints
             && (clientId == null || i.ClientId != clientId), ct);
 
     // An active pass for the session's activity, valid on its day, with a session left.
-    // A pass without dates was never used: its first booking starts it today.
+    // A pass without dates was never used: its first booking starts it today, and its period skips the closures.
     // A session the centre cancels does not use a credit.
     // When several fit, the one that ends first is used, then the oldest one not started yet (UC29).
     internal static async Task<CreditResponse?> FindCreditAsync(AppDbContext db, Guid clientId, Seance seance, DateOnly today, CancellationToken ct)
     {
         var day = Brussels.DateOf(seance.Debut);
-        var daysAhead = day.DayNumber - today.DayNumber;
+        var closures = await AbonnementExtension.ClosuresAsync(db, seance.ActiviteId, today, ct);
+        var openDaysAhead = Enumerable.Range(1, Math.Max(0, day.DayNumber - today.DayNumber))
+            .Count(offset => !AbonnementExtension.IsClosed(closures, today.AddDays(offset)));
         var credit = await db.Abonnements
             .Where(a => a.ClientId == clientId
                 && a.Statut == StatutAbonnement.Actif
                 && a.Formule.ActiviteId == seance.ActiviteId
                 && ((a.DateDebut <= day && a.DateFin >= day)
-                    || (a.DateDebut == null && 7 * a.Formule.ValiditeSemaines >= daysAhead)))
+                    || (a.DateDebut == null && 7 * a.Formule.ValiditeSemaines >= openDaysAhead)))
             .Select(a => new
             {
                 a.Id,
@@ -350,6 +347,6 @@ public static class ReservationEndpoints
         return credit is null
             ? null
             : new CreditResponse(credit.Id, credit.Nom, credit.NbSeances - credit.Utilisees,
-                credit.DateFin ?? today.AddDays(7 * credit.ValiditeSemaines), credit.DateFin is not null);
+                credit.DateFin ?? AbonnementExtension.AddOpenDays(today, 7 * credit.ValiditeSemaines, closures), credit.DateFin is not null);
     }
 }

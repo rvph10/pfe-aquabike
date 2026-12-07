@@ -112,7 +112,7 @@ public class ProlongationTests(ApiFactory factory)
             new { semaines = 3, motif = "  Bassin fermé pour panne  " });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var newEnd = Today.AddDays(31);
+        var newEnd = await OpenDays.AfterAsync(factory, Today.AddDays(10), 21);
         Assert.Equal(newEnd, (await response.Content.ReadFromJsonAsync<ProlongationResponse>())!.DateFin);
         Assert.Equal(newEnd, (await CardAsync(card.Id)).DateFin);
         await using (var scope = factory.Services.CreateAsyncScope())
@@ -170,7 +170,7 @@ public class ProlongationTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var extended = await CardAsync(card.Id);
         // 2 weeks from today, today included: the days since the card ended are not lost.
-        Assert.Equal(Today.AddDays(13), extended.DateFin);
+        Assert.Equal(await OpenDays.AfterAsync(factory, Today.AddDays(-1), 14), extended.DateFin);
         Assert.Equal(StatutAbonnement.Actif, extended.Statut);
         Assert.Equal(HttpStatusCode.Created, after.StatusCode);
     }
@@ -188,7 +188,7 @@ public class ProlongationTests(ApiFactory factory)
             second.PostAsJsonAsync($"/abonnements/{card.Id}/prolongations", new { semaines = 2, motif = "Geste commercial" }));
 
         Assert.All(responses, r => Assert.Equal(HttpStatusCode.OK, r.StatusCode));
-        Assert.Equal(Today.AddDays(38), (await CardAsync(card.Id)).DateFin);
+        Assert.Equal(await OpenDays.AfterAsync(factory, Today.AddDays(10), 28), (await CardAsync(card.Id)).DateFin);
     }
 
     [Fact]
@@ -202,7 +202,7 @@ public class ProlongationTests(ApiFactory factory)
             new { semaines = 2, motif = "Geste commercial" });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(Today.AddDays(24), (await CardAsync(card.Id)).DateFin);
+        Assert.Equal(await OpenDays.AfterAsync(factory, Today.AddDays(10), 14), (await CardAsync(card.Id)).DateFin);
     }
 
     [Fact]

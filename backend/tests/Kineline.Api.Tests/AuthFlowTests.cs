@@ -99,6 +99,32 @@ public class AuthFlowTests(ApiFactory factory)
     };
 
     [Fact]
+    public async Task Minor_cannot_complete_their_profile()
+    {
+        var session = await SignIn();
+        var eighteenToday = Brussels.Today(factory.Clock).AddYears(-18);
+
+        var minor = await _client.SendAsync(Authorized(HttpMethod.Put, "/me/profile", session.AccessToken, new
+        {
+            nom = "Peeters",
+            prenom = "Lucas",
+            dateNaissance = eighteenToday.AddDays(1),
+            adresse = "Rue de la Station 12, 1480 Tubize",
+        }));
+        var adult = await _client.SendAsync(Authorized(HttpMethod.Put, "/me/profile", session.AccessToken, new
+        {
+            nom = "Peeters",
+            prenom = "Lucas",
+            dateNaissance = eighteenToday,
+            adresse = "Rue de la Station 12, 1480 Tubize",
+        }));
+
+        Assert.Equal(HttpStatusCode.BadRequest, minor.StatusCode);
+        Assert.Equal(ErrorCodes.ValidationFailed, await Code(minor));
+        Assert.Equal(HttpStatusCode.NoContent, adult.StatusCode);
+    }
+
+    [Fact]
     public async Task Profile_cannot_be_changed_once_completed()
     {
         var session = await SignIn();

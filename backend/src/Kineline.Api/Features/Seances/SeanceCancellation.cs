@@ -1,4 +1,5 @@
 using Kineline.Api.Data;
+using Kineline.Api.Features.Abonnements;
 using Kineline.Api.Infrastructure.Email;
 using Microsoft.EntityFrameworkCore;
 
@@ -12,7 +13,15 @@ public static class SeanceCancellation
 {
     // The caller locks the sessions first. Bookings stay confirmed on a cancelled session, so clients still see it
     // in their list, and a cancelled session does not count against a pass: every credit is given back.
-    public static async Task<CancelledSeances> CancelAsync(AppDbContext db, IReadOnlyList<Seance> seances, string motif, CancellationToken ct)
+    // `extendCards`: each card booked gets a week more, even for one session (client meeting of 7/12).
+    // A closure extends the cards by its own days instead.
+    public static async Task<CancelledSeances> CancelAsync(
+        AppDbContext db,
+        IReadOnlyList<Seance> seances,
+        string motif,
+        bool extendCards,
+        DateOnly today,
+        CancellationToken ct)
     {
         foreach (var seance in seances)
         {
@@ -22,6 +31,10 @@ public static class SeanceCancellation
         await db.SaveChangesAsync(ct);
 
         var ids = seances.Select(s => s.Id).ToList();
+        if (extendCards)
+        {
+            await ExtendCardsAsync(db, ids, today, ct);
+        }
         var inscrits = await db.Reservations
             .Where(r => ids.Contains(r.SeanceId) && r.Statut == StatutReservation.Confirmee)
             .Join(db.Users, r => r.ClientId, u => u.Id, (r, u) => new { r.SeanceId, u.Email, u.Prenom })
@@ -49,5 +62,23 @@ public static class SeanceCancellation
                     byId[w.Inscription.SeanceId].Debut, motif, onWaitingList: true)))
             .ToList();
         return new CancelledSeances(inscrits.Count, emails);
+    }
+
+    private static async Task ExtendCardsAsync(AppDbContext db, List<long> seanceIds, DateOnly today, CancellationToken ct)
+    {
+        var bookedCards = await db.Reservations
+            .Where(r => seanceIds.Contains(r.SeanceId) && r.Statut == StatutReservation.Confirmee)
+            .Select(r => r.AbonnementId)
+            .ToListAsync(ct);
+        var cardIds = bookedCards.Distinct().Order().ToArray();
+        // Same lock as an accepted suspension: the card's end date changes only once at a time.
+        await db.Database.ExecuteSqlAsync($"SELECT 1 FROM abonnement WHERE id = ANY({cardIds}) ORDER BY id FOR UPDATE", ct);
+        var cards = await db.Abonnements.Include(a => a.Formule).Where(a => cardIds.Contains(a.Id)).ToListAsync(ct);
+        foreach (var card in cards)
+        {
+            var closures = await AbonnementExtension.ClosuresAsync(db, card.Formule.ActiviteId, today, ct);
+            AbonnementExtension.Extend(card, 7 * bookedCards.Count(id => id == card.Id), today, closures);
+        }
+        await db.SaveChangesAsync(ct);
     }
 }

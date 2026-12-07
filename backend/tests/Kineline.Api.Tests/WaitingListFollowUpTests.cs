@@ -88,6 +88,8 @@ public class WaitingListFollowUpTests(ApiFactory factory)
             ClientId = booked,
             Formule = new Formule { ActiviteId = seance.ActiviteId, Nom = "Test", NbSeances = 10, ValiditeSemaines = 52, Prix = 100, ValableDes = Today },
             AcheteLe = factory.Clock.GetUtcNow(),
+            DateDebut = Today,
+            DateFin = Today.AddDays(7 * 52),
             NbSeances = 10,
             PrixPaye = 100,
             Statut = StatutAbonnement.Actif,

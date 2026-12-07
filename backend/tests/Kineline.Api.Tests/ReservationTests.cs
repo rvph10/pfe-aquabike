@@ -188,19 +188,20 @@ public class ReservationTests(ApiFactory factory)
         var response = await Book(http, seance.Id);
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
-        Assert.Equal(today.AddDays(35), (await response.Content.ReadFromJsonAsync<ReservationResponse>())!.Credit.DateFin);
+        var end = await OpenDays.AfterAsync(factory, today, 35, seance.ActiviteId);
+        Assert.Equal(end, (await response.Content.ReadFromJsonAsync<ReservationResponse>())!.Credit.DateFin);
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var pass = await db.Abonnements.SingleAsync(a => a.Id == abonnementId);
         Assert.Equal(today, pass.DateDebut);
-        Assert.Equal(today.AddDays(35), pass.DateFin);
+        Assert.Equal(end, pass.DateFin);
     }
 
     [Fact]
     public async Task Unused_pass_gives_no_credit_beyond_its_validity()
     {
         var (http, id) = await NewClientAsync();
-        var seance = await NewSeanceAsync(inDays: 40);
+        var seance = await NewSeanceAsync(inDays: 60);
         await AddPassAsync(id, seance.ActiviteId, started: false);
 
         var response = await Book(http, seance.Id);

@@ -12,7 +12,7 @@ import { PhoneField } from '../components/PhoneField';
 import { TextField } from '../components/TextField';
 import { Title } from '../components/Title';
 import { colors, fonts, radius, space } from '../theme';
-import { Day, today } from '../utils/dates';
+import { adultBirthLimit, Day, today } from '../utils/dates';
 
 const STEPS = 4;
 const STEP_LABELS = ['Valider mon nom', 'Valider ma date', 'Valider mon adresse', 'Terminer'];
@@ -76,7 +76,10 @@ export default function CompleteProfile() {
   const next = () => {
     setError(undefined);
     if (step === 0 && (prenom.trim() === '' || nom.trim() === '')) return setError('Indiquez votre prénom et votre nom.');
-    if (step === 1 && dateNaissance === null) return setError('Cette date ne semble pas correcte. Exemple : 14 03 1958.');
+    if (step === 1) {
+      if (dateNaissance === null) return setError('Cette date ne semble pas correcte. Exemple : 14 03 1958.');
+      if (dateNaissance > adultBirthLimit()) return setError('Il faut avoir au moins 18 ans pour vous inscrire.');
+    }
     if (step === 2 && (rue.trim() === '' || codePostal.trim() === '' || localite.trim() === ''))
       return setError('Indiquez la rue, le code postal et la localité.');
     if (step === STEPS - 1) return finish(true);

@@ -13,7 +13,7 @@ import { StaffLayout } from '../../components/StaffLayout';
 import { TextField } from '../../components/TextField';
 import { isActive } from '../../components/isActive';
 import { colors, fonts, sizes, space } from '../../theme';
-import { addDays, Day, today } from '../../utils/dates';
+import { adultBirthLimit, Day, today } from '../../utils/dates';
 
 type Next = 'file' | 'sale';
 
@@ -96,7 +96,7 @@ export default function NewClient() {
               value={dateNaissance}
               onChange={setDateNaissance}
               minimumDate={`${Number(now.slice(0, 4)) - 120}${now.slice(4)}`}
-              maximumDate={addDays(now, -1)}
+              maximumDate={adultBirthLimit()}
               initialDate="1955-01-01"
               error={errors.dateNaissance}
             />

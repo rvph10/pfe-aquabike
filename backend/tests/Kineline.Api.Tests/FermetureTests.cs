@@ -6,6 +6,7 @@ using Kineline.Api.Common;
 using Kineline.Api.Data;
 using Kineline.Api.Features.Auth;
 using Kineline.Api.Features.Fermetures;
+using Kineline.Api.Features.Reservations;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -145,6 +146,125 @@ public class FermetureTests(ApiFactory factory)
 
         var coming = (await admin.GetFromJsonAsync<FermetureResponse[]>("/fermetures"))!;
         Assert.Contains(coming, f => f.Id == created.Id && f.DateDebut == InDays(300) && f.Motif == "Vidange du bassin");
+    }
+
+    [Fact]
+    public async Task Closure_of_one_activity_leaves_the_others_planned()
+    {
+        var admin = await NewEmployeeAsync(RoleEmploye.Admin);
+        var (closed, email) = await NewSeanceAsync(InDays(330), booked: true);
+        var (other, _) = await NewSeanceAsync(InDays(330));
+
+        var response = await admin.PostAsJsonAsync("/fermetures",
+            new { dateDebut = InDays(330), dateFin = InDays(330), motif = "Coach absent", activiteId = closed.ActiviteId });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var created = (await response.Content.ReadFromJsonAsync<NouvelleFermetureResponse>())!;
+        Assert.Equal(1, created.SeancesAnnulees);
+        Assert.Equal(StatutSeance.Annulee, await StatutOfAsync(closed.Id));
+        Assert.Equal(StatutSeance.Planifiee, await StatutOfAsync(other.Id));
+        await factory.Emails.NextAsync(email!);
+        var coming = (await admin.GetFromJsonAsync<FermetureResponse[]>("/fermetures"))!;
+        Assert.Contains(coming, f => f.Id == created.Id && f.ActiviteId == closed.ActiviteId && f.Activite == closed.Activite.Nom);
+
+        await Close(admin, InDays(330), InDays(330), "Vidange");
+        Assert.Equal(StatutSeance.Annulee, await StatutOfAsync(other.Id));
+        Assert.Equal(HttpStatusCode.OK, (await admin.DeleteAsync($"/fermetures/{created.Id}")).StatusCode);
+        Assert.Equal(StatutSeance.Annulee, await StatutOfAsync(closed.Id));
+    }
+
+    [Fact]
+    public async Task Closure_of_an_unknown_activity_is_refused()
+    {
+        var admin = await NewEmployeeAsync(RoleEmploye.Admin);
+
+        var response = await admin.PostAsJsonAsync("/fermetures",
+            new { dateDebut = InDays(331), dateFin = InDays(331), motif = "Travaux", activiteId = 999999999 });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(ErrorCodes.ValidationFailed, await Code(response));
+    }
+
+    // A new client's 5-week card for the activity, started a week ago unless `dateFin` is null.
+    private async Task<(long Id, string Email)> NewCardAsync(long activiteId, DateOnly? dateFin)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        var today = Brussels.Today(factory.Clock);
+        var email = $"{Guid.NewGuid():N}@example.com";
+        var user = new Utilisateur
+        {
+            UserName = email,
+            Email = email,
+            EmailConfirmed = true,
+            CreeLe = factory.Clock.GetUtcNow(),
+            Client = new Client { DateNaissance = new DateOnly(1980, 1, 1), Adresse = "Tubize", DateInscription = today },
+        };
+        await scope.ServiceProvider.GetRequiredService<UserManager<Utilisateur>>().CreateAsync(user);
+        var card = new Abonnement
+        {
+            ClientId = user.Id,
+            Formule = new Formule { ActiviteId = activiteId, Nom = "10 séances", NbSeances = 10, ValiditeSemaines = 5, Prix = 105, ValableDes = today },
+            AcheteLe = factory.Clock.GetUtcNow(),
+            DateDebut = dateFin is null ? null : today.AddDays(-7),
+            DateFin = dateFin,
+            NbSeances = 10,
+            PrixPaye = 105,
+            Statut = StatutAbonnement.Actif,
+        };
+        db.Abonnements.Add(card);
+        await db.SaveChangesAsync();
+        return (card.Id, email);
+    }
+
+    private async Task<DateOnly?> DateFinOfAsync(long cardId)
+    {
+        await using var scope = factory.Services.CreateAsyncScope();
+        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+        return await db.Abonnements.Where(a => a.Id == cardId).Select(a => a.DateFin).SingleAsync();
+    }
+
+    private static Task<HttpResponseMessage> CloseActivity(HttpClient http, DateOnly debut, DateOnly fin, long activiteId) =>
+        http.PostAsJsonAsync("/fermetures", new { dateDebut = debut, dateFin = fin, motif = "Coach absent", activiteId });
+
+    [Fact]
+    public async Task Closure_gives_the_running_cards_the_days_they_lose()
+    {
+        var admin = await NewEmployeeAsync(RoleEmploye.Admin);
+        var (seance, _) = await NewSeanceAsync(InDays(340));
+        var (other, _) = await NewSeanceAsync(InDays(340));
+        var (covering, _) = await NewCardAsync(seance.ActiviteId, InDays(400));
+        var (endingDuring, _) = await NewCardAsync(seance.ActiviteId, InDays(341));
+        var (notStarted, _) = await NewCardAsync(seance.ActiviteId, null);
+        var (otherActivity, _) = await NewCardAsync(other.ActiviteId, InDays(400));
+
+        Assert.Equal(HttpStatusCode.OK, (await CloseActivity(admin, InDays(340), InDays(343), seance.ActiviteId)).StatusCode);
+
+        Assert.Equal(InDays(404), await DateFinOfAsync(covering));
+        // 2 of its days were closed: it gets them back after the closure.
+        Assert.Equal(InDays(345), await DateFinOfAsync(endingDuring));
+        Assert.Null(await DateFinOfAsync(notStarted));
+        Assert.Equal(InDays(400), await DateFinOfAsync(otherActivity));
+
+        // Days already closed are not given twice.
+        Assert.Equal(HttpStatusCode.OK, (await Close(admin, InDays(342), InDays(344))).StatusCode);
+        Assert.Equal(InDays(405), await DateFinOfAsync(covering));
+    }
+
+    [Fact]
+    public async Task A_card_starting_counts_the_closures_of_its_period()
+    {
+        var admin = await NewEmployeeAsync(RoleEmploye.Admin);
+        var (seance, _) = await NewSeanceAsync(InDays(20));
+        Assert.Equal(HttpStatusCode.OK, (await CloseActivity(admin, InDays(10), InDays(16), seance.ActiviteId)).StatusCode);
+        var (_, email) = await NewCardAsync(seance.ActiviteId, null);
+        var client = await SignInAsync(email);
+
+        var credit = (await client.GetFromJsonAsync<SeanceResponse>($"/seances/{seance.Id}"))!.Credit!;
+
+        Assert.False(credit.Demarree);
+        Assert.Equal(await OpenDays.AfterAsync(factory, InDays(0), 35, seance.ActiviteId), credit.DateFin);
+        Assert.True(credit.DateFin >= InDays(35 + 7));
     }
 
     [Fact]

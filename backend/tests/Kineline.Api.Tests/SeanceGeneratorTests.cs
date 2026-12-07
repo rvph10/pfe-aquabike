@@ -14,6 +14,7 @@ public class SeanceGeneratorTests(ApiFactory factory)
     {
         var day = Brussels.Today(factory.Clock).AddDays(1);
         var closed = day.AddDays(7);
+        var otherActivityClosed = day.AddDays(14);
         var closedLast = day.AddDays(7 * (SeanceGenerator.WeeksAhead - 1));
         var activite = new Activite { Nom = $"Test {Guid.NewGuid():N}", Capacite = 12 };
         await using (var scope = factory.Services.CreateAsyncScope())
@@ -29,7 +30,14 @@ public class SeanceGeneratorTests(ApiFactory factory)
             });
             db.Fermetures.AddRange(
                 new Fermeture { DateDebut = closed, DateFin = closed, Motif = "Test" },
-                new Fermeture { DateDebut = closedLast, DateFin = closedLast, Motif = "Test" });
+                new Fermeture { DateDebut = closedLast, DateFin = closedLast, Motif = "Test" },
+                new Fermeture
+                {
+                    DateDebut = otherActivityClosed,
+                    DateFin = otherActivityClosed,
+                    Motif = "Test",
+                    Activite = new Activite { Nom = $"Test {Guid.NewGuid():N}", Capacite = 12 },
+                });
             await db.SaveChangesAsync();
         }
 
@@ -45,10 +53,11 @@ public class SeanceGeneratorTests(ApiFactory factory)
             var fermetures = await db.Fermetures.ToListAsync();
             var expected = Enumerable.Range(0, SeanceGenerator.WeeksAhead)
                 .Select(week => day.AddDays(7 * week))
-                .Where(d => !fermetures.Any(f => d >= f.DateDebut && d <= f.DateFin));
+                .Where(d => !fermetures.Any(f => (f.ActiviteId == null || f.ActiviteId == activite.Id) && d >= f.DateDebut && d <= f.DateFin));
 
             Assert.DoesNotContain(closed, expected);
             Assert.DoesNotContain(closedLast, expected);
+            Assert.Contains(otherActivityClosed, expected);
             Assert.Equal(expected, seances.Select(s => Brussels.DateOf(s.Debut)));
             var first = seances[0];
             Assert.Equal(new TimeOnly(18, 30), TimeOnly.FromDateTime(TimeZoneInfo.ConvertTime(first.Debut, Brussels.Zone).DateTime));

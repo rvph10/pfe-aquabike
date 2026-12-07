@@ -259,6 +259,10 @@ namespace Kineline.Api.Data.Migrations
 
                     NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(b.Property<long>("Id"));
 
+                    b.Property<long?>("ActiviteId")
+                        .HasColumnType("bigint")
+                        .HasColumnName("activite_id");
+
                     b.Property<DateOnly>("DateDebut")
                         .HasColumnType("date")
                         .HasColumnName("date_debut");
@@ -274,6 +278,9 @@ namespace Kineline.Api.Data.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_fermeture");
+
+                    b.HasIndex("ActiviteId")
+                        .HasDatabaseName("ix_fermeture_activite_id");
 
                     b.ToTable("fermeture", null, t =>
                         {
@@ -1038,6 +1045,17 @@ namespace Kineline.Api.Data.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_employe_utilisateur_utilisateur_id");
+                });
+
+            modelBuilder.Entity("Kineline.Api.Data.Fermeture", b =>
+                {
+                    b.HasOne("Kineline.Api.Data.Activite", "Activite")
+                        .WithMany()
+                        .HasForeignKey("ActiviteId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_fermeture_activite_activite_id");
+
+                    b.Navigation("Activite");
                 });
 
             modelBuilder.Entity("Kineline.Api.Data.Formule", b =>

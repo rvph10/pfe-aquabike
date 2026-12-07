@@ -15,6 +15,9 @@ public class Utilisateur : IdentityUser<Guid>
 
 public class Client
 {
+    // The centre only takes adults (client meeting of 7/12).
+    public const int AgeMinimum = 18;
+
     public Guid UtilisateurId { get; set; }
     public DateOnly DateNaissance { get; set; }
     public string Adresse { get; set; } = "";

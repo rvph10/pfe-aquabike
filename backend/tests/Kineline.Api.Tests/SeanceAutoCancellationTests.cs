@@ -169,7 +169,9 @@ public class SeanceAutoCancellationTests(ApiFactory factory)
         Assert.Contains("annulée", (await factory.Emails.NextAsync(email)).Subject);
 
         var http = await SignInAsync(email);
-        Assert.Equal(10, (await http.GetFromJsonAsync<AbonnementResponse[]>("/abonnements"))!.Single().SeancesRestantes);
+        var card = (await http.GetFromJsonAsync<AbonnementResponse[]>("/abonnements"))!.Single();
+        Assert.Equal(10, card.SeancesRestantes);
+        Assert.Equal(await OpenDays.AfterAsync(factory, Today.AddDays(30), 7), card.DateFin);
         Assert.True(Assert.Single((await http.GetFromJsonAsync<MyReservation[]>("/reservations"))!).SeanceAnnulee);
     }
 

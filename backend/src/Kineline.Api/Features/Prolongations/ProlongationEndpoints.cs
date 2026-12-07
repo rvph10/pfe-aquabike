@@ -61,7 +61,8 @@ public static class ProlongationEndpoints
         }
 
         var weeks = request.Semaines!.Value;
-        AbonnementExtension.Extend(card, weeks, Brussels.Today(time));
+        var today = Brussels.Today(time);
+        AbonnementExtension.Extend(card, 7 * weeks, today, await AbonnementExtension.ClosuresAsync(db, card.Formule.ActiviteId, today, ct));
         db.Prolongations.Add(new Prolongation
         {
             AbonnementId = card.Id,

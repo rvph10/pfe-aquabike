@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { HostInstance, Modal, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View, ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
+import { useSeanceAlerts } from '../alerts/SeanceAlerts';
 import { isStaff, isStaffOnly, useAuth } from '../auth/AuthProvider';
 import { useCart } from '../cart/CartProvider';
 import { colors, fonts, sizes, space } from '../theme';
@@ -34,6 +35,8 @@ export function AppHeader() {
   const { status, roles } = useAuth();
   const { width } = useWindowDimensions();
   const { top } = useSafeAreaInsets();
+  const { offers, cancelled } = useSeanceAlerts();
+  const alerts = offers + cancelled;
   const wide = width >= WIDE;
   const signedIn = status === 'signedIn';
   const tabs: readonly { label: string; href: string }[] = [
@@ -45,18 +48,24 @@ export function AppHeader() {
     <View role="navigation" style={[styles.nav, !wide && styles.navNarrow]}>
       {tabs.map((tab) => {
         const active = pathname === tab.href;
+        const badge = tab.href === '/mes-reservations' ? alerts : 0;
         return (
           <Pressable
             key={tab.href}
             accessibilityRole="link"
+            accessibilityLabel={badge > 0 ? `${tab.label}, ${badge} à voir` : undefined}
             aria-selected={active}
             onPress={() => router.navigate(tab.href)}
             style={(state) => [styles.tab, active ? styles.tabActive : isHovered(state) && styles.tabHovered]}
           >
             {(state) => (
-              <Text style={[styles.tabLabel, isHovered(state) && styles.tabLabelHovered, active && styles.tabLabelActive]}>
-                {tab.label}
-              </Text>
+              <View style={styles.tabContent}>
+                <Text style={[styles.tabLabel, isHovered(state) && styles.tabLabelHovered, active && styles.tabLabelActive]}>
+                  {tab.label}
+                </Text>
+                {/* Red while a place waits for an answer, as it expires; orange for cancellations only. */}
+                {badge > 0 && <Text style={[styles.alertBadge, offers > 0 ? styles.alertUrgent : styles.alertNotice]}>{badge}</Text>}
+              </View>
             )}
           </Pressable>
         );
@@ -224,6 +233,11 @@ const styles = StyleSheet.create({
     borderBottomWidth: 3,
     borderBottomColor: 'transparent',
   },
+  tabContent: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.s,
+  },
   tabActive: {
     borderBottomColor: colors.primary,
   },
@@ -269,6 +283,21 @@ const styles = StyleSheet.create({
     fontSize: 12,
     color: colors.primary,
     backgroundColor: colors.accent,
+  },
+  alertBadge: {
+    minWidth: 22,
+    paddingHorizontal: space.xs,
+    paddingVertical: 2,
+    textAlign: 'center',
+    fontFamily: fonts.bold,
+    fontSize: 12,
+    color: colors.surface,
+  },
+  alertUrgent: {
+    backgroundColor: colors.error,
+  },
+  alertNotice: {
+    backgroundColor: colors.warning,
   },
   accountButton: {
     minHeight: sizes.touch,

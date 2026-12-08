@@ -6,6 +6,7 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { Platform } from 'react-native';
 
+import { SeanceAlertsProvider } from '../alerts/SeanceAlerts';
 import { AuthProvider, isSecretariat, isStaff, useAuth } from '../auth/AuthProvider';
 import { CartProvider } from '../cart/CartProvider';
 import { CartButton } from '../components/CartButton';
@@ -33,11 +34,13 @@ export default function RootLayout() {
 
   return (
     <AuthProvider>
-      <CartProvider>
-        <Screens />
-        {Platform.OS === 'web' && <CartButton />}
-        {Platform.OS === 'web' && <CartDrawer />}
-      </CartProvider>
+      <SeanceAlertsProvider>
+        <CartProvider>
+          <Screens />
+          {Platform.OS === 'web' && <CartButton />}
+          {Platform.OS === 'web' && <CartDrawer />}
+        </CartProvider>
+      </SeanceAlertsProvider>
     </AuthProvider>
   );
 }

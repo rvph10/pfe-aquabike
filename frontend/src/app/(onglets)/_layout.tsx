@@ -1,5 +1,6 @@
 import { NativeTabs } from 'expo-router/native-tabs';
 
+import { useSeanceAlerts } from '../../alerts/SeanceAlerts';
 import { colors, fonts } from '../../theme';
 
 // Started without a link, the app opens on the planning rather than on the prices.
@@ -40,8 +41,12 @@ const tabs = [
 ];
 
 export default function TabsLayout() {
+  const { offers, cancelled } = useSeanceAlerts();
+  const badge = offers + cancelled;
   return (
     <NativeTabs
+      // Red while a place waits for an answer, as it expires; orange for cancellations only.
+      badgeBackgroundColor={offers > 0 ? colors.error : colors.warning}
       tintColor={colors.primary}
       iconColor={{ default: colors.muted, selected: colors.primary }}
       labelStyle={{
@@ -53,6 +58,7 @@ export default function TabsLayout() {
         <NativeTabs.Trigger key={tab.name} name={tab.name}>
           <NativeTabs.Trigger.Label>{tab.label}</NativeTabs.Trigger.Label>
           <NativeTabs.Trigger.Icon src={{ default: tab.icon, selected: tab.selected }} />
+          {tab.name === 'mes-reservations' && badge > 0 && <NativeTabs.Trigger.Badge>{String(badge)}</NativeTabs.Trigger.Badge>}
         </NativeTabs.Trigger>
       ))}
     </NativeTabs>

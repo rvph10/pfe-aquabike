@@ -69,7 +69,7 @@ function Screens() {
       <Stack.Protected guard={app ? signedIn && !profileRequired : !signedIn || !profileRequired} redirectTo={fallback}>
         <Stack.Screen name="(onglets)" />
       </Stack.Protected>
-      {/* Opened from an email: the link itself proves who it is for. */}
+      {/* Opened from an email: signed out, the page asks to sign in, then the API checks the offer is the client's. */}
       <Stack.Protected guard={!signedIn || !profileRequired} redirectTo={fallback}>
         <Stack.Screen name="place/[jeton]" options={{ ...pushed, title: 'Place libérée' }} />
       </Stack.Protected>

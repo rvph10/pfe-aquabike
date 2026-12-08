@@ -2,6 +2,7 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
+import { cancelledIds, useSeanceAlerts, WaitingEntry } from '../../../alerts/SeanceAlerts';
 import { agendaUrl, api, ApiError } from '../../../api/client';
 import { AppHeader } from '../../../components/AppHeader';
 import { Button } from '../../../components/Button';
@@ -10,6 +11,7 @@ import { CartButtonSpacer } from '../../../components/CartButton';
 import { LinkButton } from '../../../components/LinkButton';
 import { Paragraph } from '../../../components/Paragraph';
 import { SeanceDialog } from '../../../components/SeanceDialog';
+import { SectionTitle } from '../../../components/SectionTitle';
 import { Tag } from '../../../components/Tag';
 import { Title } from '../../../components/Title';
 import { colors, fonts, sizes, space } from '../../../theme';
@@ -35,9 +37,16 @@ type Reservation = {
 
 type Tab = 'coming' | 'past';
 
-// C4 (UC07, UC08): the client's bookings, and cancelling one before its deadline.
+// "1re", "2e": the client's place on a waiting list.
+function ordinal(position: number): string {
+  return position === 1 ? '1re' : `${position}e`;
+}
+
+// C4 (UC07, UC08): the client's bookings, and cancelling one before its deadline,
+// then the waiting lists they are on, where a place offered is taken or refused.
 export default function MyReservationsScreen() {
   const router = useRouter();
+  const { refresh, markSeen } = useSeanceAlerts();
   const { width } = useWindowDimensions();
   const wide = width >= WIDE;
   const [reservations, setReservations] = useState<Reservation[]>();
@@ -47,22 +56,68 @@ export default function MyReservationsScreen() {
   const [cancelling, setCancelling] = useState(false);
   const [message, setMessage] = useState<{ text: string; error: boolean }>();
   const [attempt, setAttempt] = useState(0);
+  const [waiting, setWaiting] = useState<WaitingEntry[]>([]);
+  const [taking, setTaking] = useState<number>();
+  const [leaving, setLeaving] = useState<WaitingEntry>();
+  const [leaveBusy, setLeaveBusy] = useState(false);
 
   useFocusEffect(
     useCallback(() => {
       const controller = new AbortController();
-      api<Reservation[]>('/reservations', { signal: controller.signal }).then(
-        (data) => {
+      Promise.all([
+        api<Reservation[]>('/reservations', { signal: controller.signal }),
+        api<WaitingEntry[]>('/liste-attente', { signal: controller.signal }),
+      ]).then(
+        ([data, lists]) => {
           setReservations(data);
+          setWaiting(lists);
           setLoadError(undefined);
+          // Shown on this page: the cancellations no longer count in the tab's badge.
+          markSeen(cancelledIds(data));
         },
         (failure: ApiError) => {
           if (!controller.signal.aborted) setLoadError(failure.message);
         },
       );
       return () => controller.abort();
-    }, [attempt]),
+    }, [attempt, markSeen]),
   );
+
+  const reload = () => {
+    setAttempt((count) => count + 1);
+    refresh();
+  };
+
+  const take = async (entry: WaitingEntry) => {
+    setMessage(undefined);
+    setTaking(entry.seanceId);
+    try {
+      await api(`/seances/${entry.seanceId}/liste-attente/confirmer`, { method: 'POST' });
+      setMessage({ text: `Place réservée : ${entry.activite}, ${formatLongDay(dayOf(entry.debut)).toLowerCase()} à ${formatTime(entry.debut)}.`, error: false });
+    } catch (failure) {
+      setMessage({ text: (failure as ApiError).message, error: true });
+    } finally {
+      setTaking(undefined);
+      reload();
+    }
+  };
+
+  const leave = async (entry: WaitingEntry) => {
+    setLeaveBusy(true);
+    try {
+      await api(`/seances/${entry.seanceId}/liste-attente`, { method: 'DELETE' });
+      setMessage({
+        text: entry.statut === 'place_proposee' ? 'Place refusée : elle est proposée à la personne suivante.' : "Vous avez quitté la liste d'attente.",
+        error: false,
+      });
+      setLeaving(undefined);
+      reload();
+    } catch (failure) {
+      setMessage({ text: (failure as ApiError).message, error: true });
+    } finally {
+      setLeaveBusy(false);
+    }
+  };
 
   const cancel = async (reservation: Reservation) => {
     setCancelling(true);
@@ -70,7 +125,7 @@ export default function MyReservationsScreen() {
       await api(`/reservations/${reservation.id}`, { method: 'DELETE' });
       setMessage({ text: `Réservation annulée. La séance revient sur votre carte ${reservation.activite}.`, error: false });
       setConfirming(undefined);
-      setAttempt((count) => count + 1);
+      reload();
     } catch (failure) {
       setMessage({ text: (failure as ApiError).message, error: true });
     } finally {
@@ -83,6 +138,20 @@ export default function MyReservationsScreen() {
   const past = (reservations?.filter((reservation) => new Date(reservation.fin) <= now) ?? []).reverse();
   const shown = tab === 'coming' ? coming : past;
   const labels = ['Date', 'Activité', 'Horaire', ...(tab === 'coming' ? ['Annulation', 'Délai'] : [])];
+  const offers = waiting.filter((entry) => entry.statut === 'place_proposee');
+  const queued = waiting.filter((entry) => entry.statut === 'en_attente');
+  const waitingItem = (entry: WaitingEntry) => (
+    <WaitingItem
+      key={entry.seanceId}
+      entry={entry}
+      busy={taking === entry.seanceId}
+      onTake={() => take(entry)}
+      onLeave={() => {
+        setMessage(undefined);
+        setLeaving(entry);
+      }}
+    />
+  );
   const column = (index: number) => (index === labels.length - 1 ? styles.colFill : COLUMNS[index]);
 
   const cancelArea = (reservation: Reservation) => (
@@ -112,6 +181,19 @@ export default function MyReservationsScreen() {
             {message.text}
           </Text>
         )}
+        {message?.error === true && confirming === undefined && leaving === undefined && (
+          <Text role="alert" style={styles.error}>
+            {message.text}
+          </Text>
+        )}
+
+        {tab === 'coming' && offers.length > 0 && (
+          <View style={styles.offerBox}>
+            <Tag label={offers.length === 1 ? 'Place à confirmer' : `${offers.length} places à confirmer`} />
+            {offers.map(waitingItem)}
+            <Text style={styles.small}>Sans réponse avant l'heure indiquée, la place est proposée à la personne suivante.</Text>
+          </View>
+        )}
 
         {loadError !== undefined && reservations === undefined ? (
           <View style={styles.empty}>
@@ -123,14 +205,16 @@ export default function MyReservationsScreen() {
         ) : reservations === undefined ? (
           <Paragraph>Chargement de vos réservations…</Paragraph>
         ) : shown.length === 0 ? (
-          <View style={styles.empty}>
-            <Paragraph>{tab === 'coming' ? "Vous n'avez pas de réservation à venir." : "Vous n'avez pas encore de séance passée."}</Paragraph>
-            {tab === 'coming' && (
-              <View style={styles.inlineButton}>
-                <Button label="Voir le planning" onPress={() => router.push('/planning')} />
-              </View>
-            )}
-          </View>
+          tab === 'coming' && waiting.length > 0 ? null : (
+            <View style={styles.empty}>
+              <Paragraph>{tab === 'coming' ? "Vous n'avez pas de réservation à venir." : "Vous n'avez pas encore de séance passée."}</Paragraph>
+              {tab === 'coming' && (
+                <View style={styles.inlineButton}>
+                  <Button label="Voir le planning" onPress={() => router.push('/planning')} />
+                </View>
+              )}
+            </View>
+          )
         ) : wide ? (
           <View style={styles.table}>
             <View style={[styles.tableRow, styles.tableHead]}>
@@ -194,6 +278,13 @@ export default function MyReservationsScreen() {
             ))}
           </View>
         )}
+        {reservations !== undefined && tab === 'coming' && queued.length > 0 && (
+          <View style={styles.waiting}>
+            <SectionTitle>{`Liste d'attente · ${queued.length}`}</SectionTitle>
+            <View>{queued.map(waitingItem)}</View>
+            <Text style={styles.small}>Si une place se libère, nous vous prévenons par email et elle vous est gardée quelques heures.</Text>
+          </View>
+        )}
         <CartButtonSpacer />
       </ScrollView>
 
@@ -216,6 +307,61 @@ export default function MyReservationsScreen() {
           }}
         />
       )}
+
+      {leaving !== undefined && (
+        <SeanceDialog
+          tag="Liste d'attente"
+          title={leaving.statut === 'place_proposee' ? 'Refuser cette place ?' : "Quitter la liste d'attente ?"}
+          confirmLabel={leaving.statut === 'place_proposee' ? 'Oui, refuser' : 'Oui, quitter'}
+          activite={leaving.activite}
+          debut={leaving.debut}
+          fin={leaving.fin}
+          note={
+            leaving.statut === 'place_proposee'
+              ? 'La place est proposée à la personne suivante sur la liste.'
+              : 'Vous ne serez plus prévenu si une place se libère.'
+          }
+          keepLabel={leaving.statut === 'place_proposee' ? 'Garder la place' : 'Rester sur la liste'}
+          busy={leaveBusy}
+          error={message?.error ? message.text : undefined}
+          onConfirm={() => leave(leaving)}
+          onClose={() => {
+            setLeaving(undefined);
+            setMessage(undefined);
+          }}
+        />
+      )}
+    </View>
+  );
+}
+
+// A session the client waits for: their place in the list, or the place offered and the time to answer by.
+function WaitingItem({ entry, busy, onTake, onLeave }: { entry: WaitingEntry; busy: boolean; onTake: () => void; onLeave: () => void }) {
+  const day = dayOf(entry.debut);
+  const offered = entry.statut === 'place_proposee';
+  return (
+    <View style={styles.item}>
+      <View style={styles.dayBox}>
+        <Text style={styles.dayName}>{formatWeekday(day)}</Text>
+        <Text style={styles.dayNumber}>{formatDayNumber(day)}</Text>
+      </View>
+      <View style={styles.itemText}>
+        <Tag label={entry.activite} tone="soft" />
+        <Text style={styles.text}>
+          {formatLongDay(day)} · {formatTime(entry.debut)} à {formatTime(entry.fin)}
+        </Text>
+        <Text style={offered ? styles.offered : styles.position}>
+          {offered && entry.expireLe !== null
+            ? `Répondez avant le ${formatDeadline(entry.expireLe)}`
+            : `${ordinal(entry.position ?? 1)} sur la liste`}
+        </Text>
+        {offered && (
+          <View style={styles.inlineButton}>
+            <Button label="Prendre la place" loading={busy} onPress={onTake} />
+          </View>
+        )}
+        <LinkButton label={offered ? 'Refuser la place' : 'Quitter la liste'} onPress={onLeave} />
+      </View>
     </View>
   );
 }
@@ -429,5 +575,26 @@ const styles = StyleSheet.create({
   itemText: {
     flex: 1,
     gap: space.xs,
+  },
+  waiting: {
+    gap: space.s,
+  },
+  // The only framed block of the page: a place offered expires, it must not be missed.
+  offerBox: {
+    gap: space.s,
+    padding: space.xl,
+    borderWidth: sizes.border,
+    borderColor: colors.primary,
+  },
+  position: {
+    fontFamily: fonts.semibold,
+    fontSize: 14,
+    color: colors.primary,
+  },
+  offered: {
+    fontFamily: fonts.semibold,
+    fontSize: 14,
+    lineHeight: 20,
+    color: colors.error,
   },
 });

@@ -10,6 +10,7 @@ import { isActive } from '../../../components/isActive';
 import { SectionTitle } from '../../../components/SectionTitle';
 import { colors, fonts, radius, sizes, space } from '../../../theme';
 import { dayOf, formatDayNumber, formatDeadline, formatLongDay, formatTime, formatWeekday, today } from '../../../utils/dates';
+import { ordinal } from '../../../utils/ordinal';
 
 type Reservation = {
   id: number;
@@ -22,11 +23,6 @@ type Reservation = {
 };
 
 type Tab = 'coming' | 'past';
-
-// "1re", "2e": the client's place on a waiting list.
-function ordinal(position: number): string {
-  return position === 1 ? '1re' : `${position}e`;
-}
 
 // The phone version of C4 (UC07, UC08): the client's sessions, one line each, cancelled from the line itself,
 // then the waiting lists they are on, where a place offered is taken or refused.

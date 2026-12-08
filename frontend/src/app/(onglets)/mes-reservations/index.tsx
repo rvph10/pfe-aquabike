@@ -16,6 +16,7 @@ import { Tag } from '../../../components/Tag';
 import { Title } from '../../../components/Title';
 import { colors, fonts, sizes, space } from '../../../theme';
 import { dayOf, formatDayNumber, formatDeadline, formatLongDay, formatTime, formatWeekday, today } from '../../../utils/dates';
+import { ordinal } from '../../../utils/ordinal';
 
 const WIDE = 900;
 // Non-breaking spaces: the number must not be split across two lines.
@@ -36,11 +37,6 @@ type Reservation = {
 };
 
 type Tab = 'coming' | 'past';
-
-// "1re", "2e": the client's place on a waiting list.
-function ordinal(position: number): string {
-  return position === 1 ? '1re' : `${position}e`;
-}
 
 // C4 (UC07, UC08): the client's bookings, and cancelling one before its deadline,
 // then the waiting lists they are on, where a place offered is taken or refused.

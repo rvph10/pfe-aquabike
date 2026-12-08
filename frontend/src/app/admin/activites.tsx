@@ -404,14 +404,20 @@ function SlotWeek({ activite, onChanged }: { activite: Activite; onChanged: () =
         ) : selected === undefined ? (
           <Paragraph>Choisissez un créneau pour modifier son délai d'annulation ou l'arrêter.</Paragraph>
         ) : (
-          <SlotPanel key={selected.id} creneau={selected} onChanged={onChanged} />
+          <SlotPanel
+            key={selected.id}
+            creneau={selected}
+            lastOnline={activite.actif && selected.actif && activite.creneaux.filter((creneau) => creneau.actif).length === 1}
+            onChanged={onChanged}
+          />
         )}
       </View>
     </View>
   );
 }
 
-function SlotPanel({ creneau, onChanged }: { creneau: Creneau; onChanged: () => void }) {
+// `lastOnline`: the only running slot of an online activity. Stopping it takes the activity offline.
+function SlotPanel({ creneau, lastOnline, onChanged }: { creneau: Creneau; lastOnline: boolean; onChanged: () => void }) {
   const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -448,6 +454,9 @@ function SlotPanel({ creneau, onChanged }: { creneau: Creneau; onChanged: () => 
       </Text>
       {!creneau.actif && <Tag label="Arrêté" tone="neutral" />}
       <Text style={styles.small}>{deadlineLabel(creneau)}</Text>
+      {lastOnline && (
+        <Text style={styles.small}>C'est le dernier créneau : si vous l'arrêtez, l'activité passe hors ligne.</Text>
+      )}
       <View style={styles.actions}>
         {creneau.actif && <LinkButton label="Modifier le délai" onPress={() => setEditing(true)} />}
         <LinkButton label={creneau.actif ? 'Arrêter le créneau' : 'Reprendre le créneau'} onPress={toggle} />

@@ -223,6 +223,18 @@ public static class ActiviteEndpoints
         creneau.Actif = request.Actif;
         await db.SaveChangesAsync(ct);
         await ComingSeances.FollowCreneauAsync(db, creneau, now, ct);
+        // Online without a slot, clients would see an activity they cannot book. Resuming a slot leaves the activity
+        // offline: the admin puts it back online.
+        if (!creneau.Actif && !await db.Creneaux.AnyAsync(c => c.ActiviteId == creneau.ActiviteId && c.Actif, ct))
+        {
+            var activite = await db.Activites.SingleAsync(a => a.Id == creneau.ActiviteId, ct);
+            if (activite.Actif)
+            {
+                activite.Actif = false;
+                await db.SaveChangesAsync(ct);
+                await ComingSeances.FollowActiviteAsync(db, activite, activite.Capacite, now, ct);
+            }
+        }
         await transaction.CommitAsync(ct);
 
         await generator.GenerateAsync(ct);

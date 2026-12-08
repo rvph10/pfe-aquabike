@@ -203,7 +203,8 @@ public class ActiviteTests(ApiFactory factory)
     public async Task Stopped_slot_keeps_only_its_booked_sessions_and_comes_back_when_reactivated()
     {
         var admin = await NewEmployeeAsync(RoleEmploye.Admin);
-        var (_, creneauId) = await CreateOnlineAsync(admin, $"Aquazen {Guid.NewGuid():N}");
+        var (activiteId, creneauId) = await CreateOnlineAsync(admin, $"Aquazen {Guid.NewGuid():N}");
+        await CreateAsync(admin, $"/activites/{activiteId}/creneaux", Creneau("11:00:00"));
         var planned = await ComingSeancesAsync(creneauId);
         await BookAsync(planned[0]);
 
@@ -214,6 +215,26 @@ public class ActiviteTests(ApiFactory factory)
 
         await admin.PutAsJsonAsync($"/creneaux/{creneauId}", new { joursAvantLimite = 1, heureLimite = "20:00:00", actif = true });
         Assert.Equal(planned.Count, (await ComingSeancesAsync(creneauId)).Count);
+    }
+
+    [Fact]
+    public async Task Stopping_the_last_slot_takes_the_activity_offline()
+    {
+        var admin = await NewEmployeeAsync(RoleEmploye.Admin);
+        var (activiteId, creneauId) = await CreateOnlineAsync(admin, $"Aquazen {Guid.NewGuid():N}");
+        var planned = await ComingSeancesAsync(creneauId);
+        await BookAsync(planned[0]);
+
+        var stop = await admin.PutAsJsonAsync($"/creneaux/{creneauId}", new { joursAvantLimite = 1, heureLimite = "20:00:00", actif = false });
+        Assert.Equal(HttpStatusCode.NoContent, stop.StatusCode);
+
+        Assert.False((await admin.GetFromJsonAsync<ActiviteResponse[]>("/activites"))!.Single(a => a.Id == activiteId).Actif);
+        var kept = Assert.Single(await ComingSeancesAsync(creneauId));
+        Assert.Equal(planned[0].Id, kept.Id);
+        Assert.Equal(StatutSeance.Planifiee, kept.Statut);
+
+        await admin.PutAsJsonAsync($"/creneaux/{creneauId}", new { joursAvantLimite = 1, heureLimite = "20:00:00", actif = true });
+        Assert.False((await admin.GetFromJsonAsync<ActiviteResponse[]>("/activites"))!.Single(a => a.Id == activiteId).Actif);
     }
 
     [Fact]

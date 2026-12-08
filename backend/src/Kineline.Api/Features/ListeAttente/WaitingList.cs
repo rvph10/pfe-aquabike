@@ -44,7 +44,7 @@ public static class WaitingList
                 .OrderBy(i => i.InscritLe)
                 .ThenBy(i => i.Id)
                 .Take(seance.Capacite - taken)
-                .Join(db.Users, i => i.ClientId, u => u.Id, (i, u) => new { Inscription = i, u.Email, u.Prenom })
+                .Join(db.Users, i => i.ClientId, u => u.Id, (i, u) => new { Inscription = i, u.Email, u.Prenom, u.PhoneNumber })
                 .ToListAsync(ct);
             var expireLe = now + ResponseTime < seance.Debut ? now + ResponseTime : seance.Debut;
             foreach (var waiting in next)
@@ -54,9 +54,13 @@ public static class WaitingList
                 waiting.Inscription.NotifieeLe = now;
                 waiting.Inscription.ExpireLe = expireLe;
                 waiting.Inscription.JetonHash = Hash(jeton);
+                var link = $"{appUrl.TrimEnd('/')}/place/{jeton}";
                 // Only signed-in clients join a list, so they all have an email.
-                emails.Add(PlaceOfferEmail.Create(waiting.Email!, waiting.Prenom, seance.Activite.Nom, seance.Debut, expireLe,
-                    $"{appUrl.TrimEnd('/')}/place/{jeton}"));
+                emails.Add(PlaceOfferEmail.Create(waiting.Email!, waiting.Prenom, seance.Activite.Nom, seance.Debut, expireLe, link));
+                if (!string.IsNullOrEmpty(waiting.PhoneNumber))
+                {
+                    emails.Add(PlaceOfferSms.Create(waiting.PhoneNumber, seance.Activite.Nom, seance.Debut, expireLe, link));
+                }
             }
         }
         await db.SaveChangesAsync(ct);

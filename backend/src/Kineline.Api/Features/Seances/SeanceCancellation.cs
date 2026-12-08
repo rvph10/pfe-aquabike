@@ -5,8 +5,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kineline.Api.Features.Seances;
 
-// `Emails` are sent once the caller has committed. `Inscrits` also counts clients without an email,
-// not the clients on the waiting list.
+// `Emails` are sent once the caller has committed, with a text message for each client who gave a phone number.
+// `Inscrits` also counts clients without an email, not the clients on the waiting list.
 public record CancelledSeances(int Inscrits, IReadOnlyList<EmailMessage> Emails);
 
 public static class SeanceCancellation
@@ -37,13 +37,13 @@ public static class SeanceCancellation
         }
         var inscrits = await db.Reservations
             .Where(r => ids.Contains(r.SeanceId) && r.Statut == StatutReservation.Confirmee)
-            .Join(db.Users, r => r.ClientId, u => u.Id, (r, u) => new { r.SeanceId, u.Email, u.Prenom })
+            .Join(db.Users, r => r.ClientId, u => u.Id, (r, u) => new { r.SeanceId, u.Email, u.Prenom, u.PhoneNumber })
             .ToListAsync(ct);
 
         // The waiting list closes at once, as WaitingListExpiration would do, and the waiting clients are told.
         var waiting = await db.InscriptionsAttente
             .Where(i => ids.Contains(i.SeanceId) && (i.Statut == StatutAttente.EnAttente || i.Statut == StatutAttente.Notifiee))
-            .Join(db.Users, i => i.ClientId, u => u.Id, (i, u) => new { Inscription = i, u.Email, u.Prenom })
+            .Join(db.Users, i => i.ClientId, u => u.Id, (i, u) => new { Inscription = i, u.Email, u.Prenom, u.PhoneNumber })
             .ToListAsync(ct);
         foreach (var w in waiting)
         {
@@ -51,16 +51,23 @@ public static class SeanceCancellation
         }
         await db.SaveChangesAsync(ct);
 
-        // Clients registered at the front desk have no email: the front desk calls them.
+        // Clients registered at the front desk may have no email: they get the text message, or a call from the desk.
         var byId = seances.ToDictionary(s => s.Id);
-        var emails = inscrits
-            .Where(i => !string.IsNullOrEmpty(i.Email))
-            .Select(i => SeanceCancelledEmail.Create(i.Email!, i.Prenom, byId[i.SeanceId].Activite.Nom, byId[i.SeanceId].Debut, motif))
-            .Concat(waiting
-                .Where(w => !string.IsNullOrEmpty(w.Email))
-                .Select(w => SeanceCancelledEmail.Create(w.Email!, w.Prenom, byId[w.Inscription.SeanceId].Activite.Nom,
-                    byId[w.Inscription.SeanceId].Debut, motif, onWaitingList: true)))
-            .ToList();
+        var emails = new List<EmailMessage>();
+        foreach (var (seanceId, email, prenom, telephone, onWaitingList) in inscrits
+            .Select(i => (i.SeanceId, i.Email, i.Prenom, i.PhoneNumber, false))
+            .Concat(waiting.Select(w => (w.Inscription.SeanceId, w.Email, w.Prenom, w.PhoneNumber, true))))
+        {
+            var seance = byId[seanceId];
+            if (!string.IsNullOrEmpty(email))
+            {
+                emails.Add(SeanceCancelledEmail.Create(email, prenom, seance.Activite.Nom, seance.Debut, motif, onWaitingList));
+            }
+            if (!string.IsNullOrEmpty(telephone))
+            {
+                emails.Add(SeanceCancelledSms.Create(telephone, seance.Activite.Nom, seance.Debut, motif, onWaitingList));
+            }
+        }
         return new CancelledSeances(inscrits.Count, emails);
     }
 

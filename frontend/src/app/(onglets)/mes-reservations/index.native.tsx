@@ -2,7 +2,7 @@ import { Stack, useFocusEffect, useRouter } from 'expo-router';
 import { ReactNode, useCallback, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { cancelledIds, useSeanceAlerts, WaitingEntry } from '../../../alerts/SeanceAlerts';
+import { useSeanceAlerts, WaitingEntry } from '../../../alerts/SeanceAlerts';
 import { api, ApiError } from '../../../api/client';
 import { Button } from '../../../components/Button';
 import { EmptyState } from '../../../components/EmptyState';
@@ -28,7 +28,7 @@ type Tab = 'coming' | 'past';
 // then the waiting lists they are on, where a place offered is taken or refused.
 export default function MyReservations() {
   const router = useRouter();
-  const { refresh, markSeen } = useSeanceAlerts();
+  const { show } = useSeanceAlerts();
   const [reservations, setReservations] = useState<Reservation[]>();
   const [waiting, setWaiting] = useState<WaitingEntry[]>([]);
   const [busy, setBusy] = useState<number>();
@@ -50,8 +50,7 @@ export default function MyReservations() {
             setReservations(data);
             setWaiting(lists);
             setLoadError(undefined);
-            // Shown on this screen: the cancellations no longer count in the tab's badge.
-            markSeen(cancelledIds(data));
+            show(lists, data);
           },
           (failure: ApiError) => {
             if (!controller.signal.aborted) setLoadError(failure.message);
@@ -61,12 +60,11 @@ export default function MyReservations() {
           if (!controller.signal.aborted) setRefreshing(false);
         });
       return () => controller.abort();
-    }, [attempt, markSeen]),
+    }, [attempt, show]),
   );
 
   const reload = () => {
     setAttempt((count) => count + 1);
-    refresh();
   };
   const take = async (entry: WaitingEntry) => {
     setMessage(undefined);

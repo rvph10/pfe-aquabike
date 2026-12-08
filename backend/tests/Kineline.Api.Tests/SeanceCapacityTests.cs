@@ -31,6 +31,11 @@ public class SeanceCapacityTests(ApiFactory factory)
                 Employe = new Employe { Role = role },
             });
         }
+        return await SignInAsync(email);
+    }
+
+    private async Task<HttpClient> SignInAsync(string email)
+    {
         var http = factory.CreateClient();
         await http.PostAsJsonAsync("/auth/code", new { email });
         var code = await factory.Emails.NextCodeAsync(email);
@@ -181,9 +186,11 @@ public class SeanceCapacityTests(ApiFactory factory)
 
         Assert.Equal(StatutAttente.EnAttente, await ReadAsync(db => db.InscriptionsAttente.Where(i => i.Id == offer).Select(i => i.Statut).SingleAsync()));
         Assert.Equal(StatutReservation.Confirmee, await ReadAsync(db => db.Reservations.Where(r => r.Id == booked).Select(r => r.Statut).SingleAsync()));
-        var anonymous = factory.CreateClient();
-        Assert.Equal("en_attente", (await anonymous.GetFromJsonAsync<OffreResponse>($"/liste-attente/offres/{jeton}"))!.Statut);
-        Assert.Equal(HttpStatusCode.Conflict, (await anonymous.PostAsync($"/liste-attente/offres/{jeton}/confirmer", null)).StatusCode);
+        var email = await ReadAsync(db => db.InscriptionsAttente.Where(i => i.Id == offer)
+            .Select(i => db.Users.Where(u => u.Id == i.ClientId).Select(u => u.Email!).First()).SingleAsync());
+        var link = await SignInAsync(email);
+        Assert.Equal("en_attente", (await link.GetFromJsonAsync<OffreResponse>($"/liste-attente/offres/{jeton}"))!.Statut);
+        Assert.Equal(HttpStatusCode.Conflict, (await link.PostAsync($"/liste-attente/offres/{jeton}/confirmer", null)).StatusCode);
     }
 
     [Fact]

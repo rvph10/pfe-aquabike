@@ -12,6 +12,16 @@ namespace Kineline.Api.Features.ListeAttente;
 
 public record WaitingPosition(int Position);
 
+// `Statut`: "en_attente" with the client's `Position`, or "place_proposee" with `ExpireLe`, the time to answer by.
+public record MaListeAttente(
+    long SeanceId,
+    string Activite,
+    DateTimeOffset Debut,
+    DateTimeOffset Fin,
+    string Statut,
+    int? Position,
+    DateTimeOffset? ExpireLe);
+
 // `Statut`: "ouverte", "confirmee", "refusee", "expiree", "en_attente" (the place was taken off the session, the client
 // waits again) or "annulee" (the session was cancelled).
 // `Credit` is the pass a confirmation would use, only while the offer is open; null if the client has none left.
@@ -28,15 +38,59 @@ public static class ListeAttenteEndpoints
 {
     public static void MapListeAttenteEndpoints(this IEndpointRouteBuilder app)
     {
+        app.MapGet("/liste-attente", GetMine).RequireAuthorization(Policies.Client);
+
         var list = app.MapGroup("/seances/{id:long}/liste-attente").RequireAuthorization(Policies.Client);
         list.MapPost("/", Join);
         list.MapDelete("/", Leave);
+        list.MapPost("/confirmer", ConfirmMine);
 
-        // The email link works without signing in: the token proves the email was received, like a login code.
-        var offers = app.MapGroup("/liste-attente/offres/{jeton}").RequireRateLimiting(RateLimitPolicies.WaitingListOffer);
+        // The email link needs the client's own session: a forwarded email gives no one else the place.
+        var offers = app.MapGroup("/liste-attente/offres/{jeton}")
+            .RequireAuthorization(Policies.Client)
+            .RequireRateLimiting(RateLimitPolicies.WaitingListOffer);
         offers.MapGet("/", GetOffer);
         offers.MapPost("/confirmer", Confirm);
         offers.MapPost("/refuser", Refuse);
+    }
+
+    // The coming sessions the client waits for, with their place in the order places are offered.
+    private static async Task<IResult> GetMine(ClaimsPrincipal principal, AppDbContext db, TimeProvider time, CancellationToken ct)
+    {
+        var clientId = Roles.ClientIdOf(principal)!.Value;
+        var now = time.GetUtcNow();
+        var mine = await db.InscriptionsAttente
+            .Where(i => i.ClientId == clientId && i.Seance.Statut == StatutSeance.Planifiee && i.Seance.Debut > now
+                && (i.Statut == StatutAttente.EnAttente || (i.Statut == StatutAttente.Notifiee && i.ExpireLe > now)))
+            .OrderBy(i => i.Seance.Debut)
+            .Select(i => new MaListeAttente(
+                i.SeanceId,
+                i.Seance.Activite.Nom,
+                i.Seance.Debut,
+                i.Seance.Fin,
+                i.Statut == StatutAttente.Notifiee ? "place_proposee" : "en_attente",
+                i.Statut == StatutAttente.EnAttente
+                    ? db.InscriptionsAttente.Count(o => o.SeanceId == i.SeanceId && o.Statut == StatutAttente.EnAttente
+                        && (o.InscritLe < i.InscritLe || (o.InscritLe == i.InscritLe && o.Id < i.Id))) + 1
+                    : null,
+                i.Statut == StatutAttente.Notifiee ? i.ExpireLe : null))
+            .ToListAsync(ct);
+        return TypedResults.Ok(mine);
+    }
+
+    // The app's answer to a place offered, as the email link does.
+    private static async Task<IResult> ConfirmMine(long id, ClaimsPrincipal principal, AppDbContext db, TimeProvider time, CancellationToken ct)
+    {
+        var clientId = Roles.ClientIdOf(principal)!.Value;
+        var offerId = await db.InscriptionsAttente
+            .Where(i => i.SeanceId == id && i.ClientId == clientId && i.Statut == StatutAttente.Notifiee)
+            .Select(i => (long?)i.Id)
+            .FirstOrDefaultAsync(ct);
+        if (offerId is null)
+        {
+            return ApiProblem.Create(StatusCodes.Status409Conflict, ErrorCodes.OfferClosed, "Cette offre n'est plus valable.");
+        }
+        return await ReservationEndpoints.BookAsync(db, clientId, id, byFrontDesk: false, time, ct, offerId: offerId);
     }
 
     private static async Task<IResult> Join(long id, ClaimsPrincipal principal, AppDbContext db, TimeProvider time, CancellationToken ct)
@@ -141,12 +195,14 @@ public static class ListeAttenteEndpoints
         return TypedResults.NoContent();
     }
 
-    private static async Task<IResult> GetOffer(string jeton, AppDbContext db, TimeProvider time, CancellationToken ct)
+    // Another client's offer answers as an unknown one: the link reveals nothing to whoever else opens it.
+    private static async Task<IResult> GetOffer(string jeton, ClaimsPrincipal principal, AppDbContext db, TimeProvider time, CancellationToken ct)
     {
         var hash = WaitingList.Hash(jeton);
+        var clientId = Roles.ClientIdOf(principal)!.Value;
         var inscription = await db.InscriptionsAttente
             .Include(i => i.Seance).ThenInclude(s => s.Activite)
-            .FirstOrDefaultAsync(i => i.JetonHash == hash, ct);
+            .FirstOrDefaultAsync(i => i.JetonHash == hash && i.ClientId == clientId, ct);
         if (inscription is null)
         {
             return ApiProblem.Create(StatusCodes.Status404NotFound, ErrorCodes.NotFound, "Offre introuvable.");
@@ -169,10 +225,12 @@ public static class ListeAttenteEndpoints
             inscription.ExpireLe!.Value, credit));
     }
 
-    private static async Task<IResult> Confirm(string jeton, AppDbContext db, TimeProvider time, CancellationToken ct)
+    private static async Task<IResult> Confirm(string jeton, ClaimsPrincipal principal, AppDbContext db, TimeProvider time, CancellationToken ct)
     {
         var hash = WaitingList.Hash(jeton);
-        var inscription = await db.InscriptionsAttente.AsNoTracking().FirstOrDefaultAsync(i => i.JetonHash == hash, ct);
+        var clientId = Roles.ClientIdOf(principal)!.Value;
+        var inscription = await db.InscriptionsAttente.AsNoTracking()
+            .FirstOrDefaultAsync(i => i.JetonHash == hash && i.ClientId == clientId, ct);
         if (inscription is null)
         {
             return ApiProblem.Create(StatusCodes.Status404NotFound, ErrorCodes.NotFound, "Offre introuvable.");
@@ -183,6 +241,7 @@ public static class ListeAttenteEndpoints
 
     private static async Task<IResult> Refuse(
         string jeton,
+        ClaimsPrincipal principal,
         AppDbContext db,
         EmailQueue emails,
         IOptions<EmailOptions> options,
@@ -190,7 +249,9 @@ public static class ListeAttenteEndpoints
         CancellationToken ct)
     {
         var hash = WaitingList.Hash(jeton);
-        var seanceId = await db.InscriptionsAttente.Where(i => i.JetonHash == hash).Select(i => (long?)i.SeanceId).FirstOrDefaultAsync(ct);
+        var clientId = Roles.ClientIdOf(principal)!.Value;
+        var seanceId = await db.InscriptionsAttente.Where(i => i.JetonHash == hash && i.ClientId == clientId)
+            .Select(i => (long?)i.SeanceId).FirstOrDefaultAsync(ct);
         if (seanceId is null)
         {
             return ApiProblem.Create(StatusCodes.Status404NotFound, ErrorCodes.NotFound, "Offre introuvable.");

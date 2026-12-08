@@ -1,4 +1,4 @@
-import { useRouter } from 'expo-router';
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Linking, StyleSheet, Text, View } from 'react-native';
 
@@ -12,6 +12,7 @@ import { Tag } from '../components/Tag';
 import { TextField } from '../components/TextField';
 import { Title } from '../components/Title';
 import { colors, fonts, space } from '../theme';
+import { returnPath } from '../utils/returnPath';
 
 const RESEND_DELAY = 60;
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -19,6 +20,7 @@ const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 export default function Login() {
   const router = useRouter();
   const { sendCode, verifyCode } = useAuth();
+  const { retour } = useLocalSearchParams<{ retour?: string }>();
   const [step, setStep] = useState<'email' | 'code'>('email');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
@@ -57,6 +59,12 @@ export default function Login() {
     run(async () => {
       if (!/^\d{6}$/.test(code)) throw new ApiError(400, 'validation_failed', 'Le code contient 6 chiffres.');
       await verifyCode(email.trim(), code);
+      // Signed in, the navigation leaves this page for the home page; the page that asked goes on top, so Retour leads home.
+      const back = returnPath(retour);
+      if (back !== undefined) {
+        router.replace('/');
+        router.push(back);
+      }
     });
 
   return (

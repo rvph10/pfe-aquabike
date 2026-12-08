@@ -6,6 +6,7 @@ import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
 import { Platform } from 'react-native';
 
+import { SeanceAlertsProvider } from '../alerts/SeanceAlerts';
 import { AuthProvider, isSecretariat, isStaff, useAuth } from '../auth/AuthProvider';
 import { CartProvider } from '../cart/CartProvider';
 import { CartButton } from '../components/CartButton';
@@ -33,11 +34,13 @@ export default function RootLayout() {
 
   return (
     <AuthProvider>
-      <CartProvider>
-        <Screens />
-        {Platform.OS === 'web' && <CartButton />}
-        {Platform.OS === 'web' && <CartDrawer />}
-      </CartProvider>
+      <SeanceAlertsProvider>
+        <CartProvider>
+          <Screens />
+          {Platform.OS === 'web' && <CartButton />}
+          {Platform.OS === 'web' && <CartDrawer />}
+        </CartProvider>
+      </SeanceAlertsProvider>
     </AuthProvider>
   );
 }
@@ -66,7 +69,7 @@ function Screens() {
       <Stack.Protected guard={app ? signedIn && !profileRequired : !signedIn || !profileRequired} redirectTo={fallback}>
         <Stack.Screen name="(onglets)" />
       </Stack.Protected>
-      {/* Opened from an email: the link itself proves who it is for. */}
+      {/* Opened from an email: signed out, the page asks to sign in, then the API checks the offer is the client's. */}
       <Stack.Protected guard={!signedIn || !profileRequired} redirectTo={fallback}>
         <Stack.Screen name="place/[jeton]" options={{ ...pushed, title: 'Place libérée' }} />
       </Stack.Protected>

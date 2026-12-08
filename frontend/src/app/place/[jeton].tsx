@@ -47,7 +47,7 @@ const closed: Record<Exclude<Offre['statut'], 'ouverte'>, string> = {
   annulee: 'Cette séance a été annulée par le centre.',
 };
 
-// Opened from the waiting list email. Works without signing in: the token in the link identifies the client.
+// Opened from the waiting list email. Only the client it was sent to can answer: a forwarded email gives no one else the place.
 export default function PlaceOffer() {
   const router = useRouter();
   const { jeton } = useLocalSearchParams<{ jeton: string }>();
@@ -60,8 +60,10 @@ export default function PlaceOffer() {
   const [refused, setRefused] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const path = `/liste-attente/offres/${encodeURIComponent(jeton)}`;
+  const signedIn = status === 'signedIn';
 
   useEffect(() => {
+    if (!signedIn) return;
     const controller = new AbortController();
     api<Offre>(path, { signal: controller.signal }).then(
       (data) => {
@@ -73,7 +75,7 @@ export default function PlaceOffer() {
       },
     );
     return () => controller.abort();
-  }, [path, attempt]);
+  }, [path, attempt, signedIn]);
 
   const answer = async (choice: 'confirmer' | 'refuser') => {
     setSending(choice);
@@ -94,11 +96,20 @@ export default function PlaceOffer() {
     }
   };
 
-  const toReservations = () => router.replace(status === 'signedIn' ? '/mes-reservations' : '/login');
+  const toReservations = () => router.replace('/mes-reservations');
   const toPlanning = <LinkButton label="Voir le planning" onPress={() => router.replace('/planning')} />;
 
   let body: ReactNode;
-  if (offre === undefined) {
+  if (!signedIn) {
+    // Once signed in, the client comes back here.
+    body = (
+      <>
+        <Title>Une place se libère</Title>
+        <Paragraph>Connectez-vous avec l'adresse email qui a reçu ce message pour confirmer ou refuser la place.</Paragraph>
+        <Button label="Se connecter" onPress={() => router.push({ pathname: '/login', params: { retour: `/place/${jeton}` } })} />
+      </>
+    );
+  } else if (offre === undefined) {
     body =
       loadError === undefined ? (
         <View style={styles.waiting}>
@@ -109,9 +120,17 @@ export default function PlaceOffer() {
         <>
           <Title>Place introuvable</Title>
           <Text role="alert" style={styles.error}>
-            {loadError.code === 'not_found' ? 'Ce lien est incomplet ou ne correspond à aucune place.' : loadError.message}
+            {loadError.code === 'not_found'
+              ? "Ce lien ne correspond à aucune place de votre compte. Vérifiez que vous êtes connecté avec l'adresse email qui a reçu le message."
+              : loadError.code === 'forbidden'
+                ? 'Ce lien est réservé aux clients. Connectez-vous avec le compte qui a reçu le message.'
+                : loadError.message}
           </Text>
-          {loadError.code === 'not_found' ? toPlanning : <LinkButton label="Réessayer" onPress={() => setAttempt((count) => count + 1)} />}
+          {loadError.code === 'not_found' || loadError.code === 'forbidden' ? (
+            toPlanning
+          ) : (
+            <LinkButton label="Réessayer" onPress={() => setAttempt((count) => count + 1)} />
+          )}
         </>
       );
   } else {
@@ -127,7 +146,7 @@ export default function PlaceOffer() {
             <Row label="Il vous reste" value={left === null ? 'Séances illimitées' : `${left} ${left === 1 ? 'séance' : 'séances'}`} />
             <Row label="Annulation gratuite" value={deadline(booking.limiteAnnulation)} />
           </View>
-          <Button label={status === 'signedIn' ? 'Voir mes réservations' : 'Se connecter'} onPress={toReservations} />
+          <Button label="Voir mes réservations" onPress={toReservations} />
         </>
       );
     } else if (refused) {
@@ -145,7 +164,7 @@ export default function PlaceOffer() {
           <Text style={styles.what}>{when}</Text>
           <Paragraph>{closed[offre.statut]}</Paragraph>
           {offre.statut === 'confirmee' ? (
-            <Button label={status === 'signedIn' ? 'Voir mes réservations' : 'Se connecter'} onPress={toReservations} />
+            <Button label="Voir mes réservations" onPress={toReservations} />
           ) : (
             toPlanning
           )}

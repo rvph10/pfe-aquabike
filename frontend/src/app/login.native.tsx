@@ -1,3 +1,4 @@
+import { useLocalSearchParams, useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Linking, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -12,13 +13,16 @@ import { Paragraph } from '../components/Paragraph';
 import { TextField } from '../components/TextField';
 import { Title } from '../components/Title';
 import { colors, fonts, space } from '../theme';
+import { returnPath } from '../utils/returnPath';
 
 const RESEND_DELAY = 60;
 const EMAIL_PATTERN = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 // The phone version of the sign-in: the email, then a six-box code that is checked as soon as it is complete.
 export default function Login() {
+  const router = useRouter();
   const { sendCode, verifyCode } = useAuth();
+  const { retour } = useLocalSearchParams<{ retour?: string }>();
   const { top, bottom } = useSafeAreaInsets();
   const [step, setStep] = useState<'email' | 'code'>('email');
   const [email, setEmail] = useState('');
@@ -50,12 +54,17 @@ export default function Login() {
     }
   };
 
-  // Once signed in, the navigation leaves this screen by itself.
+  // Once signed in, the navigation leaves this screen by itself; the screen that asked goes on top of the home one, so Retour leads home.
   const checkCode = async (complete: string) => {
     setBusy(true);
     setError(undefined);
     try {
       await verifyCode(address, complete);
+      const back = returnPath(retour);
+      if (back !== undefined) {
+        router.replace('/');
+        router.push(back);
+      }
     } catch (e) {
       setError(e instanceof ApiError ? e.message : 'Une erreur est survenue. Réessayez.');
       setCode('');

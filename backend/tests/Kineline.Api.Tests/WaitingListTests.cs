@@ -216,17 +216,68 @@ public partial class WaitingListTests(ApiFactory factory)
         Assert.Equal(0, (await latecomer.Http.GetFromJsonAsync<SeanceResponse>($"/seances/{seance.Id}"))!.PlacesLibres);
         Assert.Equal(1, (await first.Http.GetFromJsonAsync<SeanceResponse>($"/seances/{seance.Id}"))!.PlacesLibres);
 
-        var anonymous = factory.CreateClient();
-        var offer = (await anonymous.GetFromJsonAsync<OffreResponse>($"/liste-attente/offres/{jeton}"))!;
+        var link = first.Http;
+        var offer = (await link.GetFromJsonAsync<OffreResponse>($"/liste-attente/offres/{jeton}"))!;
         Assert.Equal("ouverte", offer.Statut);
         Assert.Equal(10, offer.Credit!.SeancesRestantes);
 
-        Assert.Equal(HttpStatusCode.Created, (await anonymous.PostAsync($"/liste-attente/offres/{jeton}/confirmer", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Created, (await link.PostAsync($"/liste-attente/offres/{jeton}/confirmer", null)).StatusCode);
         Assert.Single((await first.Http.GetFromJsonAsync<MyReservation[]>("/reservations"))!);
         Assert.Equal(9, (await first.Http.GetFromJsonAsync<AbonnementResponse[]>("/abonnements"))!.Single().SeancesRestantes);
-        Assert.Equal("confirmee", (await anonymous.GetFromJsonAsync<OffreResponse>($"/liste-attente/offres/{jeton}"))!.Statut);
-        Assert.Equal(ErrorCodes.OfferClosed, await Code(await anonymous.PostAsync($"/liste-attente/offres/{jeton}/confirmer", null)));
+        Assert.Equal("confirmee", (await link.GetFromJsonAsync<OffreResponse>($"/liste-attente/offres/{jeton}"))!.Statut);
+        Assert.Equal(ErrorCodes.OfferClosed, await Code(await link.PostAsync($"/liste-attente/offres/{jeton}/confirmer", null)));
         await AssertNoEmailAsync(second);
+    }
+
+    [Fact]
+    public async Task The_email_link_works_only_for_the_client_it_was_sent_to()
+    {
+        var seance = await NewSeanceAsync();
+        var booked = await NewBookedClientAsync(seance);
+        var first = await NewClientAsync(seance);
+        await Join(first, seance);
+        await CancelBookingAsync(booked);
+        var jeton = await NextOfferAsync(first);
+        var other = await NewClientAsync(seance);
+        var anonymous = factory.CreateClient();
+
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.GetAsync($"/liste-attente/offres/{jeton}")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PostAsync($"/liste-attente/offres/{jeton}/confirmer", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await anonymous.PostAsync($"/liste-attente/offres/{jeton}/refuser", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.Http.GetAsync($"/liste-attente/offres/{jeton}")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.Http.PostAsync($"/liste-attente/offres/{jeton}/confirmer", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await other.Http.PostAsync($"/liste-attente/offres/{jeton}/refuser", null)).StatusCode);
+
+        Assert.Equal(StatutAttente.Notifiee, await StatutOf(first, seance));
+        Assert.Empty((await other.Http.GetFromJsonAsync<MyReservation[]>("/reservations"))!);
+    }
+
+    [Fact]
+    public async Task The_app_lists_the_clients_waiting_lists_and_takes_a_place_offered()
+    {
+        var seance = await NewSeanceAsync();
+        var booked = await NewBookedClientAsync(seance);
+        var first = await NewClientAsync(seance);
+        var second = await NewClientAsync(seance);
+        await Join(first, seance);
+        await Join(second, seance);
+
+        var waiting = Assert.Single((await second.Http.GetFromJsonAsync<MaListeAttente[]>("/liste-attente"))!);
+        Assert.Equal((seance.Id, "en_attente", (int?)2, (DateTimeOffset?)null), (waiting.SeanceId, waiting.Statut, waiting.Position, waiting.ExpireLe));
+        Assert.Equal(ErrorCodes.OfferClosed, await Code(await first.Http.PostAsync($"/seances/{seance.Id}/liste-attente/confirmer", null)));
+
+        await CancelBookingAsync(booked);
+        await NextOfferAsync(first);
+        var offered = Assert.Single((await first.Http.GetFromJsonAsync<MaListeAttente[]>("/liste-attente"))!);
+        Assert.Equal("place_proposee", offered.Statut);
+        Assert.Null(offered.Position);
+        Assert.NotNull(offered.ExpireLe);
+        Assert.Equal(1, Assert.Single((await second.Http.GetFromJsonAsync<MaListeAttente[]>("/liste-attente"))!).Position);
+
+        Assert.Equal(HttpStatusCode.Created, (await first.Http.PostAsync($"/seances/{seance.Id}/liste-attente/confirmer", null)).StatusCode);
+        Assert.Single((await first.Http.GetFromJsonAsync<MyReservation[]>("/reservations"))!);
+        Assert.Empty((await first.Http.GetFromJsonAsync<MaListeAttente[]>("/liste-attente"))!);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await factory.CreateClient().GetAsync("/liste-attente")).StatusCode);
     }
 
     [Fact]
@@ -241,11 +292,11 @@ public partial class WaitingListTests(ApiFactory factory)
         await CancelBookingAsync(booked);
         var jeton = await NextOfferAsync(first);
 
-        var anonymous = factory.CreateClient();
-        Assert.Equal(HttpStatusCode.NoContent, (await anonymous.PostAsync($"/liste-attente/offres/{jeton}/refuser", null)).StatusCode);
+        var link = first.Http;
+        Assert.Equal(HttpStatusCode.NoContent, (await link.PostAsync($"/liste-attente/offres/{jeton}/refuser", null)).StatusCode);
         await NextOfferAsync(second);
-        Assert.Equal("refusee", (await anonymous.GetFromJsonAsync<OffreResponse>($"/liste-attente/offres/{jeton}"))!.Statut);
-        Assert.Equal(ErrorCodes.OfferClosed, await Code(await anonymous.PostAsync($"/liste-attente/offres/{jeton}/refuser", null)));
+        Assert.Equal("refusee", (await link.GetFromJsonAsync<OffreResponse>($"/liste-attente/offres/{jeton}"))!.Statut);
+        Assert.Equal(ErrorCodes.OfferClosed, await Code(await link.PostAsync($"/liste-attente/offres/{jeton}/refuser", null)));
     }
 
     [Fact]
@@ -268,9 +319,9 @@ public partial class WaitingListTests(ApiFactory factory)
                 .Where(i => i.ClientId == first.Id)
                 .ExecuteUpdateAsync(s => s.SetProperty(i => i.ExpireLe, now.AddMinutes(-1)));
         }
-        var anonymous = factory.CreateClient();
-        Assert.Equal("expiree", (await anonymous.GetFromJsonAsync<OffreResponse>($"/liste-attente/offres/{jeton}"))!.Statut);
-        Assert.Equal(ErrorCodes.OfferClosed, await Code(await anonymous.PostAsync($"/liste-attente/offres/{jeton}/confirmer", null)));
+        var link = first.Http;
+        Assert.Equal("expiree", (await link.GetFromJsonAsync<OffreResponse>($"/liste-attente/offres/{jeton}"))!.Statut);
+        Assert.Equal(ErrorCodes.OfferClosed, await Code(await link.PostAsync($"/liste-attente/offres/{jeton}/confirmer", null)));
 
         await factory.Services.GetRequiredService<WaitingListExpiration>().RunAsync(CancellationToken.None);
         Assert.Equal(StatutAttente.Expiree, await StatutOf(first, seance));
@@ -294,11 +345,11 @@ public partial class WaitingListTests(ApiFactory factory)
                 .Where(a => a.ClientId == waiting.Id)
                 .ExecuteUpdateAsync(s => s.SetProperty(a => a.Statut, StatutAbonnement.Expire));
         }
-        var anonymous = factory.CreateClient();
-        var offer = (await anonymous.GetFromJsonAsync<OffreResponse>($"/liste-attente/offres/{jeton}"))!;
+        var link = waiting.Http;
+        var offer = (await link.GetFromJsonAsync<OffreResponse>($"/liste-attente/offres/{jeton}"))!;
         Assert.Equal("ouverte", offer.Statut);
         Assert.Null(offer.Credit);
-        Assert.Equal(ErrorCodes.NoCredit, await Code(await anonymous.PostAsync($"/liste-attente/offres/{jeton}/confirmer", null)));
+        Assert.Equal(ErrorCodes.NoCredit, await Code(await link.PostAsync($"/liste-attente/offres/{jeton}/confirmer", null)));
         Assert.Equal(StatutAttente.Notifiee, await StatutOf(waiting, seance));
     }
 
@@ -335,9 +386,9 @@ public partial class WaitingListTests(ApiFactory factory)
 
         var admin = await NewAdminAsync();
         Assert.Equal(HttpStatusCode.OK, (await admin.PostAsJsonAsync($"/seances/{seance.Id}/annulation", new { motif = "chlore" })).StatusCode);
-        var anonymous = factory.CreateClient();
-        Assert.Equal("annulee", (await anonymous.GetFromJsonAsync<OffreResponse>($"/liste-attente/offres/{jeton}"))!.Statut);
-        Assert.Equal(ErrorCodes.SessionClosed, await Code(await anonymous.PostAsync($"/liste-attente/offres/{jeton}/confirmer", null)));
+        var link = offered.Http;
+        Assert.Equal("annulee", (await link.GetFromJsonAsync<OffreResponse>($"/liste-attente/offres/{jeton}"))!.Statut);
+        Assert.Equal(ErrorCodes.SessionClosed, await Code(await link.PostAsync($"/liste-attente/offres/{jeton}/confirmer", null)));
 
         await factory.Services.GetRequiredService<WaitingListExpiration>().RunAsync(CancellationToken.None);
         Assert.Equal(StatutAttente.Expiree, await StatutOf(offered, seance));
@@ -347,9 +398,9 @@ public partial class WaitingListTests(ApiFactory factory)
     [Fact]
     public async Task An_unknown_token_is_not_found()
     {
-        var anonymous = factory.CreateClient();
-        Assert.Equal(HttpStatusCode.NotFound, (await anonymous.GetAsync("/liste-attente/offres/inconnu")).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await anonymous.PostAsync("/liste-attente/offres/inconnu/confirmer", null)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await anonymous.PostAsync("/liste-attente/offres/inconnu/refuser", null)).StatusCode);
+        var link = (await NewClientAsync(await NewSeanceAsync())).Http;
+        Assert.Equal(HttpStatusCode.NotFound, (await link.GetAsync("/liste-attente/offres/inconnu")).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await link.PostAsync("/liste-attente/offres/inconnu/confirmer", null)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await link.PostAsync("/liste-attente/offres/inconnu/refuser", null)).StatusCode);
     }
 }

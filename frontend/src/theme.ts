@@ -9,6 +9,8 @@ export const colors = {
   surface: '#FFFFFF',
   surfaceAlt: '#F0F0F0',
   error: '#B42318',
+  // Less urgent than `error`: the badge of a session the centre cancelled. White text on it stays above 4.5:1.
+  warning: '#B54708',
 } as const;
 
 export const fonts = {

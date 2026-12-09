@@ -7,16 +7,16 @@ import { ActivityTabs } from '../../components/ActivityTabs';
 import { Button } from '../../components/Button';
 import { ClientSearch, ClientSummary, describeClient } from '../../components/ClientSearch';
 import { LinkButton } from '../../components/LinkButton';
+import { MoneyField } from '../../components/MoneyField';
 import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
 import { StaffLayout } from '../../components/StaffLayout';
 import { Tag } from '../../components/Tag';
-import { TextField } from '../../components/TextField';
 import { Title } from '../../components/Title';
 import type { ActiviteFormules, Formule as FormuleOnSale } from '../../data/formules';
 import { isActive } from '../../components/isActive';
 import { colors, fonts, sizes, space } from '../../theme';
-import { formatPrice } from '../../utils/prices';
+import { centsOf, formatPrice } from '../../utils/prices';
 
 const WIDE = 1100;
 // About four passes and a half: the cut one shows the list goes on, and a long list keeps the payment step in sight.
@@ -91,10 +91,9 @@ export default function SaleScreen() {
 
   const activities = [...new Set(formules?.map((f) => f.activite))];
   const choices = formules?.filter((f) => f.activite === activity) ?? [];
-  const amount = Number(received.replace(',', '.'));
   // Cash is counted in cents: 120.3 - 105 must show 15,30, not 15.299999999999997.
-  const change =
-    received.trim() === '' || Number.isNaN(amount) || formule === null ? null : Math.round(amount * 100) - Math.round(formule.prix * 100);
+  const receivedCents = centsOf(received);
+  const change = receivedCents === null || formule === null ? null : receivedCents - Math.round(formule.prix * 100);
   const missingCash = method === 'especes' && change !== null && change < 0;
 
   async function cashIn() {
@@ -238,7 +237,7 @@ export default function SaleScreen() {
           {method === 'especes' ? (
             <View style={styles.cash}>
               <View style={styles.received}>
-                <TextField onSubmitEditing={cashIn} label="Montant reçu (€)" value={received} onChangeText={setReceived} keyboardType="decimal-pad" />
+                <MoneyField label="Montant reçu" value={received} onChange={setReceived} onSubmitEditing={cashIn} />
               </View>
               {change !== null && (
                 <View>

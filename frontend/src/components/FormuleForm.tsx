@@ -3,9 +3,11 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { api, ApiError } from '../api/client';
 import { colors, fonts, space } from '../theme';
+import { centsOf, formatAmount } from '../utils/prices';
 import { Button } from './Button';
 import { Choices } from './Choices';
 import { LinkButton } from './LinkButton';
+import { MoneyField } from './MoneyField';
 import { NumberField } from './NumberField';
 import { TextField } from './TextField';
 
@@ -47,7 +49,7 @@ export function FormuleForm({
   const [illimite, setIllimite] = useState(formule !== undefined && formule.nbSeances === null ? 1 : 0);
   const [nbSeances, setNbSeances] = useState(formule?.nbSeances?.toString() ?? '');
   const [validite, setValidite] = useState(formule?.validiteSemaines.toString() ?? '');
-  const [prix, setPrix] = useState(formule?.prix.toString().replace('.', ',') ?? '');
+  const [prix, setPrix] = useState(formule === undefined ? '' : formatAmount(Math.round(formule.prix * 100)));
   const [essai, setEssai] = useState(formule?.estEssai ? 1 : 0);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string>();
@@ -58,16 +60,16 @@ export function FormuleForm({
     const found: Record<string, string> = {};
     const seances = Number(nbSeances);
     const semaines = Number(validite);
-    const euros = Number(prix.trim().replace(',', '.'));
+    const cents = centsOf(prix);
     if (activiteId === undefined) found.activite = "Choisissez l'activité.";
     if (nom.trim() === '') found.nom = 'Indiquez le nom, par exemple « 10 séances ».';
     if (illimite === 0 && (!Number.isInteger(seances) || seances < 1 || seances > 500))
       found.nbSeances = 'Entre 1 et 500 séances.';
     if (!Number.isInteger(semaines) || semaines < 1 || semaines > 156) found.validite = 'Entre 1 et 156 semaines.';
-    if (prix.trim() === '' || Number.isNaN(euros) || euros < 0.5 || euros > 10000) found.prix = 'Indiquez un prix d\'au moins 0,50 €, par exemple 120 ou 12,50.';
+    if (cents === null || cents < 50 || cents > 1_000_000) found.prix = 'Indiquez un prix de 0,50 à 10 000 €, par exemple 120 ou 12,50.';
     setErrors(found);
     setFormError(undefined);
-    if (Object.keys(found).length > 0 || activiteId === undefined) return;
+    if (Object.keys(found).length > 0 || activiteId === undefined || cents === null) return;
 
     setSending(true);
     const body = {
@@ -75,7 +77,7 @@ export function FormuleForm({
       nom: nom.trim(),
       nbSeances: illimite === 1 ? null : seances,
       validiteSemaines: semaines,
-      prix: Math.round(euros * 100) / 100,
+      prix: cents / 100,
       estEssai: essai === 1,
     };
     try {
@@ -143,7 +145,7 @@ export function FormuleForm({
           />
         </View>
         <View style={styles.cell}>
-          <TextField onSubmitEditing={save} label="Prix (€)" value={prix} onChangeText={setPrix} keyboardType="decimal-pad" error={errors.prix} />
+          <MoneyField label="Prix" value={prix} onChange={setPrix} onSubmitEditing={save} error={errors.prix} />
         </View>
       </View>
       <Choices

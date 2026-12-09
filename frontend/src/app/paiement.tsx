@@ -82,7 +82,7 @@ export default function Payment() {
         </View>
 
         <View style={styles.heading}>
-          <Tag label="Aqualine · Votre commande" />
+          <Tag label="Aqualine · Votre commande" tone="plain" />
           <Title>Récapitulatif</Title>
         </View>
 

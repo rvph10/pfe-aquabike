@@ -292,7 +292,7 @@ function SeanceRow({ seance, onPress }: { seance: PlanningSeance; onPress: () =>
         </Text>
         {open && seance.manquants !== null && <Text style={[styles.detail, styles.detailFew]}>{missingLabel(seance.manquants)}</Text>}
       </View>
-      {seance.reservee && open && <Tag label="Réservée" />}
+      {seance.reservee && open && <Tag label="Réservée" tone="success" />}
       {open && <Text style={styles.chevron}>›</Text>}
     </Pressable>
   );

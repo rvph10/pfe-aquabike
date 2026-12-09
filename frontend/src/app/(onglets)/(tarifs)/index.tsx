@@ -126,7 +126,7 @@ export default function Home() {
       >
         <View style={[styles.page, wide && styles.row, styles.heroInner]}>
           <View style={[styles.heroText, wide && styles.heroTextWide]}>
-            <Tag label="Aqualine · Tubize" />
+            <Tag label="Aqualine · Tubize" tone="plainDark" />
             <Title color={colors.surface}>{signedIn ? (me?.prenom ? `Bonjour ${me.prenom}` : 'Bonjour') : "Le sport dans l'eau"}</Title>
             <Paragraph style={styles.heroParagraph}>
               Des cours collectifs dans un bassin chauffé. Réservez votre place en ligne, annulez si besoin, prenez la place libérée.

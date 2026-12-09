@@ -157,7 +157,7 @@ export default function PlaceOffer() {
       const left = booking.credit.seancesRestantes;
       body = (
         <>
-          <Tag label="Place confirmée" />
+          <Tag label="Place confirmée" tone="success" />
           <Title>Place réservée</Title>
           <Text style={styles.what}>{when}</Text>
           <View style={styles.rows}>

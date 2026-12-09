@@ -117,7 +117,7 @@ export default function DeclareIllness() {
 
         {declared !== undefined ? (
           <View style={styles.form}>
-            <Tag label="Suspension" />
+            <Tag label="Suspension" tone="plain" />
             <Title>Demande envoyée</Title>
             <View>
               {declared.map((card) => (
@@ -141,7 +141,7 @@ export default function DeclareIllness() {
           <ActivityIndicator color={colors.primary} />
         ) : cards.length === 0 ? (
           <View style={styles.form}>
-            <Tag label="Suspension" />
+            <Tag label="Suspension" tone="plain" />
             <Title>Aucune carte en cours</Title>
             <Paragraph>
               Une suspension prolonge une carte déjà commencée. Vous n'en avez pas pour le moment. Une carte pas encore utilisée ne perd pas de
@@ -151,7 +151,7 @@ export default function DeclareIllness() {
         ) : (
           <View style={[styles.columns, wide && styles.columnsWide]}>
             <View style={styles.form}>
-              <Tag label="Suspension" />
+              <Tag label="Suspension" tone="plain" />
               <Title>Déclarer une maladie</Title>
               <Paragraph style={wide && styles.lead}>
                 Envoyez votre certificat médical. Une fois la demande acceptée, la date de fin de chaque carte cochée est reculée du nombre

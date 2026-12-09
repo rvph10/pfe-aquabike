@@ -97,7 +97,7 @@ export default function PlanningScreen() {
 
       <View style={[styles.page, styles.content]}>
         <View style={styles.heading}>
-          <Tag label="Aqualine · Planning" />
+          <Tag label="Aqualine · Planning" tone="plain" />
           <Title>Planning</Title>
           <Paragraph>
             {signedIn

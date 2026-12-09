@@ -480,7 +480,7 @@ function ActiveCard({ card }: { card: Card }) {
 
   return (
     <View style={styles.card}>
-      <Tag label="Active" />
+      <Tag label="Active" tone="success" />
       <Text style={styles.activity}>{card.activite}</Text>
       <Text style={styles.onPrimary}>{card.formule}</Text>
 

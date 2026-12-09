@@ -226,7 +226,7 @@ export default function MyReservationsScreen() {
                 </View>
                 <View style={[styles.cell, column(1)]}>
                   <Tag label={reservation.activite} tone="soft" />
-                  {reservation.seanceAnnulee && <Tag label="Annulée par le centre" tone="neutral" />}
+                  {reservation.seanceAnnulee && <Tag label="Annulée par le centre" tone="warning" />}
                 </View>
                 <View style={[styles.cell, column(2)]}>
                   <Text style={styles.text}>
@@ -259,7 +259,7 @@ export default function MyReservationsScreen() {
                     {dayOf(reservation.debut) === today() ? "Aujourd'hui · " : ''}
                     {formatTime(reservation.debut)} à {formatTime(reservation.fin)}
                   </Text>
-                  {reservation.seanceAnnulee && <Tag label="Annulée par le centre" tone="neutral" />}
+                  {reservation.seanceAnnulee && <Tag label="Annulée par le centre" tone="warning" />}
                   {tab === 'coming' && (
                     <>
                       {cancelArea(reservation)}

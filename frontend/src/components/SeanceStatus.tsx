@@ -9,7 +9,7 @@ const FEW_PLACES = 3;
 export function SeanceStatus({ seance }: Props) {
   if (seance.annulee) return <Tag label="Annulée" tone="neutral" />;
   if (new Date(seance.debut) <= new Date()) return <Tag label="Terminée" tone="neutral" />;
-  if (seance.reservee) return <Tag label="Réservée" />;
+  if (seance.reservee) return <Tag label="Réservée" tone="success" />;
   if (seance.placesLibres <= 0) return <Tag label="Complet" tone="neutral" />;
   if (seance.placesLibres <= FEW_PLACES) return <Tag label="Dernières places" tone="soft" />;
   return null;

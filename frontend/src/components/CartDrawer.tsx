@@ -89,7 +89,7 @@ function Panel() {
     <>
       <View style={styles.header}>
         <View style={styles.headerText}>
-          <Tag label="Aqualine · Vos formules" />
+          <Tag label="Aqualine · Vos formules" tone="plain" />
           <Text role="heading" style={styles.title}>
             Mon panier
           </Text>

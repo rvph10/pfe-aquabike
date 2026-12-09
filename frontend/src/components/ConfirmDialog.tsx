@@ -45,7 +45,7 @@ export function ConfirmDialog({ tag, title, tone = 'default', confirmLabel, keep
 
   return (
     <Dialog label={title} maxWidth={MAX_WIDTH} backdropLabel={keepLabel} onClose={close}>
-      <Tag label={tag} tone={danger ? 'danger' : 'accent'} />
+      <Tag label={tag} tone={danger ? 'danger' : 'plain'} />
       <Text role="heading" style={styles.title}>
         {title}
       </Text>

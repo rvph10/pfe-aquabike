@@ -1,6 +1,6 @@
-import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useFocusEffect, useRouter } from 'expo-router';
+import { useCallback, useEffect, useState } from 'react';
+import { ActivityIndicator, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { api, ApiError } from '../../api/client';
 import { ActivityTabs } from '../../components/ActivityTabs';
@@ -15,6 +15,7 @@ import { Tag } from '../../components/Tag';
 import { TextField } from '../../components/TextField';
 import { isActive } from '../../components/isActive';
 import { colors, fonts, sizes, space } from '../../theme';
+import { dayOf, formatLongDay, formatTime } from '../../utils/dates';
 
 type Creneau = {
   id: number;
@@ -154,6 +155,7 @@ function ActiviteCard({ activite, onChanged }: { activite: Activite; onChanged: 
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
   const [addingFormule, setAddingFormule] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const ready = activite.formulesEnVente > 0 && activite.creneaux.some((creneau) => creneau.actif);
@@ -163,6 +165,7 @@ function ActiviteCard({ activite, onChanged }: { activite: Activite; onChanged: 
     setBusy(true);
     try {
       await api(`/activites/${activite.id}`, { method: 'PUT', body: { ...activite, actif: !activite.actif } });
+      setStopping(false);
       onChanged();
     } catch (failure) {
       setError((failure as ApiError).message);
@@ -195,9 +198,28 @@ function ActiviteCard({ activite, onChanged }: { activite: Activite; onChanged: 
           </Text>
           <View style={styles.actions}>
             <LinkButton label="Modifier l'activité" onPress={() => setEditing(true)} />
-            {activite.actif && <LinkButton label="Mettre hors ligne" onPress={toggle} />}
+            {activite.actif && !stopping && (
+              <LinkButton
+                label="Mettre hors ligne"
+                onPress={() => {
+                  setError(undefined);
+                  setStopping(true);
+                }}
+              />
+            )}
           </View>
-          {activite.actif && error !== undefined && (
+          {activite.actif && stopping && (
+            <StopConfirm
+              path={`/activites/${activite.id}/arret`}
+              confirmLabel="Mettre hors ligne"
+              keepLabel="Garder en ligne"
+              busy={busy}
+              error={error}
+              onConfirm={toggle}
+              onCancel={() => setStopping(false)}
+            />
+          )}
+          {activite.actif && !stopping && error !== undefined && (
             <Text role="alert" style={styles.error}>
               {error}
             </Text>
@@ -419,18 +441,24 @@ function SlotWeek({ activite, onChanged }: { activite: Activite; onChanged: () =
 // `lastOnline`: the only running slot of an online activity. Stopping it takes the activity offline.
 function SlotPanel({ creneau, lastOnline, onChanged }: { creneau: Creneau; lastOnline: boolean; onChanged: () => void }) {
   const [editing, setEditing] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const [error, setError] = useState<string>();
+  const [busy, setBusy] = useState(false);
 
   const toggle = async () => {
     setError(undefined);
+    setBusy(true);
     try {
       await api(`/creneaux/${creneau.id}`, {
         method: 'PUT',
         body: { joursAvantLimite: creneau.joursAvantLimite, heureLimite: creneau.heureLimite, actif: !creneau.actif },
       });
+      setStopping(false);
       onChanged();
     } catch (failure) {
       setError((failure as ApiError).message);
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -454,18 +482,138 @@ function SlotPanel({ creneau, lastOnline, onChanged }: { creneau: Creneau; lastO
       </Text>
       {!creneau.actif && <Tag label="Arrêté" tone="neutral" />}
       <Text style={styles.small}>{deadlineLabel(creneau)}</Text>
-      {lastOnline && (
+      {lastOnline && !stopping && (
         <Text style={styles.small}>C'est le dernier créneau : si vous l'arrêtez, l'activité passe hors ligne.</Text>
       )}
-      <View style={styles.actions}>
-        {creneau.actif && <LinkButton label="Modifier le délai" onPress={() => setEditing(true)} />}
-        <LinkButton label={creneau.actif ? 'Arrêter le créneau' : 'Reprendre le créneau'} onPress={toggle} />
+      {stopping ? (
+        <StopConfirm
+          path={`/creneaux/${creneau.id}/arret`}
+          confirmLabel="Arrêter le créneau"
+          keepLabel="Garder le créneau"
+          busy={busy}
+          error={error}
+          onConfirm={toggle}
+          onCancel={() => setStopping(false)}
+        />
+      ) : (
+        <View style={styles.actions}>
+          {creneau.actif && <LinkButton label="Modifier le délai" onPress={() => setEditing(true)} />}
+          {creneau.actif ? (
+            <LinkButton
+              label="Arrêter le créneau"
+              onPress={() => {
+                setError(undefined);
+                setStopping(true);
+              }}
+            />
+          ) : (
+            <LinkButton label={busy ? 'Un instant…' : 'Reprendre le créneau'} onPress={() => !busy && toggle()} />
+          )}
+        </View>
+      )}
+      {!stopping && error !== undefined && (
+        <Text role="alert" style={styles.error}>
+          {error}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+type StopPreview = {
+  seancesRetirees: number;
+  seancesGardees: { id: number; debut: string; inscrits: number }[];
+  activiteHorsLigne: boolean;
+};
+
+// Stopping deletes the coming sessions without a booked client: the admin sees how many, and which booked
+// sessions stay until they are cancelled, before confirming.
+function StopConfirm({
+  path,
+  confirmLabel,
+  keepLabel,
+  busy,
+  error,
+  onConfirm,
+  onCancel,
+}: {
+  path: string;
+  confirmLabel: string;
+  keepLabel: string;
+  busy: boolean;
+  error?: string;
+  onConfirm: () => void;
+  onCancel: () => void;
+}) {
+  const router = useRouter();
+  const [preview, setPreview] = useState<StopPreview>();
+  const [loadError, setLoadError] = useState<string>();
+
+  useEffect(() => {
+    const controller = new AbortController();
+    api<StopPreview>(path, { signal: controller.signal }).then(setPreview, (failure: ApiError) => {
+      if (!controller.signal.aborted) setLoadError(failure.message);
+    });
+    return () => controller.abort();
+  }, [path]);
+
+  if (preview === undefined) {
+    return loadError === undefined ? (
+      <View style={styles.loading}>
+        <ActivityIndicator color={colors.primary} />
+        <Text style={styles.small}>Calcul des séances concernées…</Text>
       </View>
+    ) : (
+      <View style={styles.form}>
+        <Text role="alert" style={styles.error}>
+          {loadError}
+        </Text>
+        <LinkButton label={keepLabel} onPress={onCancel} />
+      </View>
+    );
+  }
+
+  const removed = preview.seancesRetirees;
+  const kept = preview.seancesGardees;
+  return (
+    <View style={styles.form}>
+      {preview.activiteHorsLigne && <Paragraph>C'est le dernier créneau : l'activité passera hors ligne.</Paragraph>}
+      <Paragraph>
+        {removed === 0
+          ? 'Aucune séance à venir ne sera retirée du planning.'
+          : removed === 1
+            ? '1 séance à venir sera retirée du planning.'
+            : `${removed} séances à venir seront retirées du planning.`}
+      </Paragraph>
+      {kept.length > 0 && (
+        <View style={styles.kept}>
+          <Paragraph>
+            {kept.length === 1
+              ? 'Cette séance a des inscrits : elle reste au planning. Annulez-la pour prévenir les clients.'
+              : `Ces ${kept.length} séances ont des inscrits : elles restent au planning. Annulez-les pour prévenir les clients.`}
+          </Paragraph>
+          {kept.map((seance) => (
+            <LinkButton
+              key={seance.id}
+              label={`${formatLongDay(dayOf(seance.debut))} à ${formatTime(seance.debut)} · ${seance.inscrits} ${seance.inscrits === 1 ? 'inscrit' : 'inscrits'}`}
+              onPress={() => router.push(`/seance/${seance.id}`)}
+            />
+          ))}
+        </View>
+      )}
       {error !== undefined && (
         <Text role="alert" style={styles.error}>
           {error}
         </Text>
       )}
+      <View style={styles.row}>
+        <View style={styles.cell}>
+          <Button label={confirmLabel} variant="secondary" loading={busy} onPress={onConfirm} />
+        </View>
+        <View style={[styles.cell, styles.cancel]}>
+          <LinkButton label={keepLabel} onPress={onCancel} />
+        </View>
+      </View>
     </View>
   );
 }
@@ -687,6 +835,15 @@ const styles = StyleSheet.create({
   },
   slotStopped: {
     color: colors.muted,
+  },
+  loading: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.m,
+  },
+  kept: {
+    alignItems: 'flex-start',
+    gap: space.s,
   },
   form: {
     gap: space.l,

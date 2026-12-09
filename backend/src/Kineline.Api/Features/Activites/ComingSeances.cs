@@ -45,6 +45,21 @@ public static class ComingSeances
         }
     }
 
+    // What stopping does, told to the admin before confirming: the planned sessions without a booked client leave
+    // the planning, the others stay until the admin cancels them.
+    public static async Task<StopPreview> PreviewStopAsync(IQueryable<Seance> seances, AppDbContext db, DateTimeOffset now, CancellationToken ct)
+    {
+        var planned = await seances
+            .Where(s => s.Debut > now && s.Statut == StatutSeance.Planifiee)
+            .OrderBy(s => s.Debut)
+            .Select(s => new BookedSeance(
+                s.Id,
+                s.Debut,
+                db.Reservations.Count(r => r.SeanceId == s.Id && r.Statut == StatutReservation.Confirmee)))
+            .ToListAsync(ct);
+        return new StopPreview(planned.Count(s => s.Inscrits == 0), [.. planned.Where(s => s.Inscrits > 0)], false);
+    }
+
     // A session nobody ever booked is deleted. One with only cancelled bookings keeps its rows and is cancelled.
     private static async Task RemoveUnbookedAsync(AppDbContext db, long? activiteId, long? creneauId, DateTimeOffset now, CancellationToken ct)
     {

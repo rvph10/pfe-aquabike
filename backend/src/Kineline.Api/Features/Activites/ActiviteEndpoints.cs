@@ -42,6 +42,11 @@ public record ActiviteResponse(
 
 public record Created(long Id);
 
+public record BookedSeance(long Id, DateTimeOffset Debut, int Inscrits);
+
+// `ActiviteHorsLigne`: the slot is the last one of an online activity, which goes offline with it.
+public record StopPreview(int SeancesRetirees, BookedSeance[] SeancesGardees, bool ActiviteHorsLigne);
+
 // UC20: the admin manages activities and their weekly slots. Sessions already generated for the coming weeks
 // follow the changes, see ComingSeances.
 public static class ActiviteEndpoints
@@ -53,7 +58,9 @@ public static class ActiviteEndpoints
         activites.MapPost("/", Create);
         activites.MapPut("/{id:long}", Update);
         activites.MapPost("/{id:long}/creneaux", AddCreneau);
+        activites.MapGet("/{id:long}/arret", PreviewStop);
         app.MapPut("/creneaux/{id:long}", UpdateCreneau).RequireAuthorization(Policies.Admin);
+        app.MapGet("/creneaux/{id:long}/arret", PreviewCreneauStop).RequireAuthorization(Policies.Admin);
     }
 
     private static async Task<IResult> GetAll(AppDbContext db, CancellationToken ct)
@@ -155,6 +162,32 @@ public static class ActiviteEndpoints
         // A reactivated activity gets its sessions back at once.
         await generator.GenerateAsync(ct);
         return TypedResults.NoContent();
+    }
+
+    private static async Task<IResult> PreviewStop(long id, AppDbContext db, TimeProvider time, CancellationToken ct)
+    {
+        if (!await db.Activites.AnyAsync(a => a.Id == id, ct))
+        {
+            return ApiProblem.Create(StatusCodes.Status404NotFound, ErrorCodes.NotFound, "Activité introuvable.");
+        }
+        return TypedResults.Ok(await ComingSeances.PreviewStopAsync(db.Seances.Where(s => s.ActiviteId == id), db, time.GetUtcNow(), ct));
+    }
+
+    // Same rule as UpdateCreneau: stopping the last slot takes the whole activity offline.
+    private static async Task<IResult> PreviewCreneauStop(long id, AppDbContext db, TimeProvider time, CancellationToken ct)
+    {
+        var creneau = await db.Creneaux.FirstOrDefaultAsync(c => c.Id == id, ct);
+        if (creneau is null)
+        {
+            return ApiProblem.Create(StatusCodes.Status404NotFound, ErrorCodes.NotFound, "Créneau introuvable.");
+        }
+        var lastOfOnline = await db.Activites.AnyAsync(a => a.Id == creneau.ActiviteId && a.Actif, ct)
+            && !await db.Creneaux.AnyAsync(c => c.Id != id && c.ActiviteId == creneau.ActiviteId && c.Actif, ct);
+        var seances = lastOfOnline
+            ? db.Seances.Where(s => s.ActiviteId == creneau.ActiviteId)
+            : db.Seances.Where(s => s.CreneauId == id);
+        var preview = await ComingSeances.PreviewStopAsync(seances, db, time.GetUtcNow(), ct);
+        return TypedResults.Ok(preview with { ActiviteHorsLigne = lastOfOnline });
     }
 
     private static async Task<IResult> AddCreneau(

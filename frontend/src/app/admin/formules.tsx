@@ -5,6 +5,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { api, ApiError } from '../../api/client';
 import { ActivityTabs } from '../../components/ActivityTabs';
 import { Button } from '../../components/Button';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Dialog } from '../../components/Dialog';
 import { LinkButton } from '../../components/LinkButton';
 import { PageHeader } from '../../components/PageHeader';
@@ -162,7 +163,6 @@ function FormuleDialog({
 function DeleteDialog({ formule, onClose, onDeleted }: { formule: Formule; onClose: () => void; onDeleted: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
-  const title = `Supprimer ${formule.nom}`;
 
   const remove = async () => {
     setBusy(true);
@@ -177,23 +177,19 @@ function DeleteDialog({ formule, onClose, onDeleted }: { formule: Formule; onClo
   };
 
   return (
-    <Dialog label={title} maxWidth={DIALOG_WIDTH} backdropLabel="Garder la formule" onClose={onClose}>
-      <Text role="heading" style={styles.dialogTitle}>
-        {title}
-      </Text>
+    <ConfirmDialog
+      tone="danger"
+      tag="Suppression"
+      title={`Supprimer ${formule.nom} ?`}
+      confirmLabel="Supprimer la formule"
+      keepLabel="Garder la formule"
+      busy={busy}
+      error={error}
+      onConfirm={remove}
+      onClose={onClose}
+    >
       <Paragraph>Cette formule n'a jamais été vendue : elle disparaît de la liste, aucune carte n'est touchée.</Paragraph>
-      {error !== undefined && (
-        <Text role="alert" style={styles.error}>
-          {error}
-        </Text>
-      )}
-      <View style={styles.confirmRow}>
-        <View style={styles.confirmButton}>
-          <Button label="Supprimer la formule" variant="secondary" loading={busy} onPress={remove} />
-        </View>
-        <LinkButton label="Garder la formule" onPress={onClose} />
-      </View>
-    </Dialog>
+    </ConfirmDialog>
   );
 }
 
@@ -419,15 +415,5 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: 14,
     color: colors.error,
-  },
-  confirmRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: space.l,
-  },
-  confirmButton: {
-    flexGrow: 1,
-    flexBasis: 180,
   },
 });

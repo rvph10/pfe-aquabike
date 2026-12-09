@@ -8,7 +8,6 @@ import { LinkButton } from '../../components/LinkButton';
 import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
 import { StaffLayout } from '../../components/StaffLayout';
-import { Tag } from '../../components/Tag';
 import { isActive } from '../../components/isActive';
 import { colors, fonts, sizes, space } from '../../theme';
 import { dayOf, formatShortDate } from '../../utils/dates';
@@ -324,7 +323,6 @@ function ClientRow({ client, detail }: { client: Client; detail: string }) {
         </Text>
         <Text style={styles.small}>{detail}</Text>
       </View>
-      {client.absent && <Tag label="Absent" tone="neutral" />}
       <LinkButton label="Voir la fiche" onPress={() => router.push({ pathname: '/accueil/clients', params: { id: client.id } })} />
     </View>
   );

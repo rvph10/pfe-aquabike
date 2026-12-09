@@ -10,6 +10,7 @@ import { ClientSearch } from '../../components/ClientSearch';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { DateField } from '../../components/DateField';
 import { LinkButton } from '../../components/LinkButton';
+import { NumberField } from '../../components/NumberField';
 import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
 import { SeanceDialog } from '../../components/SeanceDialog';
@@ -710,14 +711,14 @@ function ExtendForm({
           <Text style={styles.newEnd}>{granted === null ? '…' : toLongDate(extendedEnd(dateFin, granted))}</Text>
         </Text>
       </View>
-      <TextField
-        label="Durée (semaines)"
-        onSubmitEditing={extend}
+      <NumberField
+        label="Durée"
         value={weeks}
-        onChangeText={setWeeks}
-        keyboardType="number-pad"
-        inputMode="numeric"
-        maxLength={2}
+        onChange={setWeeks}
+        min={1}
+        max={MAX_EXTENSION_WEEKS}
+        unit="semaines"
+        onSubmitEditing={extend}
         error={errors.weeks}
       />
       <TextField onSubmitEditing={extend} label="Motif" value={motif} onChangeText={setMotif} maxLength={200} error={errors.motif} />

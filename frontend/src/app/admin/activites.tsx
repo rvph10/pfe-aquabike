@@ -9,6 +9,7 @@ import { Choices } from '../../components/Choices';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { FormuleForm } from '../../components/FormuleForm';
 import { LinkButton } from '../../components/LinkButton';
+import { NumberField } from '../../components/NumberField';
 import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
 import { StaffLayout } from '../../components/StaffLayout';
@@ -336,10 +337,19 @@ function ActiviteForm({
       <TextField onSubmitEditing={save} label="Description (facultatif)" value={description} onChangeText={setDescription} maxLength={500} />
       <View style={styles.row}>
         <View style={styles.cell}>
-          <TextField onSubmitEditing={save} label="Places par séance" value={capacite} onChangeText={setCapacite} keyboardType="number-pad" error={errors.capacite} />
+          <NumberField
+            label="Places par séance"
+            value={capacite}
+            onChange={setCapacite}
+            min={1}
+            max={100}
+            unit="places"
+            onSubmitEditing={save}
+            error={errors.capacite}
+          />
         </View>
         <View style={styles.cell}>
-          <TextField onSubmitEditing={save} label="Durée (minutes)" value={duree} onChangeText={setDuree} keyboardType="number-pad" error={errors.duree} />
+          <NumberField label="Durée" value={duree} onChange={setDuree} min={15} max={240} unit="minutes" onSubmitEditing={save} error={errors.duree} />
         </View>
       </View>
       {formError !== undefined && (

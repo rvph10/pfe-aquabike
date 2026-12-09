@@ -6,6 +6,7 @@ import { colors, fonts, space } from '../theme';
 import { Button } from './Button';
 import { Choices } from './Choices';
 import { LinkButton } from './LinkButton';
+import { NumberField } from './NumberField';
 import { TextField } from './TextField';
 
 export type ActiviteChoix = { id: number; nom: string; actif: boolean };
@@ -116,11 +117,30 @@ export function FormuleForm({
       <View style={styles.fields}>
         {illimite === 0 && (
           <View style={styles.cell}>
-            <TextField onSubmitEditing={save} label="Séances" value={nbSeances} onChangeText={setNbSeances} keyboardType="number-pad" error={errors.nbSeances} />
+            <NumberField
+              label="Séances"
+              value={nbSeances}
+              onChange={setNbSeances}
+              min={1}
+              max={500}
+              unit="séances"
+              onSubmitEditing={save}
+              error={errors.nbSeances}
+            />
           </View>
         )}
         <View style={styles.cell}>
-          <TextField onSubmitEditing={save} label="Validité (semaines)" value={validite} onChangeText={setValidite} keyboardType="number-pad" error={errors.validite} />
+          <NumberField
+            label="Validité"
+            value={validite}
+            onChange={setValidite}
+            min={1}
+            max={156}
+            unit="semaines"
+            hint={aboutMonths(Number(validite))}
+            onSubmitEditing={save}
+            error={errors.validite}
+          />
         </View>
         <View style={styles.cell}>
           <TextField onSubmitEditing={save} label="Prix (€)" value={prix} onChangeText={setPrix} keyboardType="decimal-pad" error={errors.prix} />
@@ -150,6 +170,14 @@ export function FormuleForm({
       </View>
     </View>
   );
+}
+
+// The validity in the unit clients think in, from 4 weeks: 17 weeks is "soit environ 4 mois".
+function aboutMonths(weeks: number): string | undefined {
+  if (weeks < 4) return undefined;
+  const months = Math.round((weeks * 7) / 30.44);
+  if (months % 12 === 0) return `soit environ ${months / 12} ${months === 12 ? 'an' : 'ans'}`;
+  return `soit environ ${months} mois`;
 }
 
 const styles = StyleSheet.create({

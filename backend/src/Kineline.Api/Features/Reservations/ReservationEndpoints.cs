@@ -280,7 +280,7 @@ public static class ReservationEndpoints
         CancellationToken ct) =>
         CancelAsync(db, emails, options.Value, clientId, id, byFrontDesk: true, time, ct);
 
-    // The freed place goes to the first client of the waiting list.
+    // The freed place goes to the first client of the waiting list. A client unbooked by the secretariat is told.
     private static async Task<IResult> CancelAsync(
         AppDbContext db,
         EmailQueue emails,
@@ -324,6 +324,19 @@ public static class ReservationEndpoints
         foreach (var email in offers)
         {
             emails.Enqueue(email);
+        }
+        if (byFrontDesk)
+        {
+            var client = await db.Users.Where(u => u.Id == clientId).Select(u => new { u.Email, u.Prenom, u.PhoneNumber }).FirstAsync(ct);
+            var activite = await db.Activites.Where(a => a.Id == reservation.Seance.ActiviteId).Select(a => a.Nom).FirstAsync(ct);
+            if (!string.IsNullOrEmpty(client.Email))
+            {
+                emails.Enqueue(ReservationCancelledEmail.Create(client.Email, client.Prenom, activite, reservation.Seance.Debut));
+            }
+            if (!string.IsNullOrEmpty(client.PhoneNumber))
+            {
+                emails.Enqueue(ReservationCancelledSms.Create(client.PhoneNumber, activite, reservation.Seance.Debut));
+            }
         }
         return TypedResults.NoContent();
     }

@@ -165,4 +165,44 @@ public class SmsTests(ApiFactory factory)
         Assert.Contains("/place/", link);
         Assert.Contains(link, email.TextBody);
     }
+
+    [Fact]
+    public async Task Client_unbooked_by_the_secretary_is_told_by_email_and_by_text_message()
+    {
+        var desk = await NewEmployeeAsync(RoleEmploye.Accueil);
+        var secretary = await NewEmployeeAsync(RoleEmploye.Secretaire);
+        var seance = await NewSeanceAsync();
+        var email = NewEmail();
+        var (telephone, smsTo) = NewPhone();
+        var clientId = await NewClientAsync(seance, email, telephone);
+        var booking = (await (await desk.PostAsJsonAsync($"/clients/{clientId}/reservations", new { seanceId = seance.Id }))
+            .Content.ReadFromJsonAsync<ReservationResponse>())!;
+        Assert.Contains("confirmée", (await factory.Emails.NextAsync(email)).Subject);
+
+        var response = await secretary.DeleteAsync($"/clients/{clientId}/reservations/{booking.Id}");
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+        var sent = await factory.Emails.NextAsync(email);
+        Assert.Contains("annulée", sent.Subject);
+        Assert.Contains("Le secrétariat a annulé votre réservation", sent.TextBody);
+        Assert.Contains("annulée par le secrétariat", (await factory.Emails.NextAsync(smsTo)).TextBody);
+    }
+
+    [Fact]
+    public async Task Client_cancelling_their_own_booking_gets_no_message()
+    {
+        var seance = await NewSeanceAsync();
+        var email = NewEmail();
+        var (telephone, smsTo) = NewPhone();
+        await NewClientAsync(seance, email, telephone);
+        var http = await SignInAsync(email);
+        var booking = (await (await http.PostAsJsonAsync("/reservations", new { seanceId = seance.Id }))
+            .Content.ReadFromJsonAsync<ReservationResponse>())!;
+        Assert.Contains("confirmée", (await factory.Emails.NextAsync(email)).Subject);
+
+        Assert.Equal(HttpStatusCode.NoContent, (await http.DeleteAsync($"/reservations/{booking.Id}")).StatusCode);
+
+        await Assert.ThrowsAsync<TimeoutException>(() => factory.Emails.NextAsync(email, TimeSpan.FromMilliseconds(500)));
+        await Assert.ThrowsAsync<TimeoutException>(() => factory.Emails.NextAsync(smsTo, TimeSpan.FromMilliseconds(100)));
+    }
 }

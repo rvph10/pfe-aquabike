@@ -13,6 +13,7 @@ import { StaffLayout } from '../../components/StaffLayout';
 import { TextField } from '../../components/TextField';
 import { isActive } from '../../components/isActive';
 import { colors, fonts, sizes, space } from '../../theme';
+import { POSTAL_CODE } from '../../utils/address';
 import { adultBirthLimit, Day, today } from '../../utils/dates';
 
 type Next = 'file' | 'sale';
@@ -42,7 +43,7 @@ export default function NewClient() {
     if (nom.trim() === '') found.nom = 'Indiquez le nom.';
     if (dateNaissance === null) found.dateNaissance = 'Indiquez la date de naissance.';
     if (rue.trim() === '') found.rue = "Indiquez l'adresse.";
-    if (codePostal.trim() === '') found.codePostal = 'Indiquez le code postal.';
+    if (!POSTAL_CODE.test(codePostal)) found.codePostal = 'Indiquez 4 chiffres, par exemple 1480.';
     if (commune.trim() === '') found.commune = 'Indiquez la commune.';
     if (email.trim() !== '' && !email.includes('@')) found.email = 'Adresse email invalide.';
     if (!consent) found.consent = "Le client doit accepter pour créer la fiche.";
@@ -110,7 +111,16 @@ export default function NewClient() {
         <TextField onSubmitEditing={() => submit('file')} label="Adresse" value={rue} onChangeText={setRue} placeholder="Rue et numéro" error={errors.rue} />
         <View style={styles.row}>
           <View style={styles.postalCode}>
-            <TextField onSubmitEditing={() => submit('file')} label="Code postal" value={codePostal} onChangeText={setCodePostal} keyboardType="number-pad" error={errors.codePostal} />
+            <TextField
+              label="Code postal"
+              value={codePostal}
+              onChangeText={(value) => setCodePostal(value.replace(/\D/g, ''))}
+              keyboardType="number-pad"
+              inputMode="numeric"
+              maxLength={5}
+              onSubmitEditing={() => submit('file')}
+              error={errors.codePostal}
+            />
           </View>
           <View style={styles.cell}>
             <TextField onSubmitEditing={() => submit('file')} label="Commune" value={commune} onChangeText={setCommune} error={errors.commune} />

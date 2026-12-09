@@ -96,23 +96,40 @@ public static class ReservationEndpoints
                 seance.Capacite - booked.Count - held, time.GetUtcNow())));
     }
 
-    private static Task<IResult> Book(ReservationRequest request, ClaimsPrincipal principal, AppDbContext db, TimeProvider time, CancellationToken ct) =>
-        BookAsync(db, Roles.ClientIdOf(principal)!.Value, request.SeanceId, byFrontDesk: false, time, ct);
+    private static Task<IResult> Book(
+        ReservationRequest request,
+        ClaimsPrincipal principal,
+        AppDbContext db,
+        EmailQueue emails,
+        IOptions<EmailOptions> options,
+        TimeProvider time,
+        CancellationToken ct) =>
+        BookAsync(db, emails, options.Value, Roles.ClientIdOf(principal)!.Value, request.SeanceId, byFrontDesk: false, time, ct);
 
-    private static async Task<IResult> BookFor(Guid clientId, ReservationRequest request, AppDbContext db, TimeProvider time, CancellationToken ct)
+    private static async Task<IResult> BookFor(
+        Guid clientId,
+        ReservationRequest request,
+        AppDbContext db,
+        EmailQueue emails,
+        IOptions<EmailOptions> options,
+        TimeProvider time,
+        CancellationToken ct)
     {
         if (!await db.Clients.AnyAsync(c => c.UtilisateurId == clientId, ct))
         {
             return ApiProblem.Create(StatusCodes.Status404NotFound, ErrorCodes.NotFound, "Client introuvable.");
         }
-        return await BookAsync(db, clientId, request.SeanceId, byFrontDesk: true, time, ct);
+        return await BookAsync(db, emails, options.Value, clientId, request.SeanceId, byFrontDesk: true, time, ct);
     }
 
     // `walkInBy`: the employee adding a client who came without booking (UC18). The session may have started,
     // and the client is marked present.
     // `offerId`: the client answers a waiting list offer, which must still be open.
+    // The client gets a confirmation email, except a walk-in who is already at the pool.
     internal static async Task<IResult> BookAsync(
         AppDbContext db,
+        EmailQueue emails,
+        EmailOptions options,
         Guid clientId,
         long seanceId,
         bool byFrontDesk,
@@ -203,6 +220,17 @@ public static class ReservationEndpoints
                 .SetProperty(a => a.DateDebut, today)
                 .SetProperty(a => a.DateFin, credit.DateFin), ct);
         await transaction.CommitAsync(ct);
+
+        if (walkInBy is null)
+        {
+            var client = await db.Users.Where(u => u.Id == clientId).Select(u => new { u.Email, u.Prenom }).FirstAsync(ct);
+            if (!string.IsNullOrEmpty(client.Email))
+            {
+                var activite = await db.Activites.Where(a => a.Id == seance.ActiviteId).Select(a => a.Nom).FirstAsync(ct);
+                emails.Enqueue(ReservationConfirmedEmail.Create(client.Email, client.Prenom, activite, seance.Debut,
+                    seance.LimiteAnnulation, $"{options.AppUrl.TrimEnd('/')}/seance/{seance.Id}"));
+            }
+        }
 
         return TypedResults.Created(
             (string?)null,

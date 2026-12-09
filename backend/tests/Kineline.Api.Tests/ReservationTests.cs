@@ -120,6 +120,25 @@ public class ReservationTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Booking_emails_a_confirmation_with_the_deadline_and_a_link()
+    {
+        var (http, id) = await NewClientAsync();
+        var seance = await NewSeanceAsync();
+        await AddPassAsync(id, seance.ActiviteId);
+
+        Assert.Equal(HttpStatusCode.Created, (await Book(http, seance.Id)).StatusCode);
+
+        await using var scope = factory.Services.CreateAsyncScope();
+        var users = scope.ServiceProvider.GetRequiredService<UserManager<Utilisateur>>();
+        var email = await factory.Emails.NextAsync((await users.FindByIdAsync(id.ToString()))!.Email!);
+        Assert.Contains("réservation confirmée", email.Subject);
+        Assert.Contains(seance.Activite.Nom, email.Subject);
+        Assert.Contains("Bonjour Lucas,", email.TextBody);
+        Assert.Contains("Vous pouvez annuler jusqu'au", email.TextBody);
+        Assert.Contains($"/seance/{seance.Id}", email.TextBody);
+    }
+
+    [Fact]
     public async Task Same_session_cannot_be_booked_twice()
     {
         var (http, id) = await NewClientAsync();

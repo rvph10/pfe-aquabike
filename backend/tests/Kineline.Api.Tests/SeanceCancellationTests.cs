@@ -118,6 +118,8 @@ public class SeanceCancellationTests(ApiFactory factory)
         var (first, firstEmail) = await NewBookedClientAsync(seance);
         var (_, secondEmail) = await NewBookedClientAsync(seance);
         Assert.Equal(9, (await first.GetFromJsonAsync<AbonnementResponse[]>("/abonnements"))!.Single().SeancesRestantes);
+        Assert.Contains("confirmée", (await factory.Emails.NextAsync(firstEmail)).Subject);
+        Assert.Contains("confirmée", (await factory.Emails.NextAsync(secondEmail)).Subject);
 
         var response = await Cancel(admin, seance.Id, "autre", "Panne de chauffage");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);

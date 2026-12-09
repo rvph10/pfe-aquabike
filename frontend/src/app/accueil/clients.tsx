@@ -72,6 +72,7 @@ type ClientDetail = {
   actif: boolean;
   abonnements: Card[];
   reservations: Booking[];
+  frequentation: { semaines: number; venues: number; derniereVenue: string | null };
 };
 
 const paymentMethods: Record<Payment['moyen'], string> = {
@@ -196,12 +197,21 @@ function ClientFile({ id }: { id: string }) {
       }
     : undefined;
 
+  const { frequentation } = client;
   const details = [
     { label: 'Date de naissance', value: toLongDate(client.dateNaissance) },
     { label: 'Téléphone', value: client.telephone ?? 'Non renseigné' },
     { label: 'Adresse', value: client.adresse },
     { label: 'Email', value: client.email ?? 'Aucun' },
     { label: 'Client depuis le', value: toLongDate(client.dateInscription) },
+    {
+      label: 'Dernière venue',
+      value: frequentation.derniereVenue === null ? 'Aucune' : toLongDate(dayOf(frequentation.derniereVenue)),
+    },
+    {
+      label: 'Fréquentation',
+      value: `${frequentation.venues} ${frequentation.venues === 1 ? 'séance' : 'séances'} en ${weeksLabel(frequentation.semaines)}`,
+    },
   ];
 
   return (

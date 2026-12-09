@@ -1,17 +1,14 @@
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { api, ApiError } from '../../api/client';
 import { ActivityTabs } from '../../components/ActivityTabs';
-import { LinkButton } from '../../components/LinkButton';
 import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
 import { StaffLayout } from '../../components/StaffLayout';
-import { Tag } from '../../components/Tag';
 import { isActive } from '../../components/isActive';
 import { colors, fonts, sizes, space } from '../../theme';
-import { dayOf, formatShortDate } from '../../utils/dates';
 
 type Creneau = {
   creneauId: number;
@@ -24,21 +21,9 @@ type Creneau = {
   presents: number;
 };
 
-type Client = {
-  id: string;
-  nom: string;
-  prenom: string;
-  venues: number;
-  derniereVenue: string | null;
-  depuisLe: string;
-  absent: boolean;
-};
-
 type Statistiques = {
   semaines: number;
-  semainesAbsence: number;
   creneaux: Creneau[];
-  clients: Client[];
   relances: { sauvees: number; annulees: number };
 };
 
@@ -72,8 +57,8 @@ function slotName(creneau: Creneau): string {
   return `${days[creneau.jourSemaine - 1]} · ${slotTime(creneau)}`;
 }
 
-// B10 (UC26): fill rate of each weekly slot, the clients with a card who stopped coming, and what became of the small
-// classes whose clients were asked to fill them.
+// B10 (UC26): fill rate of each weekly slot, and what became of the small classes whose clients were asked to fill
+// them. Each client's attendance is on their record (Clients).
 export default function StatistiquesScreen() {
   const [stats, setStats] = useState<Statistiques>();
   const [loadError, setLoadError] = useState<string>();
@@ -125,16 +110,11 @@ export default function StatistiquesScreen() {
         : best,
     undefined,
   );
-  const absents = stats.clients.filter((client) => client.absent);
-  const presents = stats.clients.filter((client) => !client.absent).sort((a, b) => b.venues - a.venues);
 
   return (
     <StaffLayout active="statistiques">
       <PageHeader title="Statistiques">
-        <Paragraph>
-          Sur les {stats.semaines} dernières semaines, séances annulées exclues. Une réservation sans présence notée compte
-          comme une venue.
-        </Paragraph>
+        <Paragraph>Sur les {stats.semaines} dernières semaines, séances annulées exclues.</Paragraph>
       </PageHeader>
 
       <View style={styles.wideSection}>
@@ -145,7 +125,6 @@ export default function StatistiquesScreen() {
         <View style={styles.figures}>
           <Figure label="Remplissage moyen" value={average === null ? 'Aucune séance' : `${average} %`} />
           <Figure label="Créneau le plus rempli" value={fullest === undefined ? 'Aucune séance' : slotName(fullest)} />
-          <Figure label={`Absents depuis ${stats.semainesAbsence} semaines`} value={plural(absents.length, 'client', 'clients')} />
         </View>
         {creneaux.length === 0 ? (
           <Paragraph>Aucun créneau pour cette activité.</Paragraph>
@@ -164,47 +143,6 @@ export default function StatistiquesScreen() {
         </Paragraph>
         <CountRow label="Sauvées" detail="Assez d'inscrits, la séance a eu lieu" count={stats.relances.sauvees} />
         <CountRow label="Annulées" detail="Pas assez d'inscrits malgré l'email" count={stats.relances.annulees} />
-      </View>
-
-      <View style={styles.section}>
-        <Text role="heading" style={styles.sectionTitle}>
-          Absents depuis {stats.semainesAbsence} semaines
-        </Text>
-        <Paragraph>Clients avec une carte en cours qui ne sont pas venus depuis {stats.semainesAbsence} semaines.</Paragraph>
-        {absents.length === 0 ? (
-          <Paragraph>Aucun client absent.</Paragraph>
-        ) : (
-          absents.map((client) => (
-            <ClientRow
-              key={client.id}
-              client={client}
-              detail={
-                client.derniereVenue === null
-                  ? `Jamais venu depuis l'achat de sa carte, le ${formatShortDate(dayOf(client.depuisLe))}`
-                  : `Dernière venue le ${formatShortDate(dayOf(client.derniereVenue))}`
-              }
-            />
-          ))
-        )}
-      </View>
-
-      <View style={styles.section}>
-        <Text role="heading" style={styles.sectionTitle}>
-          Fréquentation
-        </Text>
-        {presents.length === 0 ? (
-          <Paragraph>Aucun client avec une carte en cours.</Paragraph>
-        ) : (
-          presents.map((client) => (
-            <ClientRow
-              key={client.id}
-              client={client}
-              detail={`${plural(client.venues, 'séance', 'séances')} en ${stats.semaines} semaines${
-                client.derniereVenue === null ? '' : ` · dernière le ${formatShortDate(dayOf(client.derniereVenue))}`
-              }`}
-            />
-          ))
-        )}
       </View>
     </StaffLayout>
   );
@@ -305,22 +243,6 @@ function CountRow({ label, detail, count }: { label: string; detail: string; cou
         <Text style={styles.small}>{detail}</Text>
       </View>
       <Text style={styles.rateValue}>{plural(count, 'séance', 'séances')}</Text>
-    </View>
-  );
-}
-
-function ClientRow({ client, detail }: { client: Client; detail: string }) {
-  const router = useRouter();
-  return (
-    <View style={styles.row}>
-      <View style={styles.rowText}>
-        <Text style={styles.rowTitle}>
-          {client.nom} {client.prenom}
-        </Text>
-        <Text style={styles.small}>{detail}</Text>
-      </View>
-      {client.absent && <Tag label="Absent" tone="neutral" />}
-      <LinkButton label="Voir la fiche" onPress={() => router.push({ pathname: '/accueil/clients', params: { id: client.id } })} />
     </View>
   );
 }

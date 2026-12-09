@@ -64,11 +64,16 @@ public class ClientGestionTests(ApiFactory factory)
     }
 
     // A coming session the client is booked on, with a pass of 10 sessions.
-    private async Task<long> BookComingAsync(Guid clientId)
+    private Task<long> BookComingAsync(Guid clientId) => BookAsync(clientId, factory.Clock.GetUtcNow().AddDays(320));
+
+    private async Task<long> BookAsync(
+        Guid clientId,
+        DateTimeOffset debut,
+        Presence presence = Presence.NonPointe,
+        StatutSeance statut = StatutSeance.Planifiee)
     {
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var debut = factory.Clock.GetUtcNow().AddDays(320);
         var seance = new Seance
         {
             Activite = new Activite { Nom = $"Test {Guid.NewGuid():N}", Capacite = 16 },
@@ -76,7 +81,7 @@ public class ClientGestionTests(ApiFactory factory)
             Fin = debut.AddMinutes(45),
             Capacite = 16,
             LimiteAnnulation = debut.AddHours(-6),
-            Statut = StatutSeance.Planifiee,
+            Statut = statut,
         };
         db.Seances.Add(seance);
         await db.SaveChangesAsync();
@@ -98,6 +103,7 @@ public class ClientGestionTests(ApiFactory factory)
             AbonnementId = abonnement.Id,
             Statut = StatutReservation.Confirmee,
             ReserveeLe = factory.Clock.GetUtcNow(),
+            Presence = presence,
         };
         db.Reservations.Add(reservation);
         await db.SaveChangesAsync();
@@ -224,5 +230,27 @@ public class ClientGestionTests(ApiFactory factory)
             Assert.Equal(Presence.NonPointe, reservation.Presence);
             Assert.Null(reservation.PointeeLe);
         }
+    }
+
+    [Fact]
+    public async Task Client_record_shows_the_visits_of_the_last_weeks()
+    {
+        var desk = await NewEmployeeAsync(RoleEmploye.Accueil);
+        var (id, _) = await NewClientAsync();
+        var now = DateTimeOffset.FromUnixTimeSeconds(factory.Clock.GetUtcNow().ToUnixTimeSeconds());
+        await BookAsync(id, now.AddDays(-40), Presence.Present);
+        await BookAsync(id, now.AddDays(-20));
+        await BookAsync(id, now.AddDays(-10), Presence.Present);
+        await BookAsync(id, now.AddDays(-5), Presence.Absent);
+        await BookAsync(id, now.AddDays(-3), Presence.Present, StatutSeance.Annulee);
+        await BookComingAsync(id);
+        var (newcomer, _) = await NewClientAsync();
+
+        var regular = (await desk.GetFromJsonAsync<ClientDetail>($"/clients/{id}"))!.Frequentation;
+        var first = (await desk.GetFromJsonAsync<ClientDetail>($"/clients/{newcomer}"))!.Frequentation;
+
+        // Not marked yet counts as a visit; absent or cancelled does not.
+        Assert.Equal(new ClientFrequentation(4, 2, now.AddDays(-10)), regular);
+        Assert.Equal(new ClientFrequentation(4, 0, null), first);
     }
 }

@@ -35,8 +35,8 @@ public class StatistiqueTests(ApiFactory factory)
         return http;
     }
 
-    // A client with an active card bought `boughtDaysAgo` days ago.
-    private async Task<(Guid Id, long AbonnementId)> NewClientAsync(Activite activite, int boughtDaysAgo)
+    // A client with an active card.
+    private async Task<(Guid Id, long AbonnementId)> NewClientAsync(Activite activite)
     {
         var email = $"{Guid.NewGuid():N}@example.com";
         var user = new Utilisateur
@@ -56,7 +56,7 @@ public class StatistiqueTests(ApiFactory factory)
         {
             ClientId = user.Id,
             Formule = new Formule { ActiviteId = activite.Id, Nom = "Test", NbSeances = 10, ValiditeSemaines = 52, Prix = 100, ValableDes = new DateOnly(2026, 1, 1) },
-            AcheteLe = factory.Clock.GetUtcNow().AddDays(-boughtDaysAgo),
+            AcheteLe = factory.Clock.GetUtcNow(),
             NbSeances = 10,
             PrixPaye = 100,
             Statut = StatutAbonnement.Actif,
@@ -103,7 +103,7 @@ public class StatistiqueTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task Fill_rate_per_slot_and_absent_clients()
+    public async Task Fill_rate_per_slot()
     {
         var admin = await NewEmployeeAsync(RoleEmploye.Admin);
         var activite = new Activite { Nom = $"Test {Guid.NewGuid():N}", Capacite = 10, Actif = false };
@@ -114,9 +114,8 @@ public class StatistiqueTests(ApiFactory factory)
             db.Creneaux.Add(creneau);
             await db.SaveChangesAsync();
         }
-        var regular = await NewClientAsync(activite, boughtDaysAgo: 60);
-        var gone = await NewClientAsync(activite, boughtDaysAgo: 60);
-        var newcomer = await NewClientAsync(activite, boughtDaysAgo: 2);
+        var regular = await NewClientAsync(activite);
+        var gone = await NewClientAsync(activite);
         var recent = await PastSeanceAsync(creneau, daysAgo: 7);
         await BookAsync(recent, regular, Presence.Present);
         await BookAsync(recent, gone, Presence.Absent);
@@ -127,10 +126,6 @@ public class StatistiqueTests(ApiFactory factory)
 
         var slot = stats.Creneaux.Single(c => c.CreneauId == creneau.Id);
         Assert.Equal((2, 20, 3, 1), (slot.Seances, slot.Places, slot.Inscrits, slot.Presents));
-        var byId = stats.Clients.ToDictionary(c => c.Id);
-        Assert.Equal((2, false), (byId[regular.Id].Venues, byId[regular.Id].Absent));
-        Assert.Equal((0, true), (byId[gone.Id].Venues, byId[gone.Id].Absent));
-        Assert.Equal((0, false, (DateTimeOffset?)null), (byId[newcomer.Id].Venues, byId[newcomer.Id].Absent, byId[newcomer.Id].DerniereVenue));
     }
 
     [Fact]

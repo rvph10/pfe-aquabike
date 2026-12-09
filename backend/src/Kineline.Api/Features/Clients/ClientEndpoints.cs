@@ -44,6 +44,10 @@ public record ClientBooking(
     DateTimeOffset LimiteAnnulation,
     bool SeanceAnnulee);
 
+// `Venues`: sessions attended over the last `Semaines` weeks, cancelled sessions left out. A booking without
+// attendance taken counts as a visit. `DerniereVenue`: the last one, however old.
+public record ClientFrequentation(int Semaines, int Venues, DateTimeOffset? DerniereVenue);
+
 public record ClientDetail(
     Guid Id,
     string Nom,
@@ -55,7 +59,8 @@ public record ClientDetail(
     DateOnly DateInscription,
     bool Actif,
     ClientCard[] Abonnements,
-    ClientBooking[] Reservations);
+    ClientBooking[] Reservations,
+    ClientFrequentation Frequentation);
 
 public record NewClientRequest(
     [Required, MaxLength(80)] string Nom,
@@ -82,6 +87,7 @@ public record ClientActifResponse(int ReservationsAnnulees);
 public static class ClientEndpoints
 {
     private const int SearchLimit = 20;
+    private const int SemainesFrequentation = 4;
 
     public static void MapClientEndpoints(this IEndpointRouteBuilder app)
     {
@@ -183,6 +189,15 @@ public static class ClientEndpoints
                 r.Id, r.SeanceId, r.Seance.Activite.Nom, r.Seance.Debut, r.Seance.LimiteAnnulation, r.Seance.Statut == StatutSeance.Annulee))
             .ToListAsync(ct);
 
+        var now = time.GetUtcNow();
+        var from = Brussels.StartOf(Brussels.Today(time).AddDays(-7 * SemainesFrequentation));
+        var attended = db.Reservations.Where(r => r.ClientId == id && r.Statut == StatutReservation.Confirmee
+            && r.Presence != Presence.Absent && r.Seance.Statut == StatutSeance.Planifiee && r.Seance.Debut < now);
+        var frequentation = new ClientFrequentation(
+            SemainesFrequentation,
+            await attended.CountAsync(r => r.Seance.Debut >= from, ct),
+            await attended.MaxAsync(r => (DateTimeOffset?)r.Seance.Debut, ct));
+
         return TypedResults.Ok(new ClientDetail(
             user.Id,
             user.Nom!,
@@ -211,7 +226,8 @@ public static class ClientEndpoints
                 a.DateFin,
                 a.Paiement is null ? null : new ClientPayment(a.Paiement.Montant, MoyenName(a.Paiement.Moyen), a.Paiement.PayeLe),
                 [.. a.Prolongations]))],
-            [.. bookings]));
+            [.. bookings],
+            frequentation));
     }
 
     private static async Task<IResult> Update(

@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { api, ApiError } from '../../api/client';
 import { Button } from '../../components/Button';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { LinkButton } from '../../components/LinkButton';
 import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
@@ -132,77 +133,77 @@ function EmployeRow({ index, employe, onChanged }: { index: number; employe: Emp
   };
 
   return (
-    <TableRow
-      index={index}
-      cells={[
-        <View key="nom" style={styles.person}>
-          <Text style={[styles.rowTitle, !employe.actif && styles.inactive]}>
-            {employe.prenom} {employe.nom}
-          </Text>
-          <Text style={styles.small}>{employe.email}</Text>
-        </View>,
-        <Text key="role" style={styles.value}>
-          {roleLabels[employe.role]}
-        </Text>,
-        <View key="statut" style={styles.tags}>
-          {employe.actif ? <Tag label="Actif" /> : <Tag label="Désactivé" tone="neutral" />}
-          {employe.moi && <Tag label="Vous" tone="soft" />}
-        </View>,
-        <View key="actions" style={styles.actions}>
-          {!editing && !confirming && <LinkButton label="Modifier" onPress={() => setEditing(true)} />}
-          {!employe.moi &&
-            !confirming &&
-            (employe.actif ? (
-              <LinkButton
-                label="Désactiver"
-                onPress={() => {
-                  setEditing(false);
-                  setError(undefined);
-                  setConfirming(true);
-                }}
-              />
-            ) : (
-              <LinkButton label={sending ? 'Un instant…' : 'Réactiver'} onPress={() => setActif(true)} />
-            ))}
-        </View>,
-      ]}
-      detail={
-        editing ? (
-          <EmployeForm
-            title={`Modifier ${employe.prenom} ${employe.nom}`}
-            employe={employe}
-            onCancel={() => setEditing(false)}
-            onSaved={() => {
-              setEditing(false);
-              onChanged();
-            }}
-          />
-        ) : confirming ? (
-          <View style={styles.form}>
-            <Paragraph>
-              {employe.prenom} {employe.nom} ne pourra plus se connecter. Vous pourrez réactiver son compte plus tard.
-            </Paragraph>
-            {error !== undefined && (
-              <Text role="alert" style={styles.error}>
-                {error}
-              </Text>
-            )}
-            <View style={styles.fields}>
-              <View style={styles.cell}>
-                <Button label="Confirmer la désactivation" variant="secondary" loading={sending} onPress={() => setActif(false)} />
-              </View>
-              <View style={[styles.cell, styles.cancel]}>
-                <LinkButton label="Garder le compte actif" onPress={() => setConfirming(false)} />
-              </View>
-            </View>
-          </View>
-        ) : error !== undefined ? (
-          <Text role="alert" style={styles.error}>
-            {error}
-          </Text>
-        ) : undefined
-      }
-    />
+    <>
+      <TableRow
+        index={index}
+        cells={[
+          <View key="nom" style={styles.person}>
+            <Text style={[styles.rowTitle, !employe.actif && styles.inactive]}>
+              {employe.prenom} {employe.nom}
+            </Text>
+            <Text style={styles.small}>{employe.email}</Text>
+          </View>,
+          <Text key="role" style={styles.value}>
+            {roleLabels[employe.role]}
+          </Text>,
+          <View key="statut" style={styles.tags}>
+            {employe.actif ? <Tag label="Actif" /> : <Tag label="Désactivé" tone="neutral" />}
+            {employe.moi && <Tag label="Vous" tone="soft" />}
+          </View>,
+          <View key="actions" style={styles.actions}>
+            {!editing && <LinkButton label="Modifier" onPress={() => setEditing(true)} />}
+            {!employe.moi &&
+              (employe.actif ? (
+                <LinkButton
+                  label="Désactiver"
+                  onPress={() => {
+                    setEditing(false);
+                    setError(undefined);
+                    setConfirming(true);
+                  }}
+                />
+              ) : (
+                <LinkButton label={sending ? 'Un instant…' : 'Réactiver'} onPress={() => setActif(true)} />
+              ))}
+          </View>,
+        ]}
+        detail={
+          editing ? (
+            <EmployeForm
+              title={`Modifier ${employe.prenom} ${employe.nom}`}
+              employe={employe}
+              onCancel={() => setEditing(false)}
+              onSaved={() => {
+                setEditing(false);
+                onChanged();
+              }}
+            />
+          ) : error !== undefined && !confirming ? (
+            <Text role="alert" style={styles.error}>
+              {error}
+            </Text>
+          ) : undefined
+        }
+      />
+      {confirming && (
+        <ConfirmDialog
+          tone="danger"
+          tag="Désactivation"
+          title={`Désactiver ${employe.prenom} ${employe.nom} ?`}
+          confirmLabel="Désactiver le compte"
+          keepLabel="Garder le compte actif"
+          busy={sending}
+          error={error}
+          onConfirm={() => setActif(false)}
+          onClose={() => {
+            setConfirming(false);
+            setError(undefined);
+          }}
+        >
+          <Paragraph>Cette personne ne pourra plus se connecter. Vous pourrez réactiver son compte plus tard.</Paragraph>
+        </ConfirmDialog>
+      )}
+    </>
   );
 }
 

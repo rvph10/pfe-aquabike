@@ -1,19 +1,32 @@
 import { useRouter } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { Linking, ScrollView, ScrollViewInstance, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import {
+  Linking,
+  Platform,
+  Pressable,
+  ScrollView,
+  ScrollViewInstance,
+  StyleSheet,
+  Text,
+  useWindowDimensions,
+  View,
+  ViewStyle,
+} from 'react-native';
 
 import { api, ApiError } from '../../../api/client';
 import { useAuth } from '../../../auth/AuthProvider';
 import { useCart } from '../../../cart/CartProvider';
-import { ActivityCard } from '../../../components/ActivityCard';
+import { ActivityCard, summaryOf } from '../../../components/ActivityCard';
 import { AppHeader } from '../../../components/AppHeader';
 import { Button } from '../../../components/Button';
 import { CartButtonSpacer } from '../../../components/CartButton';
 import { CoverImage } from '../../../components/CoverImage';
 import { LinkButton } from '../../../components/LinkButton';
 import { Paragraph } from '../../../components/Paragraph';
+import { ScrollArea } from '../../../components/ScrollArea';
 import { Tag } from '../../../components/Tag';
 import { Title } from '../../../components/Title';
+import { isActive } from '../../../components/isActive';
 import { ActiviteFormules, Formule } from '../../../data/formules';
 import { colors, fonts, sizes, space } from '../../../theme';
 import { formatPrice } from '../../../utils/prices';
@@ -22,6 +35,11 @@ const WIDE = 900;
 const MAX_WIDTH = 1200;
 const PHOTO = require('../../../../assets/images/bassin.jpg');
 const PHOTO_RATIO = 1000 / 1250;
+const MENU_WIDTH = 320;
+
+// On the web both columns stay in sight while the page scrolls. A long list of activities or of passes scrolls on
+// its own.
+const sticky = (Platform.OS === 'web' ? { position: 'sticky', top: space.xl } : {}) as ViewStyle;
 
 const paymentInfo = [
   { title: 'Payer en ligne', text: 'Par Bancontact, carte ou un autre moyen proposé, en une fois pour tout votre panier.' },
@@ -38,7 +56,8 @@ export default function Home() {
   const cart = useCart();
   const signedIn = status === 'signedIn';
   const [me, setMe] = useState<Me>();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
+  const columnHeight = height - 2 * space.xl;
   const wide = width >= WIDE;
   const scroll = useRef<ScrollViewInstance>(null);
   const pricesY = useRef(0);
@@ -65,6 +84,7 @@ export default function Home() {
 
   // At most one pass per activity, keyed by activity id.
   const [selection, setSelection] = useState<Record<number, Formule>>({});
+  const [shownId, setShownId] = useState<number>();
   const chosen = (activities ?? []).flatMap((activity) =>
     selection[activity.id] ? [{ activity, formule: selection[activity.id] }] : [],
   );
@@ -82,6 +102,15 @@ export default function Home() {
     setSelection({});
   };
   const callReception = () => Linking.openURL('tel:+3223553324');
+  const card = (activity: ActiviteFormules) => (
+    <ActivityCard
+      key={activity.id}
+      activity={activity}
+      selected={selection[activity.id] ?? null}
+      onSelect={(formule) => select(activity, formule)}
+      wide={wide}
+    />
+  );
 
   return (
     <ScrollView ref={scroll} contentInsetAdjustmentBehavior="automatic" style={styles.root}>
@@ -140,18 +169,21 @@ export default function Home() {
             )
           ) : activities.length === 0 ? (
             <Paragraph>Aucune formule en vente pour le moment. Renseignez-vous à l'accueil.</Paragraph>
-          ) : (
-            <View style={wide ? styles.grid : styles.list}>
-              {activities.map((activity) => (
-                <ActivityCard
-                  key={activity.id}
-                  activity={activity}
-                  selected={selection[activity.id] ?? null}
-                  onSelect={(formule) => select(activity, formule)}
-                  wide={wide}
-                />
-              ))}
+          ) : wide ? (
+            <View style={styles.browser}>
+              <ActivityMenu
+                activities={activities}
+                shownId={shownId ?? activities[0].id}
+                selection={selection}
+                onShow={setShownId}
+                maxHeight={columnHeight}
+              />
+              <View style={[styles.panel, sticky, { maxHeight: columnHeight }]}>
+                {card(activities.find((activity) => activity.id === shownId) ?? activities[0])}
+              </View>
             </View>
+          ) : (
+            <View style={styles.list}>{activities.map(card)}</View>
           )}
 
           {activities !== undefined && activities.length > 0 && (
@@ -212,6 +244,52 @@ export default function Home() {
       </View>
       <CartButtonSpacer />
     </ScrollView>
+  );
+}
+
+// Computer only: the activities on the left, one button each, the one chosen shown in full on the right.
+function ActivityMenu({
+  activities,
+  shownId,
+  selection,
+  onShow,
+  maxHeight,
+}: {
+  activities: ActiviteFormules[];
+  shownId: number;
+  selection: Record<number, Formule>;
+  onShow: (id: number) => void;
+  maxHeight: number;
+}) {
+  return (
+    <View style={[styles.menu, sticky, { maxHeight }]}>
+      <ScrollArea
+        header={<Text style={styles.summaryLabel}>Choisissez une activité</Text>}
+        downLabel="Voir les activités suivantes"
+        upLabel="Voir les activités précédentes"
+      >
+        <View role="tablist" accessibilityLabel="Activités" style={styles.menuList}>
+          {activities.map((activity) => {
+            const current = activity.id === shownId;
+            const selected = selection[activity.id] ?? null;
+            return (
+              <Pressable
+                key={activity.id}
+                role="tab"
+                aria-selected={current}
+                onPress={() => onShow(activity.id)}
+                style={(state) => [styles.menuItem, current ? styles.menuItemCurrent : isActive(state) && styles.menuItemHovered]}
+              >
+                <Text style={[styles.menuName, current && styles.menuTextCurrent]}>{activity.nom}</Text>
+                <Text style={[styles.menuSummary, selected !== null && styles.menuChosen, current && styles.menuTextCurrent]}>
+                  {summaryOf(activity, selected)}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
+      </ScrollArea>
+    </View>
   );
 }
 
@@ -330,6 +408,54 @@ const styles = StyleSheet.create({
   grid: {
     alignItems: 'stretch',
     gap: space.xl,
+  },
+  browser: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: space.xl,
+  },
+  menu: {
+    width: MENU_WIDTH,
+  },
+  menuList: {
+    gap: space.xs,
+  },
+  menuItem: {
+    minHeight: sizes.control + space.l,
+    justifyContent: 'center',
+    gap: space.xs,
+    paddingHorizontal: space.xl,
+    paddingVertical: space.m,
+    borderWidth: sizes.border,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  menuItemHovered: {
+    borderColor: colors.primary,
+  },
+  menuItemCurrent: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primary,
+  },
+  menuName: {
+    fontFamily: fonts.semibold,
+    fontSize: 17,
+    color: colors.text,
+  },
+  menuSummary: {
+    fontFamily: fonts.regular,
+    fontSize: 14,
+    color: colors.muted,
+  },
+  menuChosen: {
+    fontFamily: fonts.semibold,
+    color: colors.primary,
+  },
+  menuTextCurrent: {
+    color: colors.surface,
+  },
+  panel: {
+    flex: 1,
   },
   list: {
     gap: space.s,

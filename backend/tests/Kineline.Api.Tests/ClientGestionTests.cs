@@ -45,7 +45,7 @@ public class ClientGestionTests(ApiFactory factory)
         return await SignInAsync(email);
     }
 
-    private async Task<(Guid Id, string Email)> NewClientAsync()
+    private async Task<(Guid Id, string Email)> NewClientAsync(string nom = "Lambert")
     {
         var email = $"{Guid.NewGuid():N}@example.com";
         var user = new Utilisateur
@@ -53,7 +53,7 @@ public class ClientGestionTests(ApiFactory factory)
             UserName = email,
             Email = email,
             EmailConfirmed = true,
-            Nom = "Lambert",
+            Nom = nom,
             Prenom = "Jeanine",
             CreeLe = factory.Clock.GetUtcNow(),
             Client = new Client { DateNaissance = new DateOnly(1951, 5, 2), Adresse = "Rue Haute 1, 1480 Tubize", DateInscription = Today },
@@ -155,7 +155,9 @@ public class ClientGestionTests(ApiFactory factory)
     {
         var admin = await NewEmployeeAsync(RoleEmploye.Admin);
         var desk = await NewEmployeeAsync(RoleEmploye.Accueil);
-        var (id, email) = await NewClientAsync();
+        // Other tests leave many "Lambert" clients: a name of its own keeps this one in the search results.
+        var nom = $"Lambert{Guid.NewGuid():N}"[..20];
+        var (id, email) = await NewClientAsync(nom);
         var reservationId = await BookComingAsync(id);
 
         var response = await admin.PutAsJsonAsync($"/clients/{id}/actif", new { actif = false });
@@ -176,7 +178,7 @@ public class ClientGestionTests(ApiFactory factory)
 
         var sale = await desk.PostAsJsonAsync("/ventes", new { clientId = id, formuleId = 1, moyen = "especes" });
         Assert.Equal(HttpStatusCode.Forbidden, sale.StatusCode);
-        var found = (await desk.GetFromJsonAsync<ClientSummary[]>("/clients?q=Lambert"))!.Single(c => c.Id == id);
+        var found = (await desk.GetFromJsonAsync<ClientSummary[]>($"/clients?q={nom}"))!.Single(c => c.Id == id);
         Assert.False(found.Actif);
 
         await admin.PutAsJsonAsync($"/clients/{id}/actif", new { actif = true });

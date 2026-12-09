@@ -118,6 +118,8 @@ export default function StatistiquesScreen() {
     held.reduce((sum, creneau) => sum + creneau.inscrits, 0),
     held.reduce((sum, creneau) => sum + creneau.places, 0),
   );
+  const seances = held.reduce((sum, creneau) => sum + creneau.seances, 0);
+  const presentsPerSeance = seances === 0 ? null : held.reduce((sum, creneau) => sum + creneau.presents, 0) / seances;
   const fullest = held.reduce<Creneau | undefined>(
     (best, creneau) =>
       best === undefined || (fillRate(creneau.inscrits, creneau.places) ?? 0) > (fillRate(best.inscrits, best.places) ?? 0)
@@ -145,7 +147,10 @@ export default function StatistiquesScreen() {
         <View style={styles.figures}>
           <Figure label="Remplissage moyen" value={average === null ? 'Aucune séance' : `${average} %`} />
           <Figure label="Créneau le plus rempli" value={fullest === undefined ? 'Aucune séance' : slotName(fullest)} />
-          <Figure label={`Absents depuis ${stats.semainesAbsence} semaines`} value={plural(absents.length, 'client', 'clients')} />
+          <Figure
+            label="Présents notés par séance"
+            value={presentsPerSeance === null ? 'Aucune séance' : `${presentsPerSeance.toLocaleString('fr-BE', { maximumFractionDigits: 1 })} en moyenne`}
+          />
         </View>
         {creneaux.length === 0 ? (
           <Paragraph>Aucun créneau pour cette activité.</Paragraph>

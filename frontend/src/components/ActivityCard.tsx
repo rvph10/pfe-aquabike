@@ -279,7 +279,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: sizes.border,
-    borderColor: colors.border,
+    borderColor: colors.muted,
     backgroundColor: colors.surface,
   },
   checkMark: {

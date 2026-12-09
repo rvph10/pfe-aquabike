@@ -45,6 +45,10 @@ const days = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dima
 // Below this width the slot panel goes under the week instead of beside it.
 const SIDE_PANEL = 1200;
 const dayChoices = days.map((label, index) => ({ key: index + 1, label: label.slice(0, 3) }));
+// The usual lengths of a class; "Autre" (key 0) opens a number field.
+const DURATIONS = [30, 45, 60, 90];
+const durationChoices = [...DURATIONS.map((minutes) => ({ key: minutes, label: `${minutes} min` })), { key: 0, label: 'Autre' }];
+
 const delayChoices = [
   { key: 0, label: 'Le jour même' },
   { key: 1, label: 'La veille' },
@@ -298,6 +302,7 @@ function ActiviteForm({
   const [description, setDescription] = useState(activite?.description ?? '');
   const [capacite, setCapacite] = useState(String(activite?.capacite ?? 16));
   const [duree, setDuree] = useState(String(activite?.dureeMinutes ?? 45));
+  const [otherDuration, setOtherDuration] = useState(activite !== undefined && !DURATIONS.includes(activite.dureeMinutes));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string>();
   const [sending, setSending] = useState(false);
@@ -335,23 +340,29 @@ function ActiviteForm({
       </Text>
       <TextField onSubmitEditing={save} label="Nom" value={nom} onChangeText={setNom} maxLength={60} error={errors.nom} />
       <TextField onSubmitEditing={save} label="Description (facultatif)" value={description} onChangeText={setDescription} maxLength={500} />
-      <View style={styles.row}>
-        <View style={styles.cell}>
-          <NumberField
-            label="Places par séance"
-            value={capacite}
-            onChange={setCapacite}
-            min={1}
-            max={100}
-            unit="places"
-            onSubmitEditing={save}
-            error={errors.capacite}
-          />
-        </View>
-        <View style={styles.cell}>
-          <NumberField label="Durée" value={duree} onChange={setDuree} min={15} max={240} unit="minutes" onSubmitEditing={save} error={errors.duree} />
-        </View>
-      </View>
+      <NumberField
+        label="Places par séance"
+        value={capacite}
+        onChange={setCapacite}
+        min={1}
+        max={100}
+        unit="places"
+        onSubmitEditing={save}
+        error={errors.capacite}
+      />
+      <Choices
+        label="Durée d'une séance"
+        choices={durationChoices}
+        value={otherDuration ? 0 : Number(duree)}
+        onChange={(minutes) => {
+          setOtherDuration(minutes === 0);
+          if (minutes !== 0) setDuree(String(minutes));
+        }}
+        error={otherDuration ? undefined : errors.duree}
+      />
+      {otherDuration && (
+        <NumberField label="Autre durée" value={duree} onChange={setDuree} min={15} max={240} unit="minutes" onSubmitEditing={save} error={errors.duree} />
+      )}
       {formError !== undefined && (
         <Text role="alert" style={styles.error}>
           {formError}

@@ -3,7 +3,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { api, ApiError } from '../api/client';
 import { colors, fonts, sizes, space } from '../theme';
-import { Button } from './Button';
+import { ConfirmDialog } from './ConfirmDialog';
 import { LinkButton } from './LinkButton';
 import { Paragraph } from './Paragraph';
 import { TextField } from './TextField';
@@ -46,68 +46,61 @@ export function CancelSeance({ seanceId, inscrits, onCancelled }: { seanceId: nu
     }
   };
 
-  if (!open) {
-    return <LinkButton label="Annuler la séance" onPress={() => setOpen(true)} />;
-  }
-
   return (
-    <View style={styles.cancel}>
-      <Text role="heading" style={styles.title}>
-        Annuler la séance
-      </Text>
-      <View role="radiogroup" accessibilityLabel="Motif de l'annulation" style={styles.motifs}>
-        {motifs.map((item) => {
-          const checked = item.key === motif;
-          return (
-            <Pressable
-              key={item.key}
-              accessibilityRole="radio"
-              aria-checked={checked}
-              onPress={() => {
-                setMotif(item.key);
-                setError(undefined);
-              }}
-              style={[styles.motif, checked && styles.motifChecked]}
-            >
-              <Text style={[styles.motifLabel, checked && styles.motifLabelChecked]}>{item.label}</Text>
-            </Pressable>
-          );
-        })}
-      </View>
-      {motif === 'autre' && <TextField label="Précisez le motif" value={precision} onChangeText={setPrecision} maxLength={200} />}
-      <Paragraph>
-        {inscrits === 0
-          ? "Personne n'est inscrit à cette séance."
-          : inscrits === 1
-            ? "1 inscrit sera prévenu par email. La séance lui est rendue sur sa carte."
-            : `${inscrits} inscrits seront prévenus par email. La séance leur est rendue sur leur carte.`}
-      </Paragraph>
-      {error !== undefined && (
-        <Text role="alert" style={styles.error}>
-          {error}
-        </Text>
+    <>
+      <LinkButton
+        label="Annuler la séance"
+        onPress={() => {
+          setError(undefined);
+          setOpen(true);
+        }}
+      />
+      {open && (
+        <ConfirmDialog
+          tone="danger"
+          tag="Annulation"
+          title="Annuler la séance ?"
+          confirmLabel="Annuler la séance"
+          keepLabel="Garder la séance"
+          busy={sending}
+          error={error}
+          onConfirm={cancel}
+          onClose={() => setOpen(false)}
+        >
+          <View role="radiogroup" accessibilityLabel="Motif de l'annulation" style={styles.motifs}>
+            {motifs.map((item) => {
+              const checked = item.key === motif;
+              return (
+                <Pressable
+                  key={item.key}
+                  accessibilityRole="radio"
+                  aria-checked={checked}
+                  onPress={() => {
+                    setMotif(item.key);
+                    setError(undefined);
+                  }}
+                  style={[styles.motif, checked && styles.motifChecked]}
+                >
+                  <Text style={[styles.motifLabel, checked && styles.motifLabelChecked]}>{item.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
+          {motif === 'autre' && <TextField label="Précisez le motif" value={precision} onChangeText={setPrecision} maxLength={200} />}
+          <Paragraph>
+            {inscrits === 0
+              ? "Personne n'est inscrit à cette séance."
+              : inscrits === 1
+                ? "1 inscrit sera prévenu par email. La séance lui est rendue sur sa carte."
+                : `${inscrits} inscrits seront prévenus par email. La séance leur est rendue sur leur carte.`}
+          </Paragraph>
+        </ConfirmDialog>
       )}
-      <Button label="Confirmer l'annulation" variant="secondary" loading={sending} onPress={cancel} />
-      <View style={styles.center}>
-        <LinkButton label="Garder la séance" onPress={() => setOpen(false)} />
-      </View>
-    </View>
+    </>
   );
 }
 
 const styles = StyleSheet.create({
-  cancel: {
-    gap: space.m,
-    paddingTop: space.xl,
-    borderTopWidth: sizes.border,
-    borderTopColor: colors.border,
-  },
-  title: {
-    fontFamily: fonts.extrabold,
-    fontSize: 17,
-    textTransform: 'uppercase',
-    color: colors.primary,
-  },
   motifs: {
     gap: space.s,
   },
@@ -130,13 +123,5 @@ const styles = StyleSheet.create({
   },
   motifLabelChecked: {
     color: colors.surface,
-  },
-  error: {
-    fontFamily: fonts.regular,
-    fontSize: 14,
-    color: colors.error,
-  },
-  center: {
-    alignItems: 'center',
   },
 });

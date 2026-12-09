@@ -7,6 +7,7 @@ import { isSecretariat, useAuth } from '../../auth/AuthProvider';
 import { Button } from '../../components/Button';
 import { CancelSeance } from '../../components/CancelSeance';
 import { ClientSearch } from '../../components/ClientSearch';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { LinkButton } from '../../components/LinkButton';
 import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
@@ -576,28 +577,35 @@ function Places({ seance, onChanged }: { seance: SeancePresences; onChanged: () 
           {seance.capacite} {seance.capacite === 1 ? 'place' : 'places'}
           {seance.capacite < seance.capaciteActivite && ` sur ${seance.capaciteActivite}`}
         </Text>
-        {seance.capacite > 1 && !confirming && <LinkButton label="Retirer une place" onPress={remove} />}
-        {seance.capacite < seance.capaciteActivite && !confirming && (
+        {seance.capacite > 1 && <LinkButton label="Retirer une place" onPress={remove} />}
+        {seance.capacite < seance.capaciteActivite && (
           <LinkButton label="Remettre une place" onPress={() => change(seance.capacite + 1)} />
         )}
       </View>
       {confirming && (
-        <View style={styles.confirm}>
+        <ConfirmDialog
+          tone="danger"
+          tag="Place retirée"
+          title="Retirer une place ?"
+          confirmLabel="Retirer la place"
+          keepLabel="Garder la place"
+          busy={busy}
+          error={error}
+          onConfirm={() => change(seance.capacite - 1)}
+          onClose={() => {
+            setConfirming(false);
+            setError(undefined);
+          }}
+        >
           <Paragraph>
             {held > 0
               ? "La séance est complète : la place gardée pour la liste d'attente sera retirée."
               : `La séance est complète : la réservation la plus récente, celle de ${last?.prenom} ${last?.nom}, sera annulée et la séance rendue sur sa carte. ${last?.sansCompte ? "Pas d'adresse email : prévenez ce client par téléphone." : 'Un mail l\'en informe.'}`}
           </Paragraph>
-          <View style={styles.confirmRow}>
-            <View style={styles.action}>
-              <Button label="Retirer la place" variant="secondary" loading={busy} onPress={() => change(seance.capacite - 1)} />
-            </View>
-            <LinkButton label="Garder la place" onPress={() => setConfirming(false)} />
-          </View>
-        </View>
+        </ConfirmDialog>
       )}
       {done !== undefined && <Text style={styles.small}>{done}</Text>}
-      {error !== undefined && (
+      {error !== undefined && !confirming && (
         <Text role="alert" style={styles.error}>
           {error}
         </Text>
@@ -620,17 +628,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: 15,
     color: colors.text,
-  },
-  confirm: {
-    gap: space.m,
-    padding: space.l,
-    backgroundColor: colors.surfaceAlt,
-  },
-  confirmRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: space.l,
   },
   banner: {
     flexDirection: 'row',

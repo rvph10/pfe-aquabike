@@ -46,6 +46,8 @@ export function FormuleForm({
 }) {
   const [activiteId, setActiviteId] = useState(formule?.activiteId ?? activite?.id);
   const [nom, setNom] = useState(formule?.nom ?? '');
+  // A new pass is named after its sessions and validity until the admin types a name of their own.
+  const [nameTyped, setNameTyped] = useState(formule !== undefined);
   const [illimite, setIllimite] = useState(formule !== undefined && formule.nbSeances === null ? 1 : 0);
   const [nbSeances, setNbSeances] = useState(formule?.nbSeances?.toString() ?? '');
   const [validite, setValidite] = useState(formule?.validiteSemaines.toString() ?? '');
@@ -55,14 +57,17 @@ export function FormuleForm({
   const [formError, setFormError] = useState<string>();
   const [sending, setSending] = useState(false);
 
+  const suggested = suggestName(illimite === 1 ? null : Number(nbSeances), Number(validite));
+
   const save = async () => {
     if (sending) return;
     const found: Record<string, string> = {};
     const seances = Number(nbSeances);
     const semaines = Number(validite);
     const cents = centsOf(prix);
+    const name = nameTyped ? nom.trim() : suggested;
     if (activiteId === undefined) found.activite = "Choisissez l'activité.";
-    if (nom.trim() === '') found.nom = 'Indiquez le nom, par exemple « 10 séances ».';
+    if (name === '') found.nom = 'Indiquez le nom, par exemple « 10 séances · 12 semaines ».';
     if (illimite === 0 && (!Number.isInteger(seances) || seances < 1 || seances > 500))
       found.nbSeances = 'Entre 1 et 500 séances.';
     if (!Number.isInteger(semaines) || semaines < 1 || semaines > 156) found.validite = 'Entre 1 et 156 semaines.';
@@ -74,7 +79,7 @@ export function FormuleForm({
     setSending(true);
     const body = {
       activiteId,
-      nom: nom.trim(),
+      nom: name,
       nbSeances: illimite === 1 ? null : seances,
       validiteSemaines: semaines,
       prix: cents / 100,
@@ -106,7 +111,18 @@ export function FormuleForm({
           error={errors.activite}
         />
       )}
-      <TextField onSubmitEditing={save} label="Nom" value={nom} onChangeText={setNom} maxLength={80} placeholder="10 séances" error={errors.nom} />
+      <TextField
+        label="Nom"
+        value={nameTyped ? nom : suggested}
+        onChangeText={(text) => {
+          setNameTyped(true);
+          setNom(text);
+        }}
+        maxLength={80}
+        placeholder="Rempli d'après les séances et la validité"
+        onSubmitEditing={save}
+        error={errors.nom}
+      />
       <Choices
         label="Nombre de séances"
         choices={[
@@ -172,6 +188,13 @@ export function FormuleForm({
       </View>
     </View>
   );
+}
+
+// "20 séances · 17 semaines": the name says the same validity as the card, '' until both are known.
+function suggestName(seances: number | null, semaines: number): string {
+  if (semaines < 1 || (seances !== null && seances < 1)) return '';
+  const weeks = `${semaines} ${semaines === 1 ? 'semaine' : 'semaines'}`;
+  return seances === null ? `Illimité · ${weeks}` : `${seances} ${seances === 1 ? 'séance' : 'séances'} · ${weeks}`;
 }
 
 // The validity in the unit clients think in, from 4 weeks: 17 weeks is "soit environ 4 mois".

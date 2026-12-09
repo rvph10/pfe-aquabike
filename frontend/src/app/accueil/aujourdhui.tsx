@@ -3,7 +3,9 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
 
 import { api, ApiError } from '../../api/client';
+import { isSecretariat, useAuth } from '../../auth/AuthProvider';
 import { Button } from '../../components/Button';
+import { CancelSeance } from '../../components/CancelSeance';
 import { ClientSearch } from '../../components/ClientSearch';
 import { LinkButton } from '../../components/LinkButton';
 import { PageHeader } from '../../components/PageHeader';
@@ -274,6 +276,7 @@ function NowBanner({ seances, onOpen }: { seances: SeanceDuJour[]; onOpen: (id: 
 }
 
 function Attendance({ seanceId, onChanged }: { seanceId: number; onChanged: () => void }) {
+  const { roles } = useAuth();
   const [seance, setSeance] = useState<SeancePresences>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -414,6 +417,10 @@ function Attendance({ seanceId, onChanged }: { seanceId: number; onChanged: () =
       )}
 
       {!seance.annulee && new Date(seance.fin).getTime() > Date.now() && <WaitingList attente={seance.attente} />}
+
+      {isSecretariat(roles) && !seance.annulee && new Date(seance.debut).getTime() > Date.now() && (
+        <CancelSeance seanceId={seance.id} inscrits={seance.inscrits.length} onCancelled={refresh} />
+      )}
 
       {error !== undefined && (
         <Text role="alert" style={styles.error}>

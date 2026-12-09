@@ -11,8 +11,7 @@ import { CoverImage } from '../../components/CoverImage';
 import { LinkButton } from '../../components/LinkButton';
 import { Paragraph } from '../../components/Paragraph';
 import { SuccessMark } from '../../components/SuccessMark';
-import { missingLabel, placesLabel, SeanceStatus } from '../../components/SeanceStatus';
-import { Tag } from '../../components/Tag';
+import { availabilityLabel, SeanceStatus } from '../../components/SeanceStatus';
 import { Title } from '../../components/Title';
 import { colors, fonts, sizes, space } from '../../theme';
 import { Day, dayOf, formatDeadline, formatLongDay, formatTime, toLongDate } from '../../utils/dates';
@@ -221,10 +220,7 @@ export default function SeanceScreen() {
     body = (
       <View style={[styles.columns, wide && styles.columnsWide]}>
         <View style={[styles.main, wide && styles.mainWide]}>
-          <View style={styles.tags}>
-            <SeanceStatus seance={seance} />
-            {seance.manquants !== null && <Tag label={missingLabel(seance.manquants)} tone="soft" />}
-          </View>
+          <SeanceStatus seance={seance} />
           <View style={styles.heading}>
             <Text style={styles.day}>{formatLongDay(dayOf(seance.debut))}</Text>
             <Title>{seance.activite}</Title>
@@ -234,7 +230,10 @@ export default function SeanceScreen() {
                 à {formatTime(seance.fin)} · {minutes} min
               </Text>
             </Text>
-            {!seance.annulee && !started && <Text style={styles.places}>{placesLabel(seance.placesLibres, seance.capacite)}</Text>}
+            {!seance.annulee && !started && <Text style={styles.places}>{availabilityLabel(seance)}</Text>}
+            {!seance.annulee && !started && seance.manquants !== null && (
+              <Text style={styles.why}>Sinon, elle est annulée et les inscrits sont prévenus par email.</Text>
+            )}
           </View>
           {wide && (
             <View style={styles.photo}>
@@ -363,11 +362,6 @@ const styles = StyleSheet.create({
   main: {
     gap: space.l,
   },
-  tags: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: space.s,
-  },
   mainWide: {
     flex: 1,
   },
@@ -391,6 +385,11 @@ const styles = StyleSheet.create({
   places: {
     fontFamily: fonts.regular,
     fontSize: 15,
+    color: colors.muted,
+  },
+  why: {
+    fontFamily: fonts.regular,
+    fontSize: 14,
     color: colors.muted,
   },
   photo: {

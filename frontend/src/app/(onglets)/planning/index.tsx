@@ -11,7 +11,6 @@ import { DayPicker } from '../../../components/DayPicker';
 import { LinkButton } from '../../../components/LinkButton';
 import { AppHeader } from '../../../components/AppHeader';
 import { Paragraph } from '../../../components/Paragraph';
-import { placesLabel } from '../../../components/SeanceStatus';
 import { SessionSlot } from '../../../components/SessionSlot';
 import { Tag } from '../../../components/Tag';
 import { Title } from '../../../components/Title';
@@ -145,7 +144,7 @@ export default function PlanningScreen() {
                         <SessionSlot
                           seance={seance}
                           open={open(seance)}
-                          hint={signedIn ? placesLabel(seance.placesLibres, seance.capacite) : 'Se connecter pour réserver'}
+                          hint={signedIn ? undefined : 'Connectez-vous pour réserver.'}
                           onPress={() => choose(seance)}
                         />
                       </View>

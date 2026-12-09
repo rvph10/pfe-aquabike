@@ -10,7 +10,6 @@ import { LinkButton } from '../../components/LinkButton';
 import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
 import { SeanceDialog } from '../../components/SeanceDialog';
-import { placesLabel } from '../../components/SeanceStatus';
 import { SessionSlot } from '../../components/SessionSlot';
 import { StaffLayout } from '../../components/StaffLayout';
 import { colors, fonts, sizes, space } from '../../theme';
@@ -179,7 +178,6 @@ export default function DeskBooking() {
                       <SessionSlot
                         seance={seance}
                         open={open(seance)}
-                        hint={placesLabel(seance.placesLibres, seance.capacite)}
                         onPress={() => {
                           setResult(undefined);
                           setConfirming(seance);

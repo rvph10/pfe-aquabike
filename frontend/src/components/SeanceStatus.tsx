@@ -12,12 +12,18 @@ export function SeanceStatus({ seance }: Props) {
   if (seance.reservee) return <Tag label="Réservée" />;
   if (seance.placesLibres <= 0) return <Tag label="Complet" tone="neutral" />;
   if (seance.placesLibres <= FEW_PLACES) return <Tag label="Dernières places" tone="soft" />;
-  return <Tag label="Places libres" />;
+  return null;
 }
 
 // A small class still needs clients to take place: they are asked by email the day before it would be cancelled.
 export function missingLabel(manquants: number): string {
-  return manquants === 1 ? 'Il manque 1 personne' : `Il manque ${manquants} personnes`;
+  return `Encore ${manquants} ${manquants === 1 ? 'inscrit' : 'inscrits'} pour que la séance ait lieu`;
+}
+
+// The free places and, for a small class, the clients it still needs, in one sentence.
+export function availabilityLabel(seance: { placesLibres: number; capacite: number; manquants?: number | null }): string {
+  const places = placesLabel(seance.placesLibres, seance.capacite);
+  return seance.manquants == null ? places : `${places}. ${missingLabel(seance.manquants)}.`;
 }
 
 export function placesLabel(placesLibres: number, capacite: number): string {

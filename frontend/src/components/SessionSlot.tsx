@@ -3,21 +3,21 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { isActive } from './isActive';
 import { colors, fonts, sizes, space } from '../theme';
 import { formatTime } from '../utils/dates';
-import { missingLabel, SeanceStatus } from './SeanceStatus';
-import { Tag } from './Tag';
+import { availabilityLabel, SeanceStatus } from './SeanceStatus';
 
 type Seance = {
   activite: string;
   debut: string;
   fin: string;
   placesLibres: number;
+  capacite: number;
   annulee: boolean;
   reservee: boolean;
   manquants?: number | null;
 };
 
-// A session of the planning. Only an open one can be pressed; the hint says what comes next.
-export function SessionSlot({ seance, open, hint, onPress }: { seance: Seance; open: boolean; hint: string; onPress: () => void }) {
+// A session of the planning. Only an open one can be pressed; its places are written out, and `hint` says what comes next.
+export function SessionSlot({ seance, open, hint, onPress }: { seance: Seance; open: boolean; hint?: string; onPress: () => void }) {
   return (
     <Pressable
       accessibilityRole="button"
@@ -36,11 +36,9 @@ export function SessionSlot({ seance, open, hint, onPress }: { seance: Seance; o
             </View>
             <View style={styles.slotText}>
               <Text style={[styles.activity, !open && styles.closedText]}>{seance.activite}</Text>
-              <View style={styles.tags}>
-                <SeanceStatus seance={seance} />
-                {open && seance.manquants != null && <Tag label={missingLabel(seance.manquants)} tone="soft" />}
-              </View>
-              {open && <Text style={styles.hint}>{hint}</Text>}
+              <SeanceStatus seance={seance} />
+              {open && <Text style={styles.hint}>{availabilityLabel(seance)}</Text>}
+              {open && hint !== undefined && <Text style={styles.hint}>{hint}</Text>}
             </View>
             {open && (
               <View style={[styles.arrow, active && styles.arrowActive]}>
@@ -91,11 +89,6 @@ const styles = StyleSheet.create({
   },
   closedText: {
     color: colors.muted,
-  },
-  tags: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: space.s,
   },
   hint: {
     fontFamily: fonts.regular,

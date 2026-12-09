@@ -212,7 +212,7 @@ export default function Aujourdhui() {
         <Paragraph>Aucune séance ce jour-là.</Paragraph>
       ) : (
         <>
-          {day === today() && <NowBanner seances={jour.seances} onOpen={setSelected} />}
+          {day === today() && <NowBanner seances={jour.seances} selected={selected} onOpen={setSelected} />}
           <View style={styles.columns}>
             <ScrollView
               ref={listScroll}
@@ -254,11 +254,12 @@ export default function Aujourdhui() {
 }
 
 // What the desk needs first: the session going on, else the next one of the day. Pressed, it opens its sheet.
-function NowBanner({ seances, onOpen }: { seances: SeanceDuJour[]; onOpen: (id: number) => void }) {
+// Hidden while that sheet is open: it would repeat it.
+function NowBanner({ seances, selected, onOpen }: { seances: SeanceDuJour[]; selected: number | undefined; onOpen: (id: number) => void }) {
   const open = seances.filter((seance) => !seance.annulee);
   const now = open.find(isNow);
   const seance = now ?? open.find((item) => new Date(item.debut).getTime() > Date.now());
-  if (seance === undefined) return null;
+  if (seance === undefined || seance.id === selected) return null;
 
   const summary = `${seance.activite} · ${formatTime(seance.debut)} – ${formatTime(seance.fin)} · ${seance.inscrits} inscrits sur ${seance.capacite} · ${seance.pointes} pointés`;
   return (

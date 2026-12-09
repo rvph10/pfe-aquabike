@@ -6,6 +6,7 @@ import { api, ApiError } from '../../api/client';
 import { ActivityTabs } from '../../components/ActivityTabs';
 import { Button } from '../../components/Button';
 import { Choices } from '../../components/Choices';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { FormuleForm } from '../../components/FormuleForm';
 import { LinkButton } from '../../components/LinkButton';
 import { PageHeader } from '../../components/PageHeader';
@@ -198,7 +199,7 @@ function ActiviteCard({ activite, onChanged }: { activite: Activite; onChanged: 
           </Text>
           <View style={styles.actions}>
             <LinkButton label="Modifier l'activité" onPress={() => setEditing(true)} />
-            {activite.actif && !stopping && (
+            {activite.actif && (
               <LinkButton
                 label="Mettre hors ligne"
                 onPress={() => {
@@ -211,6 +212,8 @@ function ActiviteCard({ activite, onChanged }: { activite: Activite; onChanged: 
           {activite.actif && stopping && (
             <StopConfirm
               path={`/activites/${activite.id}/arret`}
+              tag="Mise hors ligne"
+              title={`Mettre ${activite.nom} hors ligne ?`}
               confirmLabel="Mettre hors ligne"
               keepLabel="Garder en ligne"
               busy={busy}
@@ -482,12 +485,28 @@ function SlotPanel({ creneau, lastOnline, onChanged }: { creneau: Creneau; lastO
       </Text>
       {!creneau.actif && <Tag label="Arrêté" tone="neutral" />}
       <Text style={styles.small}>{deadlineLabel(creneau)}</Text>
-      {lastOnline && !stopping && (
+      {lastOnline && (
         <Text style={styles.small}>C'est le dernier créneau : si vous l'arrêtez, l'activité passe hors ligne.</Text>
       )}
-      {stopping ? (
+      <View style={styles.actions}>
+        {creneau.actif && <LinkButton label="Modifier le délai" onPress={() => setEditing(true)} />}
+        {creneau.actif ? (
+          <LinkButton
+            label="Arrêter le créneau"
+            onPress={() => {
+              setError(undefined);
+              setStopping(true);
+            }}
+          />
+        ) : (
+          <LinkButton label={busy ? 'Un instant…' : 'Reprendre le créneau'} onPress={() => !busy && toggle()} />
+        )}
+      </View>
+      {stopping && (
         <StopConfirm
           path={`/creneaux/${creneau.id}/arret`}
+          tag="Arrêt du créneau"
+          title={`Arrêter le créneau du ${days[creneau.jourSemaine - 1].toLowerCase()} à ${showTime(creneau.heureDebut)} ?`}
           confirmLabel="Arrêter le créneau"
           keepLabel="Garder le créneau"
           busy={busy}
@@ -495,21 +514,6 @@ function SlotPanel({ creneau, lastOnline, onChanged }: { creneau: Creneau; lastO
           onConfirm={toggle}
           onCancel={() => setStopping(false)}
         />
-      ) : (
-        <View style={styles.actions}>
-          {creneau.actif && <LinkButton label="Modifier le délai" onPress={() => setEditing(true)} />}
-          {creneau.actif ? (
-            <LinkButton
-              label="Arrêter le créneau"
-              onPress={() => {
-                setError(undefined);
-                setStopping(true);
-              }}
-            />
-          ) : (
-            <LinkButton label={busy ? 'Un instant…' : 'Reprendre le créneau'} onPress={() => !busy && toggle()} />
-          )}
-        </View>
       )}
       {!stopping && error !== undefined && (
         <Text role="alert" style={styles.error}>
@@ -530,6 +534,8 @@ type StopPreview = {
 // sessions stay until they are cancelled, before confirming.
 function StopConfirm({
   path,
+  tag,
+  title,
   confirmLabel,
   keepLabel,
   busy,
@@ -538,6 +544,8 @@ function StopConfirm({
   onCancel,
 }: {
   path: string;
+  tag: string;
+  title: string;
   confirmLabel: string;
   keepLabel: string;
   busy: boolean;
@@ -557,64 +565,59 @@ function StopConfirm({
     return () => controller.abort();
   }, [path]);
 
-  if (preview === undefined) {
-    return loadError === undefined ? (
-      <View style={styles.loading}>
-        <ActivityIndicator color={colors.primary} />
-        <Text style={styles.small}>Calcul des séances concernées…</Text>
-      </View>
-    ) : (
-      <View style={styles.form}>
-        <Text role="alert" style={styles.error}>
-          {loadError}
-        </Text>
-        <LinkButton label={keepLabel} onPress={onCancel} />
-      </View>
-    );
-  }
-
-  const removed = preview.seancesRetirees;
-  const kept = preview.seancesGardees;
+  const removed = preview?.seancesRetirees ?? 0;
+  const kept = preview?.seancesGardees ?? [];
   return (
-    <View style={styles.form}>
-      {preview.activiteHorsLigne && <Paragraph>C'est le dernier créneau : l'activité passera hors ligne.</Paragraph>}
-      <Paragraph>
-        {removed === 0
-          ? 'Aucune séance à venir ne sera retirée du planning.'
-          : removed === 1
-            ? '1 séance à venir sera retirée du planning.'
-            : `${removed} séances à venir seront retirées du planning.`}
-      </Paragraph>
-      {kept.length > 0 && (
-        <View style={styles.kept}>
+    <ConfirmDialog
+      tone="danger"
+      tag={tag}
+      title={title}
+      confirmLabel={confirmLabel}
+      keepLabel={keepLabel}
+      busy={busy}
+      error={error ?? loadError}
+      onConfirm={onConfirm}
+      onClose={onCancel}
+    >
+      {preview === undefined ? (
+        loadError === undefined && (
+          <View style={styles.loading}>
+            <ActivityIndicator color={colors.primary} />
+            <Text style={styles.small}>Calcul des séances concernées…</Text>
+          </View>
+        )
+      ) : (
+        <>
+          {preview.activiteHorsLigne && <Paragraph>C'est le dernier créneau : l'activité passera hors ligne.</Paragraph>}
           <Paragraph>
-            {kept.length === 1
-              ? 'Cette séance a des inscrits : elle reste au planning. Annulez-la pour prévenir les clients.'
-              : `Ces ${kept.length} séances ont des inscrits : elles restent au planning. Annulez-les pour prévenir les clients.`}
+            {removed === 0
+              ? 'Aucune séance à venir ne sera retirée du planning.'
+              : removed === 1
+                ? '1 séance à venir sera retirée du planning.'
+                : `${removed} séances à venir seront retirées du planning.`}
           </Paragraph>
-          {kept.map((seance) => (
-            <LinkButton
-              key={seance.id}
-              label={`${formatLongDay(dayOf(seance.debut))} à ${formatTime(seance.debut)} · ${seance.inscrits} ${seance.inscrits === 1 ? 'inscrit' : 'inscrits'}`}
-              onPress={() => router.push(`/seance/${seance.id}`)}
-            />
-          ))}
-        </View>
+          {kept.length > 0 && (
+            <View style={styles.kept}>
+              <Paragraph>
+                {kept.length === 1
+                  ? 'Cette séance a des inscrits : elle reste au planning. Annulez-la pour prévenir les clients.'
+                  : `Ces ${kept.length} séances ont des inscrits : elles restent au planning. Annulez-les pour prévenir les clients.`}
+              </Paragraph>
+              {kept.map((seance) => (
+                <LinkButton
+                  key={seance.id}
+                  label={`${formatLongDay(dayOf(seance.debut))} à ${formatTime(seance.debut)} · ${seance.inscrits} ${seance.inscrits === 1 ? 'inscrit' : 'inscrits'}`}
+                  onPress={() => {
+                    onCancel();
+                    router.push(`/seance/${seance.id}`);
+                  }}
+                />
+              ))}
+            </View>
+          )}
+        </>
       )}
-      {error !== undefined && (
-        <Text role="alert" style={styles.error}>
-          {error}
-        </Text>
-      )}
-      <View style={styles.row}>
-        <View style={styles.cell}>
-          <Button label={confirmLabel} variant="secondary" loading={busy} onPress={onConfirm} />
-        </View>
-        <View style={[styles.cell, styles.cancel]}>
-          <LinkButton label={keepLabel} onPress={onCancel} />
-        </View>
-      </View>
-    </View>
+    </ConfirmDialog>
   );
 }
 

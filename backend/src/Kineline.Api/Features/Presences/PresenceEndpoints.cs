@@ -3,8 +3,10 @@ using Kineline.Api.Common;
 using Kineline.Api.Data;
 using Kineline.Api.Features.Auth;
 using Kineline.Api.Features.Reservations;
+using Kineline.Api.Infrastructure.Email;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 
 namespace Kineline.Api.Features.Presences;
 
@@ -216,6 +218,8 @@ public static class PresenceEndpoints
         ClaimsPrincipal principal,
         UserManager<Utilisateur> users,
         AppDbContext db,
+        EmailQueue emails,
+        IOptions<EmailOptions> options,
         TimeProvider time,
         CancellationToken ct)
     {
@@ -233,7 +237,7 @@ public static class PresenceEndpoints
         {
             return ApiProblem.Create(StatusCodes.Status404NotFound, ErrorCodes.NotFound, "Client introuvable.");
         }
-        return await ReservationEndpoints.BookAsync(db, request.ClientId, id, byFrontDesk: true, time, ct,
+        return await ReservationEndpoints.BookAsync(db, emails, options.Value, request.ClientId, id, byFrontDesk: true, time, ct,
             walkInBy: Guid.Parse(users.GetUserId(principal)!));
     }
 

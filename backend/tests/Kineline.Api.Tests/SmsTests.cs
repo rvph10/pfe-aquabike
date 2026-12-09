@@ -113,6 +113,7 @@ public class SmsTests(ApiFactory factory)
         var (telephone, smsTo) = NewPhone();
         await NewClientAsync(seance, email, telephone);
         await (await SignInAsync(email)).PostAsJsonAsync("/reservations", new { seanceId = seance.Id });
+        Assert.Contains("confirmée", (await factory.Emails.NextAsync(email)).Subject);
 
         var response = await admin.PostAsJsonAsync($"/seances/{seance.Id}/annulation", new { motif = "autre", precision = "Coach malade" });
 

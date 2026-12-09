@@ -235,6 +235,25 @@ public class PresenceTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Walk_in_client_gets_no_confirmation_email()
+    {
+        var (desk, _) = await NewEmployeeAsync(RoleEmploye.Accueil);
+        var seance = await NewSeanceAsync();
+        var (walkIn, _) = await NewClientAsync(seance, "Martin", book: false);
+        var email = $"{Guid.NewGuid():N}@example.com";
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var users = scope.ServiceProvider.GetRequiredService<UserManager<Utilisateur>>();
+            await users.SetEmailAsync((await users.FindByIdAsync(walkIn.ToString()))!, email);
+        }
+
+        var added = await desk.PostAsJsonAsync($"/presences/seances/{seance.Id}/sans-reservation", new { clientId = walkIn });
+
+        Assert.Equal(HttpStatusCode.Created, added.StatusCode);
+        await Assert.ThrowsAsync<TimeoutException>(() => factory.Emails.NextAsync(email, TimeSpan.FromMilliseconds(500)));
+    }
+
+    [Fact]
     public async Task Attendance_waits_for_the_day_and_skips_cancelled_sessions()
     {
         var (desk, _) = await NewEmployeeAsync(RoleEmploye.Accueil);

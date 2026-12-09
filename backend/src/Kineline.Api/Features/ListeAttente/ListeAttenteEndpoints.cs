@@ -79,7 +79,14 @@ public static class ListeAttenteEndpoints
     }
 
     // The app's answer to a place offered, as the email link does.
-    private static async Task<IResult> ConfirmMine(long id, ClaimsPrincipal principal, AppDbContext db, TimeProvider time, CancellationToken ct)
+    private static async Task<IResult> ConfirmMine(
+        long id,
+        ClaimsPrincipal principal,
+        AppDbContext db,
+        EmailQueue emails,
+        IOptions<EmailOptions> options,
+        TimeProvider time,
+        CancellationToken ct)
     {
         var clientId = Roles.ClientIdOf(principal)!.Value;
         var offerId = await db.InscriptionsAttente
@@ -90,7 +97,7 @@ public static class ListeAttenteEndpoints
         {
             return ApiProblem.Create(StatusCodes.Status409Conflict, ErrorCodes.OfferClosed, "Cette offre n'est plus valable.");
         }
-        return await ReservationEndpoints.BookAsync(db, clientId, id, byFrontDesk: false, time, ct, offerId: offerId);
+        return await ReservationEndpoints.BookAsync(db, emails, options.Value, clientId, id, byFrontDesk: false, time, ct, offerId: offerId);
     }
 
     private static async Task<IResult> Join(long id, ClaimsPrincipal principal, AppDbContext db, TimeProvider time, CancellationToken ct)
@@ -225,7 +232,14 @@ public static class ListeAttenteEndpoints
             inscription.ExpireLe!.Value, credit));
     }
 
-    private static async Task<IResult> Confirm(string jeton, ClaimsPrincipal principal, AppDbContext db, TimeProvider time, CancellationToken ct)
+    private static async Task<IResult> Confirm(
+        string jeton,
+        ClaimsPrincipal principal,
+        AppDbContext db,
+        EmailQueue emails,
+        IOptions<EmailOptions> options,
+        TimeProvider time,
+        CancellationToken ct)
     {
         var hash = WaitingList.Hash(jeton);
         var clientId = Roles.ClientIdOf(principal)!.Value;
@@ -235,7 +249,7 @@ public static class ListeAttenteEndpoints
         {
             return ApiProblem.Create(StatusCodes.Status404NotFound, ErrorCodes.NotFound, "Offre introuvable.");
         }
-        return await ReservationEndpoints.BookAsync(db, inscription.ClientId, inscription.SeanceId, byFrontDesk: false, time, ct,
+        return await ReservationEndpoints.BookAsync(db, emails, options.Value, inscription.ClientId, inscription.SeanceId, byFrontDesk: false, time, ct,
             offerId: inscription.Id);
     }
 

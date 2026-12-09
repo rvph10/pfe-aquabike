@@ -14,7 +14,7 @@ import { SeanceDialog } from '../../../components/SeanceDialog';
 import { SectionTitle } from '../../../components/SectionTitle';
 import { Tag } from '../../../components/Tag';
 import { Title } from '../../../components/Title';
-import { colors, fonts, sizes, space } from '../../../theme';
+import { colors, fonts, sizes, space, textSize } from '../../../theme';
 import { dayOf, formatDayNumber, formatDeadline, formatLongDay, formatTime, formatWeekday, today } from '../../../utils/dates';
 import { ordinal } from '../../../utils/ordinal';
 
@@ -470,7 +470,7 @@ const styles = StyleSheet.create({
     padding: space.l,
     backgroundColor: colors.surfaceAlt,
     fontFamily: fonts.semibold,
-    fontSize: 15,
+    fontSize: textSize.body,
     color: colors.primary,
   },
   empty: {
@@ -520,17 +520,17 @@ const styles = StyleSheet.create({
   },
   strong: {
     fontFamily: fonts.semibold,
-    fontSize: 15,
+    fontSize: textSize.body,
     color: colors.text,
   },
   text: {
     fontFamily: fonts.regular,
-    fontSize: 15,
+    fontSize: textSize.body,
     color: colors.text,
   },
   small: {
     fontFamily: fonts.regular,
-    fontSize: 13,
+    fontSize: textSize.small,
     lineHeight: 20,
     color: colors.muted,
   },
@@ -559,7 +559,7 @@ const styles = StyleSheet.create({
   },
   dayName: {
     fontFamily: fonts.bold,
-    fontSize: 11,
+    fontSize: textSize.tag,
     textTransform: 'uppercase',
     color: colors.muted,
   },

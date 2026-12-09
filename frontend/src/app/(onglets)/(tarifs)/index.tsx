@@ -28,7 +28,7 @@ import { Tag } from '../../../components/Tag';
 import { Title } from '../../../components/Title';
 import { isActive } from '../../../components/isActive';
 import { ActiviteFormules, Formule } from '../../../data/formules';
-import { colors, fonts, sizes, space } from '../../../theme';
+import { colors, fonts, sizes, space, textSize } from '../../../theme';
 import { formatPrice } from '../../../utils/prices';
 
 const WIDE = 900;
@@ -378,7 +378,7 @@ const styles = StyleSheet.create({
   },
   summaryLabel: {
     fontFamily: fonts.semibold,
-    fontSize: 13,
+    fontSize: textSize.small,
     letterSpacing: 1,
     textTransform: 'uppercase',
     color: colors.muted,
@@ -473,7 +473,7 @@ const styles = StyleSheet.create({
     color: colors.primary,
   },
   infoText: {
-    fontSize: 15,
+    fontSize: textSize.body,
     lineHeight: 23,
   },
   band: {
@@ -506,7 +506,7 @@ const styles = StyleSheet.create({
   },
   footerText: {
     fontFamily: fonts.regular,
-    fontSize: 13,
+    fontSize: textSize.small,
     color: colors.muted,
   },
 });

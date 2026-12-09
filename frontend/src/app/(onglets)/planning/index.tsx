@@ -15,7 +15,7 @@ import { SessionSlot } from '../../../components/SessionSlot';
 import { Tag } from '../../../components/Tag';
 import { Title } from '../../../components/Title';
 import { addDays, Day, dayOf, today } from '../../../utils/dates';
-import { colors, fonts, sizes, space } from '../../../theme';
+import { colors, fonts, sizes, space, textSize } from '../../../theme';
 
 const WIDE = 900;
 const MEDIUM = 600;
@@ -246,7 +246,7 @@ const styles = StyleSheet.create({
   bandText: {
     flex: 1,
     fontFamily: fonts.regular,
-    fontSize: 15,
+    fontSize: textSize.body,
     lineHeight: 23,
     color: colors.surface,
   },
@@ -264,7 +264,7 @@ const styles = StyleSheet.create({
   },
   footerText: {
     fontFamily: fonts.regular,
-    fontSize: 13,
+    fontSize: textSize.small,
     color: colors.muted,
   },
 });

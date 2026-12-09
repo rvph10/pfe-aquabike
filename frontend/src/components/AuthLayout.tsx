@@ -2,7 +2,7 @@ import { ReactNode } from 'react';
 import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors, fonts, space } from '../theme';
+import { colors, fonts, space, textSize } from '../theme';
 import { CartButtonSpacer } from './CartButton';
 import { CoverImage } from './CoverImage';
 import { Logo } from './Logo';
@@ -120,7 +120,7 @@ const styles = StyleSheet.create({
   },
   activity: {
     fontFamily: fonts.semibold,
-    fontSize: 13,
+    fontSize: textSize.small,
     letterSpacing: 0.8,
     textTransform: 'uppercase',
     color: colors.accent,

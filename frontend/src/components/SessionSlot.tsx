@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { isActive } from './isActive';
-import { colors, fonts, sizes, space } from '../theme';
+import { colors, fonts, sizes, space, textSize } from '../theme';
 import { formatTime } from '../utils/dates';
 import { availabilityLabel, SeanceStatus } from './SeanceStatus';
 
@@ -75,7 +75,7 @@ const styles = StyleSheet.create({
   },
   end: {
     fontFamily: fonts.regular,
-    fontSize: 13,
+    fontSize: textSize.small,
     color: colors.muted,
   },
   slotText: {

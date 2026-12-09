@@ -10,7 +10,7 @@ import { LinkButton } from '../../../components/LinkButton';
 import { Paragraph } from '../../../components/Paragraph';
 import { Tag } from '../../../components/Tag';
 import { Title } from '../../../components/Title';
-import { colors, fonts, sizes, space } from '../../../theme';
+import { colors, fonts, sizes, space, textSize } from '../../../theme';
 import { dayOf, formatShortDate, today, toLongDate } from '../../../utils/dates';
 import { formatPrice } from '../../../utils/prices';
 
@@ -731,7 +731,7 @@ const styles = StyleSheet.create({
   },
   historyHeader: {
     fontFamily: fonts.semibold,
-    fontSize: 13,
+    fontSize: textSize.small,
     color: colors.muted,
   },
   historyDetails: {
@@ -745,7 +745,7 @@ const styles = StyleSheet.create({
   },
   historyText: {
     fontFamily: fonts.regular,
-    fontSize: 15,
+    fontSize: textSize.body,
     color: colors.muted,
   },
   historyState: {

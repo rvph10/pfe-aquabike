@@ -12,7 +12,7 @@ import { Paragraph } from '../components/Paragraph';
 import { Tag } from '../components/Tag';
 import { TextField } from '../components/TextField';
 import { Title } from '../components/Title';
-import { colors, fonts, space } from '../theme';
+import { colors, fonts, space, textSize } from '../theme';
 import { returnPath } from '../utils/returnPath';
 
 const RESEND_DELAY = 60;
@@ -187,7 +187,7 @@ const styles = StyleSheet.create({
   },
   footer: {
     maxWidth: 432,
-    fontSize: 13,
+    fontSize: textSize.small,
     lineHeight: 20,
   },
   phone: {

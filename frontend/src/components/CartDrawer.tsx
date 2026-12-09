@@ -5,7 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { isStaffOnly, useAuth } from '../auth/AuthProvider';
 import { CartLine, useCart } from '../cart/CartProvider';
-import { colors, fonts, sizes, space } from '../theme';
+import { colors, fonts, sizes, space, textSize } from '../theme';
 import { Button } from './Button';
 import { LinkButton } from './LinkButton';
 import { Tag } from './Tag';
@@ -318,7 +318,7 @@ const styles = StyleSheet.create({
   },
   unit: {
     fontFamily: fonts.regular,
-    fontSize: 13,
+    fontSize: textSize.small,
     color: colors.muted,
   },
   footer: {
@@ -345,7 +345,7 @@ const styles = StyleSheet.create({
   },
   small: {
     fontFamily: fonts.regular,
-    fontSize: 13,
+    fontSize: textSize.small,
     lineHeight: 20,
     color: colors.muted,
   },

@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { colors, fonts, radius, space } from '../theme';
+import { colors, fonts, radius, space, textSize } from '../theme';
 
 // The centre's clients live in Belgium or just across a border: the list stays short.
 const COUNTRIES = [
@@ -165,7 +165,7 @@ const styles = StyleSheet.create({
   },
   code: {
     fontFamily: fonts.semibold,
-    fontSize: 13,
+    fontSize: textSize.small,
     color: colors.muted,
   },
   dial: {

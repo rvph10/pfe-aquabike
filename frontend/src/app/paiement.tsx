@@ -11,7 +11,7 @@ import { Paragraph } from '../components/Paragraph';
 import { StripeForm } from '../components/StripeForm';
 import { Tag } from '../components/Tag';
 import { Title } from '../components/Title';
-import { colors, fonts, sizes, space } from '../theme';
+import { colors, fonts, sizes, space, textSize } from '../theme';
 import { formatPrice } from '../utils/prices';
 
 const WIDE = 900;
@@ -239,7 +239,7 @@ const styles = StyleSheet.create({
   stepLabel: {
     flexShrink: 1,
     fontFamily: fonts.semibold,
-    fontSize: 13,
+    fontSize: textSize.small,
     color: colors.muted,
   },
   stepLabelCurrent: {

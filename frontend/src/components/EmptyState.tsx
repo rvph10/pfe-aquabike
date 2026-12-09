@@ -1,7 +1,7 @@
 import { ReactNode } from 'react';
 import { Image, StyleSheet, Text, View } from 'react-native';
 
-import { colors, fonts, space } from '../theme';
+import { colors, fonts, space, textSize } from '../theme';
 
 const pictures = {
   calendar: require('../../assets/images/empty/calendar.png'),
@@ -61,7 +61,7 @@ const styles = StyleSheet.create({
   },
   body: {
     fontFamily: fonts.regular,
-    fontSize: 15,
+    fontSize: textSize.body,
     lineHeight: 22,
     color: colors.muted,
     textAlign: 'center',

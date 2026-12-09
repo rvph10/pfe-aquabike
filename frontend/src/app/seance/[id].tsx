@@ -13,7 +13,7 @@ import { Paragraph } from '../../components/Paragraph';
 import { SuccessMark } from '../../components/SuccessMark';
 import { availabilityLabel, SeanceStatus } from '../../components/SeanceStatus';
 import { Title } from '../../components/Title';
-import { colors, fonts, sizes, space } from '../../theme';
+import { colors, fonts, sizes, space, textSize } from '../../theme';
 import { Day, dayOf, formatDeadline, formatLongDay, formatTime, toLongDate } from '../../utils/dates';
 
 const WIDE = 900;
@@ -384,7 +384,7 @@ const styles = StyleSheet.create({
   },
   places: {
     fontFamily: fonts.regular,
-    fontSize: 15,
+    fontSize: textSize.body,
     color: colors.muted,
   },
   why: {
@@ -443,7 +443,7 @@ const styles = StyleSheet.create({
   },
   note: {
     fontFamily: fonts.regular,
-    fontSize: 13,
+    fontSize: textSize.small,
     textAlign: 'right',
     color: colors.muted,
   },

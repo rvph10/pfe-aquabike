@@ -167,7 +167,7 @@ public class StaffRightsTests(ApiFactory factory)
         Assert.Equal(ErrorCodes.Forbidden, (await Problem(response)).GetProperty("code").GetString());
         var detail = (await desk.GetFromJsonAsync<ClientDetail>($"/clients/{id}"))!;
         Assert.Equal("Lambert-Dupont", detail.Nom);
-        Assert.Equal("0475 12 34 56", detail.Telephone);
+        Assert.Equal("+32 475123456", detail.Telephone);
         Assert.Equal(email, detail.Email);
     }
 

@@ -114,7 +114,7 @@ public class FrontDeskTests(ApiFactory factory)
 
         var detail = (await http.GetFromJsonAsync<ClientDetail>($"/clients/{created.Id}"))!;
         Assert.Null(detail.Email);
-        Assert.Equal("02 355 00 00", detail.Telephone);
+        Assert.Equal("+32 23550000", detail.Telephone);
         Assert.Equal("Avenue de Mons 3, 1480 Tubize", detail.Adresse);
         Assert.Empty(detail.Abonnements);
     }

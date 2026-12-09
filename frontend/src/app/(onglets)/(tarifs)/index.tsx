@@ -85,17 +85,25 @@ export default function Home() {
   // At most one pass per activity, keyed by activity id.
   const [selection, setSelection] = useState<Record<number, Formule>>({});
   const [shownId, setShownId] = useState<number>();
+  // Set when "Ajouter au panier" is pressed with nothing ticked, so the button says what is missing instead of greying out.
+  const [nothingChosen, setNothingChosen] = useState(false);
   const chosen = (activities ?? []).flatMap((activity) =>
     selection[activity.id] ? [{ activity, formule: selection[activity.id] }] : [],
   );
-  const select = (activity: ActiviteFormules, formule: Formule | null) =>
+  const select = (activity: ActiviteFormules, formule: Formule | null) => {
+    setNothingChosen(false);
     setSelection((current) => {
       const next = { ...current };
       if (formule === null) delete next[activity.id];
       else next[activity.id] = formule;
       return next;
     });
+  };
   const addSelection = () => {
+    if (chosen.length === 0) {
+      setNothingChosen(true);
+      return;
+    }
     chosen.forEach(({ activity, formule }) =>
       cart.add({ formuleId: formule.id, activite: activity.nom, nom: formule.nom, prix: formule.prix }),
     );
@@ -190,7 +198,11 @@ export default function Home() {
             <View style={[wide && styles.row, styles.summary]}>
               <View style={styles.summaryText}>
                 <Text style={styles.summaryLabel}>Votre sélection</Text>
-                {chosen.length === 0 ? (
+                {nothingChosen ? (
+                  <Text role="alert" style={styles.error}>
+                    Cochez d'abord une formule dans la liste.
+                  </Text>
+                ) : chosen.length === 0 ? (
                   <Paragraph>Cochez une formule par activité, puis ajoutez-les au panier en une fois.</Paragraph>
                 ) : (
                   <>
@@ -204,11 +216,7 @@ export default function Home() {
                 )}
               </View>
               <View style={styles.summaryButton}>
-                <Button
-                  label={chosen.length === 0 ? 'Choisissez une formule' : 'Ajouter au panier'}
-                  onPress={addSelection}
-                  disabled={chosen.length === 0}
-                />
+                <Button label="Ajouter au panier" onPress={addSelection} />
               </View>
             </View>
           )}

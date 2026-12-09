@@ -5,7 +5,7 @@ import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-n
 import { api, ApiError } from '../../api/client';
 import { isSecretariat, useAuth } from '../../auth/AuthProvider';
 import { Button } from '../../components/Button';
-import { CancelTag } from '../../components/CancelTag';
+import { CancelButton } from '../../components/CancelButton';
 import { ClientSearch } from '../../components/ClientSearch';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { DateField } from '../../components/DateField';
@@ -179,7 +179,8 @@ function ClientFile({ id }: { id: string }) {
     booking.seanceAnnulee || new Date(booking.debut) <= new Date() ? (
       <Tag label={booking.seanceAnnulee ? 'Annulée par le centre' : 'En cours'} tone="neutral" />
     ) : !isSecretariat(roles) ? null : (
-      <CancelTag
+      <CancelButton
+        label="Annuler la réservation"
         onPress={() => {
           setCancelError(undefined);
           setConfirming(booking);
@@ -363,7 +364,7 @@ function ClientFile({ id }: { id: string }) {
         <SeanceDialog
           tone="danger"
           tag="Annulation"
-          title={'Annuler cette séance ?'}
+          title={'Annuler cette réservation ?'}
           confirmLabel="Oui, annuler"
           activite={confirming.activite}
           debut={confirming.debut}

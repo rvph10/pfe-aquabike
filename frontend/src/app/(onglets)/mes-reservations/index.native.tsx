@@ -117,11 +117,11 @@ export default function MyReservations() {
   const ask = (reservation: Reservation) => {
     setMessage(undefined);
     Alert.alert(
-      'Annuler cette séance ?',
+      'Annuler cette réservation ?',
       `${reservation.activite}, ${formatLongDay(dayOf(reservation.debut)).toLowerCase()} à ${formatTime(reservation.debut)}. La séance revient sur votre carte.`,
       [
         { text: 'Garder ma place', style: 'cancel' },
-        { text: 'Annuler la séance', style: 'destructive', onPress: () => cancel(reservation) },
+        { text: 'Annuler ma réservation', style: 'destructive', onPress: () => cancel(reservation) },
       ],
     );
   };
@@ -345,7 +345,7 @@ function ReservationRow({
       {cancellable && (
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={`Annuler la séance de ${reservation.activite}`}
+          accessibilityLabel={`Annuler la réservation de ${reservation.activite}`}
           onPress={onCancel}
           hitSlop={space.s}
           style={styles.cancel}

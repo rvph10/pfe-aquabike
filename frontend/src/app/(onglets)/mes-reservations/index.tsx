@@ -6,7 +6,7 @@ import { useSeanceAlerts, WaitingEntry } from '../../../alerts/SeanceAlerts';
 import { agendaUrl, api, ApiError } from '../../../api/client';
 import { AppHeader } from '../../../components/AppHeader';
 import { Button } from '../../../components/Button';
-import { CancelTag } from '../../../components/CancelTag';
+import { CancelButton } from '../../../components/CancelButton';
 import { CartButtonSpacer } from '../../../components/CartButton';
 import { LinkButton } from '../../../components/LinkButton';
 import { Paragraph } from '../../../components/Paragraph';
@@ -286,7 +286,7 @@ export default function MyReservationsScreen() {
         <SeanceDialog
           tone="danger"
           tag="Annulation"
-          title={'Annuler cette séance ?'}
+          title={'Annuler cette réservation ?'}
           confirmLabel="Oui, annuler"
           activite={confirming.activite}
           debut={confirming.debut}
@@ -388,7 +388,7 @@ function CancelArea({ reservation, onAsk }: { reservation: Reservation; onAsk: (
   if (reservation.seanceAnnulee) return null;
   if (!canCancel(reservation)) return <Tag label="Délai dépassé" tone="neutral" />;
 
-  return <CancelTag onPress={onAsk} />;
+  return <CancelButton label="Annuler ma réservation" onPress={onAsk} />;
 }
 
 function AgendaLink({ reservation }: { reservation: Reservation }) {

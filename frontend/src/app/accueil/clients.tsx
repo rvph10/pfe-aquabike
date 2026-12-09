@@ -360,6 +360,7 @@ function ClientFile({ id }: { id: string }) {
 
       {confirming !== undefined && (
         <SeanceDialog
+          tone="danger"
           tag="Annulation"
           title={'Annuler cette séance ?'}
           confirmLabel="Oui, annuler"

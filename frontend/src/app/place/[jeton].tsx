@@ -243,6 +243,7 @@ export default function PlaceOffer() {
 
       {confirmingRefusal && offre !== undefined && (
         <SeanceDialog
+          tone="danger"
           tag="Liste d'attente"
           title="Refuser cette place ?"
           confirmLabel="Oui, refuser"

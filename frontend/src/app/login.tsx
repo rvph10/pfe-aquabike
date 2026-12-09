@@ -1,11 +1,12 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
-import { Linking, StyleSheet, Text, TextInputInstance, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { Linking, StyleSheet, Text, View } from 'react-native';
 
 import { ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthProvider';
 import { AuthLayout } from '../components/AuthLayout';
 import { Button } from '../components/Button';
+import { CodeInput } from '../components/CodeInput';
 import { LinkButton } from '../components/LinkButton';
 import { Paragraph } from '../components/Paragraph';
 import { Tag } from '../components/Tag';
@@ -27,12 +28,6 @@ export default function Login() {
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [resendIn, setResendIn] = useState(0);
-  const codeInput = useRef<TextInputInstance>(null);
-
-  // On the web, autoFocus has no effect on this field when it replaces the email field.
-  useEffect(() => {
-    if (step === 'code') codeInput.current?.focus();
-  }, [step]);
 
   useEffect(() => {
     if (resendIn === 0) return;
@@ -123,25 +118,23 @@ export default function Login() {
             </Paragraph>
           </View>
           <View style={styles.fields}>
-            <TextField
-              label="Code à 6 chiffres"
-              value={code}
-              onChangeText={(value) => {
-                const digits = value.replace(/\D/g, '').slice(0, 6);
-                setCode(digits);
-                // Sent as soon as it is complete, typed or pasted, like in the app.
-                if (digits.length === 6 && digits !== code && !busy) submitCode(digits);
-              }}
-              keyboardType="number-pad"
-              autoComplete="one-time-code"
-              textContentType="oneTimeCode"
-              maxLength={6}
-              ref={codeInput}
-              returnKeyType="done"
-              onSubmitEditing={() => !busy && submitCode()}
-              style={styles.code}
-              error={error}
-            />
+            <View style={styles.code}>
+              <CodeInput
+                value={code}
+                onChange={(value) => {
+                  setCode(value);
+                  if (value !== '') setError(undefined);
+                }}
+                onComplete={(value) => !busy && submitCode(value)}
+                invalid={error !== undefined}
+                disabled={busy}
+              />
+              {error !== undefined && (
+                <Text role="alert" style={styles.error}>
+                  {error}
+                </Text>
+              )}
+            </View>
             <Button label="Se connecter" onPress={() => submitCode()} loading={busy} />
           </View>
           <View style={styles.links}>
@@ -179,10 +172,12 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   code: {
-    fontFamily: fonts.semibold,
-    fontSize: 24,
-    letterSpacing: 10,
-    color: colors.primary,
+    gap: space.s,
+  },
+  error: {
+    fontFamily: fonts.regular,
+    fontSize: 14,
+    color: colors.error,
   },
   links: {
     flexDirection: 'row',

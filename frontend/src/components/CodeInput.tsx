@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, Animated, Pressable, StyleSheet, Text, TextInput, TextInputInstance, View } from 'react-native';
 
-import { colors, fonts, radius, space } from '../theme';
+import { colors, fonts, sizes, space } from '../theme';
 
 const CODE_LENGTH = 6;
 
@@ -14,15 +14,15 @@ type Props = {
   disabled: boolean;
 };
 
-// Six boxes over one real field: the number pad, the code offered above the keyboard and pasting all work as usual.
+// Six boxes over one real field, like in the app: the browser's code suggestion and pasting work as usual.
 // The boxes shake when the code is refused.
 export function CodeInput({ value, onChange, onComplete, invalid, disabled }: Props) {
   const input = useRef<TextInputInstance>(null);
   const shake = useRef(new Animated.Value(0)).current;
   const [focused, setFocused] = useState(false);
 
-  // Focused a moment after it appears: Android ignores a focus asked during the screen change.
-  const focusSoon = () => setTimeout(() => input.current?.focus(), 150);
+  // autoFocus has no effect when this field replaces the email field: the focus is asked once it is shown.
+  const focusSoon = () => setTimeout(() => input.current?.focus(), 50);
 
   useEffect(() => {
     const timer = focusSoon();
@@ -34,7 +34,7 @@ export function CodeInput({ value, onChange, onComplete, invalid, disabled }: Pr
     AccessibilityInfo.isReduceMotionEnabled().then((reduce) => {
       if (reduce) return;
       Animated.sequence(
-        [10, -10, 7, -7, 0].map((toValue) => Animated.timing(shake, { toValue, duration: 50, useNativeDriver: true })),
+        [10, -10, 7, -7, 0].map((toValue) => Animated.timing(shake, { toValue, duration: 50, useNativeDriver: false })),
       ).start();
     });
     const timer = focusSoon();
@@ -44,44 +44,52 @@ export function CodeInput({ value, onChange, onComplete, invalid, disabled }: Pr
   const change = (text: string) => {
     const digits = text.replace(/\D/g, '').slice(0, CODE_LENGTH);
     onChange(digits);
-    if (digits.length === CODE_LENGTH) onComplete(digits);
+    if (digits.length === CODE_LENGTH && digits !== value) onComplete(digits);
   };
 
   return (
-    <Pressable accessible={false} onPress={() => input.current?.focus()}>
-      <Animated.View style={[styles.boxes, { transform: [{ translateX: shake }] }]} importantForAccessibility="no-hide-descendants">
-        {Array.from({ length: CODE_LENGTH }, (_, index) => {
-          const current = focused && !disabled && index === Math.min(value.length, CODE_LENGTH - 1);
-          return (
-            <View key={index} style={[styles.box, current && styles.boxCurrent, invalid && styles.boxInvalid]}>
-              <Text style={styles.digit}>{value[index] ?? ''}</Text>
-            </View>
-          );
-        })}
-      </Animated.View>
-      <TextInput
-        ref={input}
-        value={value}
-        onChangeText={change}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        editable={!disabled}
-        keyboardType="number-pad"
-        textContentType="oneTimeCode"
-        autoComplete="one-time-code"
-        maxLength={CODE_LENGTH}
-        caretHidden
-        selectionColor="transparent"
-        underlineColorAndroid="transparent"
-        accessibilityLabel="Code à 6 chiffres"
-        // Nearly invisible but still touchable, so a long press offers to paste.
-        style={styles.input}
-      />
-    </Pressable>
+    <View style={styles.container}>
+      <Text style={styles.label}>Code à 6 chiffres</Text>
+      <Pressable accessible={false} onPress={() => input.current?.focus()}>
+        <Animated.View style={[styles.boxes, { transform: [{ translateX: shake }] }]} importantForAccessibility="no-hide-descendants">
+          {Array.from({ length: CODE_LENGTH }, (_, index) => {
+            const current = focused && !disabled && index === Math.min(value.length, CODE_LENGTH - 1);
+            return (
+              <View key={index} style={[styles.box, current && styles.boxCurrent, invalid && styles.boxInvalid]}>
+                <Text style={styles.digit}>{value[index] ?? ''}</Text>
+              </View>
+            );
+          })}
+        </Animated.View>
+        <TextInput
+          ref={input}
+          value={value}
+          onChangeText={change}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          editable={!disabled}
+          keyboardType="number-pad"
+          inputMode="numeric"
+          textContentType="oneTimeCode"
+          autoComplete="one-time-code"
+          maxLength={CODE_LENGTH}
+          accessibilityLabel="Code à 6 chiffres"
+          style={styles.input}
+        />
+      </Pressable>
+    </View>
   );
 }
 
 const styles = StyleSheet.create({
+  container: {
+    gap: space.s,
+  },
+  label: {
+    fontFamily: fonts.semibold,
+    fontSize: 14,
+    color: colors.primary,
+  },
   boxes: {
     flexDirection: 'row',
     gap: space.s,
@@ -91,28 +99,31 @@ const styles = StyleSheet.create({
     height: 60,
     alignItems: 'center',
     justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: 'transparent',
-    borderRadius: radius.m,
-    backgroundColor: colors.surfaceAlt,
+    borderWidth: sizes.border,
+    borderColor: colors.muted,
+    backgroundColor: colors.surface,
   },
+  // Drawn inside the box, like the focus contour of the other fields.
   boxCurrent: {
     borderColor: colors.primary,
-    backgroundColor: colors.surface,
+    outlineStyle: 'solid',
+    outlineWidth: sizes.focus,
+    outlineColor: colors.primary,
+    outlineOffset: -sizes.focus,
   },
   boxInvalid: {
     borderColor: colors.error,
+    outlineColor: colors.error,
   },
   digit: {
     fontFamily: fonts.extrabold,
     fontSize: 26,
     color: colors.text,
   },
+  // Over the boxes and invisible: a click anywhere focuses it, and the browser fills it from a code suggestion.
   input: {
     ...StyleSheet.absoluteFill,
-    opacity: 0.02,
-    // Android greys a field that cannot be edited, here while the code is checked.
-    backgroundColor: 'transparent',
+    opacity: 0,
     color: 'transparent',
   },
 });

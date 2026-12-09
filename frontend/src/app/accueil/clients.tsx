@@ -7,6 +7,7 @@ import { isSecretariat, useAuth } from '../../auth/AuthProvider';
 import { Button } from '../../components/Button';
 import { CancelTag } from '../../components/CancelTag';
 import { ClientSearch } from '../../components/ClientSearch';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { DateField } from '../../components/DateField';
 import { LinkButton } from '../../components/LinkButton';
 import { PageHeader } from '../../components/PageHeader';
@@ -414,34 +415,44 @@ function RecordActions({
 
   return (
     <View style={styles.recordActions}>
-      {confirming ? (
-        <View style={styles.confirm}>
+      <View style={styles.bookingActions}>
+        <LinkButton label="Modifier les coordonnées" onPress={onEdit} />
+        {canDeactivate &&
+          (client.actif ? (
+            <LinkButton
+              label="Désactiver le client"
+              onPress={() => {
+                setError(undefined);
+                setConfirming(true);
+              }}
+            />
+          ) : (
+            <LinkButton label="Réactiver le client" onPress={() => setActif(true)} />
+          ))}
+      </View>
+      {confirming && (
+        <ConfirmDialog
+          tone="danger"
+          tag="Désactivation"
+          title={`Désactiver ${client.prenom} ${client.nom} ?`}
+          confirmLabel="Désactiver le client"
+          keepLabel="Garder le client actif"
+          busy={busy}
+          error={error}
+          onConfirm={() => setActif(false)}
+          onClose={() => {
+            setConfirming(false);
+            setError(undefined);
+          }}
+        >
           <Paragraph>
             {coming === 0
               ? 'Le client ne pourra plus se connecter, réserver ni acheter.'
               : `Le client ne pourra plus se connecter, réserver ni acheter. ${coming === 1 ? 'Sa séance à venir sera annulée' : `Ses ${coming} séances à venir seront annulées`} pour libérer les places.`}
           </Paragraph>
-          <View style={styles.formRow}>
-            <View style={styles.formCell}>
-              <Button label="Confirmer la désactivation" variant="secondary" loading={busy} onPress={() => setActif(false)} />
-            </View>
-            <View style={[styles.formCell, styles.formCancel]}>
-              <LinkButton label="Garder le client actif" onPress={() => setConfirming(false)} />
-            </View>
-          </View>
-        </View>
-      ) : (
-        <View style={styles.bookingActions}>
-          <LinkButton label="Modifier les coordonnées" onPress={onEdit} />
-          {canDeactivate &&
-            (client.actif ? (
-              <LinkButton label="Désactiver le client" onPress={() => setConfirming(true)} />
-            ) : (
-              <LinkButton label="Réactiver le client" onPress={() => setActif(true)} />
-            ))}
-        </View>
+        </ConfirmDialog>
       )}
-      {error !== undefined && (
+      {error !== undefined && !confirming && (
         <Text role="alert" style={styles.error}>
           {error}
         </Text>
@@ -726,11 +737,6 @@ function ExtendForm({
 const styles = StyleSheet.create({
   recordActions: {
     gap: space.s,
-  },
-  confirm: {
-    gap: space.m,
-    padding: space.l,
-    backgroundColor: colors.surfaceAlt,
   },
   form: {
     gap: space.l,

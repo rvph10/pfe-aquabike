@@ -8,6 +8,7 @@ import { Button } from '../components/Button';
 import { DateField } from '../components/DateField';
 import { LinkButton } from '../components/LinkButton';
 import { Paragraph } from '../components/Paragraph';
+import { PhoneField } from '../components/PhoneField';
 import { TextField } from '../components/TextField';
 import { Title } from '../components/Title';
 import { colors, fonts, space } from '../theme';
@@ -72,7 +73,7 @@ export default function CompleteProfile() {
           error={errors.dateNaissance}
         />
         <TextField onSubmitEditing={submit} label="Adresse" value={adresse} onChangeText={setAdresse} autoComplete="street-address" textContentType="fullStreetAddress" error={errors.adresse} />
-        <TextField onSubmitEditing={submit} label="Téléphone (facultatif)" value={telephone} onChangeText={setTelephone} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" />
+        <PhoneField label="Téléphone (facultatif)" value={telephone} onChange={setTelephone} onSubmitEditing={submit} />
         {formError !== undefined && (
           <Text role="alert" style={styles.error}>
             {formError}

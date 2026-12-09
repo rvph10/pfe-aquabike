@@ -13,6 +13,7 @@ import { LinkButton } from '../../components/LinkButton';
 import { NumberField } from '../../components/NumberField';
 import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
+import { PhoneField } from '../../components/PhoneField';
 import { SeanceDialog } from '../../components/SeanceDialog';
 import { StaffLayout } from '../../components/StaffLayout';
 import { Tag } from '../../components/Tag';
@@ -535,7 +536,7 @@ function EditDetails({
           />
         </View>
         <View style={styles.formCell}>
-          <TextField onSubmitEditing={save} label="Téléphone (facultatif)" value={telephone} onChangeText={setTelephone} keyboardType="phone-pad" maxLength={20} />
+          <PhoneField label="Téléphone (facultatif)" value={telephone} onChange={setTelephone} onSubmitEditing={save} />
         </View>
       </View>
       <TextField onSubmitEditing={save} label="Adresse" value={adresse} onChangeText={setAdresse} maxLength={200} error={errors.adresse} />

@@ -9,6 +9,7 @@ import { DateField } from '../../components/DateField';
 import { LinkButton } from '../../components/LinkButton';
 import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
+import { PhoneField } from '../../components/PhoneField';
 import { StaffLayout } from '../../components/StaffLayout';
 import { TextField } from '../../components/TextField';
 import { isActive } from '../../components/isActive';
@@ -104,7 +105,7 @@ export default function NewClient() {
             />
           </View>
           <View style={styles.cell}>
-            <TextField onSubmitEditing={() => submit('file')} label="Téléphone (facultatif)" value={telephone} onChangeText={setTelephone} keyboardType="phone-pad" placeholder="04xx xx xx xx" />
+            <PhoneField label="Téléphone (facultatif)" value={telephone} onChange={setTelephone} onSubmitEditing={() => submit('file')} />
             <Text style={styles.hint}>Pour prévenir le client si un cours est annulé.</Text>
           </View>
         </View>

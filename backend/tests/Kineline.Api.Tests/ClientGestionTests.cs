@@ -162,6 +162,9 @@ public class ClientGestionTests(ApiFactory factory)
 
         var response = await admin.PutAsJsonAsync($"/clients/{id}/actif", new { actif = false });
         Assert.Equal(1, (await response.Content.ReadFromJsonAsync<ClientActifResponse>())!.ReservationsAnnulees);
+        var notice = await factory.Emails.NextAsync(email);
+        Assert.Equal("Kineline : compte désactivé, réservations annulées", notice.Subject);
+        Assert.Contains("- Test ", notice.TextBody);
 
         await using (var scope = factory.Services.CreateAsyncScope())
         {
@@ -183,6 +186,17 @@ public class ClientGestionTests(ApiFactory factory)
 
         await admin.PutAsJsonAsync($"/clients/{id}/actif", new { actif = true });
         Assert.True((await admin.GetFromJsonAsync<ClientDetail>($"/clients/{id}"))!.Actif);
+    }
+
+    [Fact]
+    public async Task Deactivated_client_without_bookings_gets_no_email()
+    {
+        var admin = await NewEmployeeAsync(RoleEmploye.Admin);
+        var (id, email) = await NewClientAsync();
+
+        await admin.PutAsJsonAsync($"/clients/{id}/actif", new { actif = false });
+
+        await Assert.ThrowsAsync<TimeoutException>(() => factory.Emails.NextAsync(email, TimeSpan.FromMilliseconds(500)));
     }
 
     [Fact]

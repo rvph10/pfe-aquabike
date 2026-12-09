@@ -298,6 +298,23 @@ public class FrontDeskTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Sale_emails_the_receipt_to_a_client_with_an_email()
+    {
+        var http = await NewFrontDeskAsync();
+        var email = $"{Guid.NewGuid():N}@example.com";
+        var client = await CreateAsync(http, NewClient("Lambert", email));
+        var formule = (await FormulesAsync(http)).First(f => f.NbSeances == 10);
+
+        await http.PostAsJsonAsync("/ventes", new { clientId = client.Id, formuleId = formule.Id, moyen = "qr_code" });
+
+        var receipt = await factory.Emails.NextAsync(email);
+        Assert.StartsWith("Kineline : paiement confirmé", receipt.Subject);
+        Assert.Contains("à l'accueil, par QR code", receipt.TextBody);
+        Assert.Contains(formule.Nom, receipt.TextBody);
+        Assert.Contains("Au nom de Jeanine Lambert", receipt.TextBody);
+    }
+
+    [Fact]
     public async Task Sale_with_an_unknown_payment_method_is_refused()
     {
         var http = await NewFrontDeskAsync();

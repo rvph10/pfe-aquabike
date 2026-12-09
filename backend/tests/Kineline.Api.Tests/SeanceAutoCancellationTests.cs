@@ -111,6 +111,22 @@ public class SeanceAutoCancellationTests(ApiFactory factory)
         return emails;
     }
 
+    private async Task<string> NewEmployeeAsync(RoleEmploye role)
+    {
+        var email = $"{Guid.NewGuid():N}@example.com";
+        await using var scope = factory.Services.CreateAsyncScope();
+        await scope.ServiceProvider.GetRequiredService<UserManager<Utilisateur>>().CreateAsync(new Utilisateur
+        {
+            UserName = email,
+            Email = email,
+            EmailConfirmed = true,
+            Prenom = "Nathalie",
+            CreeLe = factory.Clock.GetUtcNow(),
+            Employe = new Employe { Role = role },
+        });
+        return email;
+    }
+
     private async Task<HttpClient> SignInAsync(string email)
     {
         var http = factory.CreateClient();
@@ -234,5 +250,44 @@ public class SeanceAutoCancellationTests(ApiFactory factory)
     public void Deadline_follows_brussels_time(string debut, string deadline)
     {
         Assert.Equal(DateTimeOffset.Parse(deadline), SeanceAutoCancellation.DeadlineOf(DateTimeOffset.Parse(debut)));
+    }
+
+    [Fact]
+    public async Task Admins_and_secretaries_are_told_which_sessions_were_cancelled()
+    {
+        var admin = await NewEmployeeAsync(RoleEmploye.Admin);
+        var secretary = await NewEmployeeAsync(RoleEmploye.Secretaire);
+        var desk = await NewEmployeeAsync(RoleEmploye.Accueil);
+        var debut = At(Today.AddDays(2), new TimeOnly(19, 30));
+        var deadline = debut.AddHours(-4);
+        var small = await NewSeanceAsync(debut);
+        await NewClientsAsync(small, 4);
+        var kept = await NewSeanceAsync(debut.AddMinutes(45));
+        await NewClientsAsync(kept, 7);
+
+        await RunAsync(deadline.AddMinutes(-5), deadline.AddMinutes(50));
+
+        foreach (var manager in new[] { admin, secretary })
+        {
+            var email = await factory.Emails.NextAsync(manager);
+            Assert.EndsWith("automatiquement", email.Subject);
+            Assert.Contains($"{small.Activite.Nom} du ", email.TextBody);
+            Assert.Contains("4 inscrits prévenus", email.TextBody);
+            Assert.DoesNotContain(kept.Activite.Nom, email.TextBody);
+        }
+        await Assert.ThrowsAsync<TimeoutException>(() => factory.Emails.NextAsync(desk, TimeSpan.FromMilliseconds(300)));
+    }
+
+    [Fact]
+    public async Task Nobody_is_told_when_no_session_is_cancelled()
+    {
+        var admin = await NewEmployeeAsync(RoleEmploye.Admin);
+        var debut = At(Today.AddDays(2), new TimeOnly(21, 7));
+        var full = await NewSeanceAsync(debut);
+        await NewClientsAsync(full, 7);
+
+        Assert.Equal(0, await RunAsync(debut.AddHours(-4).AddMinutes(-5), debut.AddHours(-4).AddMinutes(5)));
+
+        await Assert.ThrowsAsync<TimeoutException>(() => factory.Emails.NextAsync(admin, TimeSpan.FromMilliseconds(300)));
     }
 }

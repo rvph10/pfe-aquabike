@@ -325,6 +325,7 @@ public partial class WaitingListTests(ApiFactory factory)
 
         await factory.Services.GetRequiredService<WaitingListExpiration>().RunAsync(CancellationToken.None);
         Assert.Equal(StatutAttente.Expiree, await StatutOf(first, seance));
+        Assert.Contains("n'a pas été confirmée à temps", (await factory.Emails.NextAsync(first.Email)).TextBody);
         await NextOfferAsync(second);
     }
 
@@ -393,6 +394,8 @@ public partial class WaitingListTests(ApiFactory factory)
         await factory.Services.GetRequiredService<WaitingListExpiration>().RunAsync(CancellationToken.None);
         Assert.Equal(StatutAttente.Expiree, await StatutOf(offered, seance));
         Assert.Equal(StatutAttente.Expiree, await StatutOf(waiting, seance));
+        Assert.Contains("annulée", (await factory.Emails.NextAsync(offered.Email)).Subject);
+        await Assert.ThrowsAsync<TimeoutException>(() => factory.Emails.NextAsync(offered.Email, TimeSpan.FromMilliseconds(300)));
     }
 
     [Fact]

@@ -5,6 +5,7 @@ using Kineline.Api.Data;
 using Kineline.Api.Features.Abonnements;
 using Kineline.Api.Features.Achats;
 using Kineline.Api.Features.Auth;
+using Kineline.Api.Infrastructure.Email;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
@@ -23,12 +24,14 @@ public static class VenteEndpoints
         app.MapPost("/ventes", Sell).RequireAuthorization(Policies.Staff);
     }
 
-    // The employee records the sale once the money is received. As online, the pass starts at its first booking.
+    // The employee records the sale once the money is received. As online, the pass starts at its first booking,
+    // and a client with an email gets the receipt.
     private static async Task<IResult> Sell(
         VenteRequest request,
         ClaimsPrincipal principal,
         UserManager<Utilisateur> users,
         AppDbContext db,
+        EmailQueue emails,
         TimeProvider time,
         CancellationToken ct)
     {
@@ -80,9 +83,10 @@ public static class VenteEndpoints
         };
         db.Abonnements.Add(abonnement);
         // A free trial has nothing to cash in.
+        Paiement? paiement = null;
         if (formule.Prix > 0)
         {
-            db.Paiements.Add(new Paiement
+            paiement = new Paiement
             {
                 Abonnement = abonnement,
                 Montant = formule.Prix,
@@ -90,9 +94,28 @@ public static class VenteEndpoints
                 Statut = StatutPaiement.Valide,
                 EncaissePar = Guid.Parse(users.GetUserId(principal)!),
                 PayeLe = now,
-            });
+            };
+            db.Paiements.Add(paiement);
         }
         await db.SaveChangesAsync(ct);
+
+        if (paiement is not null)
+        {
+            var client = await db.Users.Where(u => u.Id == request.ClientId)
+                .Select(u => new { u.Email, u.Prenom, u.Nom, Adresse = u.Client!.Adresse })
+                .FirstAsync(ct);
+            if (!string.IsNullOrEmpty(client.Email))
+            {
+                emails.Enqueue(PaymentConfirmationEmail.Create(
+                    client.Email,
+                    $"{client.Prenom} {client.Nom}",
+                    client.Adresse,
+                    paiement.Id,
+                    now,
+                    moyen == MoyenPaiement.Especes ? "à l'accueil, en espèces" : "à l'accueil, par QR code",
+                    [new LigneRecu(formule.Activite.Nom, formule.Nom, formule.Prix)]));
+            }
+        }
 
         var queued = await AbonnementQueue.QueuedIds(db, request.ClientId, today).ContainsAsync(abonnement.Id, ct);
         return TypedResults.Ok(new VenteResponse(abonnement.Id, queued ? "en_file" : "actif"));

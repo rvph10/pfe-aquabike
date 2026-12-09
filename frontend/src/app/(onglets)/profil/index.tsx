@@ -134,6 +134,7 @@ function PhoneRow({ telephone, onSaved }: { telephone: string | null; onSaved: (
         keyboardType="phone-pad"
         autoComplete="tel"
         textContentType="telephoneNumber"
+        autoFocus
         error={error}
       />
       <View style={styles.buttons}>

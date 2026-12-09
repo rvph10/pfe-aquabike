@@ -302,6 +302,7 @@ function ActiviteForm({
   const [sending, setSending] = useState(false);
 
   const save = async () => {
+    if (sending) return;
     const found: Record<string, string> = {};
     const places = Number(capacite);
     const minutes = Number(duree);
@@ -331,14 +332,14 @@ function ActiviteForm({
       <Text role="heading" style={styles.formTitle}>
         {title}
       </Text>
-      <TextField label="Nom" value={nom} onChangeText={setNom} maxLength={60} error={errors.nom} />
-      <TextField label="Description (facultatif)" value={description} onChangeText={setDescription} maxLength={500} />
+      <TextField onSubmitEditing={save} label="Nom" value={nom} onChangeText={setNom} maxLength={60} error={errors.nom} />
+      <TextField onSubmitEditing={save} label="Description (facultatif)" value={description} onChangeText={setDescription} maxLength={500} />
       <View style={styles.row}>
         <View style={styles.cell}>
-          <TextField label="Places par séance" value={capacite} onChangeText={setCapacite} keyboardType="number-pad" error={errors.capacite} />
+          <TextField onSubmitEditing={save} label="Places par séance" value={capacite} onChangeText={setCapacite} keyboardType="number-pad" error={errors.capacite} />
         </View>
         <View style={styles.cell}>
-          <TextField label="Durée (minutes)" value={duree} onChangeText={setDuree} keyboardType="number-pad" error={errors.duree} />
+          <TextField onSubmitEditing={save} label="Durée (minutes)" value={duree} onChangeText={setDuree} keyboardType="number-pad" error={errors.duree} />
         </View>
       </View>
       {formError !== undefined && (
@@ -628,6 +629,7 @@ function DeadlineForm({ creneau, onCancel, onSaved }: { creneau: Creneau; onCanc
   const [sending, setSending] = useState(false);
 
   const save = async () => {
+    if (sending) return;
     const heureLimite = parseTime(heure);
     if (heureLimite === null) {
       setError('Indiquez une heure, par exemple 12h00.');
@@ -650,7 +652,7 @@ function DeadlineForm({ creneau, onCancel, onSaved }: { creneau: Creneau; onCanc
         {days[creneau.jourSemaine - 1]} · {showTime(creneau.heureDebut)}
       </Text>
       <Choices label="Annulation possible jusqu'à" choices={delayChoices} value={joursAvant} onChange={setJoursAvant} />
-      <TextField label="Heure limite" value={heure} onChangeText={setHeure} placeholder="12h00" error={error} />
+      <TextField onSubmitEditing={save} label="Heure limite" value={heure} onChangeText={setHeure} placeholder="12h00" error={error} />
       <View style={styles.row}>
         <View style={styles.cell}>
           <Button label="Enregistrer le délai" loading={sending} onPress={save} />
@@ -673,6 +675,7 @@ function CreneauForm({ activiteId, onCancel, onSaved }: { activiteId: number; on
   const [sending, setSending] = useState(false);
 
   const save = async () => {
+    if (sending) return;
     const found: Record<string, string> = {};
     const heureDebut = parseTime(debut);
     const heureLimite = parseTime(limite);
@@ -702,9 +705,9 @@ function CreneauForm({ activiteId, onCancel, onSaved }: { activiteId: number; on
         Nouveau créneau
       </Text>
       <Choices label="Jour" choices={dayChoices} value={jour} onChange={setJour} error={errors.jour} />
-      <TextField label="Heure de début" value={debut} onChangeText={setDebut} placeholder="18h30" error={errors.debut} />
+      <TextField onSubmitEditing={save} label="Heure de début" value={debut} onChangeText={setDebut} placeholder="18h30" error={errors.debut} />
       <Choices label="Annulation possible jusqu'à" choices={delayChoices} value={joursAvant} onChange={setJoursAvant} />
-      <TextField label="Heure limite" value={limite} onChangeText={setLimite} placeholder="20h00" error={errors.limite} />
+      <TextField onSubmitEditing={save} label="Heure limite" value={limite} onChangeText={setLimite} placeholder="20h00" error={errors.limite} />
       {formError !== undefined && (
         <Text role="alert" style={styles.error}>
           {formError}

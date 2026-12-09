@@ -228,6 +228,7 @@ function EmployeForm({
   const [sending, setSending] = useState(false);
 
   const save = async () => {
+    if (sending) return;
     const found: Record<string, string> = {};
     if (prenom.trim() === '') found.prenom = 'Indiquez le prénom.';
     if (nom.trim() === '') found.nom = 'Indiquez le nom.';
@@ -266,15 +267,16 @@ function EmployeForm({
       </Text>
       <View style={styles.fields}>
         <View style={styles.cell}>
-          <TextField label="Prénom" value={prenom} onChangeText={setPrenom} maxLength={80} autoComplete="off" error={errors.prenom} />
+          <TextField onSubmitEditing={save} label="Prénom" value={prenom} onChangeText={setPrenom} maxLength={80} autoComplete="off" error={errors.prenom} />
         </View>
         <View style={styles.cell}>
-          <TextField label="Nom" value={nom} onChangeText={setNom} maxLength={80} autoComplete="off" error={errors.nom} />
+          <TextField onSubmitEditing={save} label="Nom" value={nom} onChangeText={setNom} maxLength={80} autoComplete="off" error={errors.nom} />
         </View>
       </View>
       <View style={styles.field}>
         <TextField
           label="Adresse email"
+          onSubmitEditing={save}
           value={email}
           onChangeText={setEmail}
           maxLength={256}

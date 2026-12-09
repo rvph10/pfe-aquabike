@@ -84,6 +84,7 @@ export default function Fermetures() {
   );
 
   async function submit() {
+    if (sending) return;
     const found: Record<string, string> = {};
     if (debut === null) found.debut = 'Indiquez le premier jour de fermeture.';
     if (fin === null) found.fin = 'Indiquez le dernier jour de fermeture.';
@@ -157,7 +158,7 @@ export default function Fermetures() {
           <View style={styles.picker}>
             <ActivityPicker activities={activites.map((item) => item.nom)} value={activite} onChange={setActivite} />
           </View>
-          <TextField label="Motif" value={motif} onChangeText={setMotif} maxLength={120} error={errors.motif} />
+          <TextField onSubmitEditing={submit} label="Motif" value={motif} onChangeText={setMotif} maxLength={120} error={errors.motif} />
           {formError !== undefined && (
             <Text role="alert" style={styles.error}>
               {formError}

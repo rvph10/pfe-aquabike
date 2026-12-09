@@ -98,7 +98,7 @@ export default function SaleScreen() {
   const missingCash = method === 'especes' && change !== null && change < 0;
 
   async function cashIn() {
-    if (client === null || formule === null) return;
+    if (client === null || formule === null || missingCash || busy) return;
     setBusy(true);
     setFormError(undefined);
     try {
@@ -238,7 +238,7 @@ export default function SaleScreen() {
           {method === 'especes' ? (
             <View style={styles.cash}>
               <View style={styles.received}>
-                <TextField label="Montant reçu (€)" value={received} onChangeText={setReceived} keyboardType="decimal-pad" />
+                <TextField onSubmitEditing={cashIn} label="Montant reçu (€)" value={received} onChangeText={setReceived} keyboardType="decimal-pad" />
               </View>
               {change !== null && (
                 <View>

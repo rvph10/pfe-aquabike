@@ -107,6 +107,7 @@ function PhoneRow({ telephone, onSaved }: { telephone: string | null; onSaved: (
   }
 
   async function save() {
+    if (saving) return;
     const next = value.trim() === '' ? null : value.trim();
     setSaving(true);
     setError(undefined);
@@ -129,6 +130,7 @@ function PhoneRow({ telephone, onSaved }: { telephone: string | null; onSaved: (
     <View style={[styles.row, styles.form]}>
       <TextField
         label="Téléphone (facultatif)"
+        onSubmitEditing={save}
         value={value}
         onChangeText={setValue}
         keyboardType="phone-pad"

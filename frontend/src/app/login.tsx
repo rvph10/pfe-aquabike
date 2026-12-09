@@ -6,6 +6,7 @@ import { ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthProvider';
 import { AuthLayout } from '../components/AuthLayout';
 import { Button } from '../components/Button';
+import { CodeInput } from '../components/CodeInput';
 import { LinkButton } from '../components/LinkButton';
 import { Paragraph } from '../components/Paragraph';
 import { Tag } from '../components/Tag';
@@ -55,10 +56,10 @@ export default function Login() {
       setResendIn(RESEND_DELAY);
     });
 
-  const submitCode = () =>
+  const submitCode = (value = code) =>
     run(async () => {
-      if (!/^\d{6}$/.test(code)) throw new ApiError(400, 'validation_failed', 'Le code contient 6 chiffres.');
-      await verifyCode(email.trim(), code);
+      if (!/^\d{6}$/.test(value)) throw new ApiError(400, 'validation_failed', 'Le code contient 6 chiffres.');
+      await verifyCode(email.trim(), value);
       // Signed in, the navigation leaves this page for the home page; the page that asked goes on top, so Retour leads home.
       const back = returnPath(retour);
       if (back !== undefined) {
@@ -99,6 +100,7 @@ export default function Login() {
               autoCapitalize="none"
               autoComplete="email"
               textContentType="emailAddress"
+              autoFocus
               returnKeyType="send"
               onSubmitEditing={requestCode}
               error={error}
@@ -116,20 +118,24 @@ export default function Login() {
             </Paragraph>
           </View>
           <View style={styles.fields}>
-            <TextField
-              label="Code à 6 chiffres"
-              value={code}
-              onChangeText={(value) => setCode(value.replace(/\D/g, '').slice(0, 6))}
-              keyboardType="number-pad"
-              autoComplete="one-time-code"
-              textContentType="oneTimeCode"
-              maxLength={6}
-              returnKeyType="done"
-              onSubmitEditing={submitCode}
-              style={styles.code}
-              error={error}
-            />
-            <Button label="Se connecter" onPress={submitCode} loading={busy} />
+            <View style={styles.code}>
+              <CodeInput
+                value={code}
+                onChange={(value) => {
+                  setCode(value);
+                  if (value !== '') setError(undefined);
+                }}
+                onComplete={(value) => !busy && submitCode(value)}
+                invalid={error !== undefined}
+                disabled={busy}
+              />
+              {error !== undefined && (
+                <Text role="alert" style={styles.error}>
+                  {error}
+                </Text>
+              )}
+            </View>
+            <Button label="Se connecter" onPress={() => submitCode()} loading={busy} />
           </View>
           <View style={styles.links}>
             {resendIn > 0 ? (
@@ -166,10 +172,12 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
   code: {
-    fontFamily: fonts.semibold,
-    fontSize: 24,
-    letterSpacing: 10,
-    color: colors.primary,
+    gap: space.s,
+  },
+  error: {
+    fontFamily: fonts.regular,
+    fontSize: 14,
+    color: colors.error,
   },
   links: {
     flexDirection: 'row',

@@ -8,12 +8,8 @@ import { ScrollArea } from './ScrollArea';
 import { formatPrice } from '../utils/prices';
 
 const CHECK = 22;
-const ICON = 56;
 const TILE_WIDTH = 230;
 const TILE_HEIGHT = 128;
-
-// Text symbols: the project has no icon library.
-const icons: Record<string, string> = { Aquabike: '↻', 'Aquagym senior': '≈', Aquapower: '↯' };
 
 // CSS transitions only exist on the web; React Native's style types do not know them.
 const transition = (Platform.OS === 'web'
@@ -59,14 +55,9 @@ export function ActivityCard({ activity, selected, onSelect, wide }: Props) {
         <ScrollArea
           header={
             <View style={styles.panelHeader}>
-              <View style={styles.title}>
-                <View style={styles.icon} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                  <Text style={styles.iconText}>{icons[activity.nom] ?? activity.nom[0]}</Text>
-                </View>
-                <Text role="heading" style={styles.name}>
-                  {activity.nom}
-                </Text>
-              </View>
+              <Text role="heading" style={styles.name}>
+                {activity.nom}
+              </Text>
               {activity.description !== null && <Paragraph>{activity.description}</Paragraph>}
             </View>
           }
@@ -165,23 +156,6 @@ const styles = StyleSheet.create({
   },
   panelHeader: {
     gap: space.m,
-  },
-  title: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.l,
-  },
-  icon: {
-    width: ICON,
-    height: ICON,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.surfaceAlt,
-  },
-  iconText: {
-    fontFamily: fonts.bold,
-    fontSize: 24,
-    color: colors.primary,
   },
   name: {
     flexShrink: 1,

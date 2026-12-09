@@ -1,12 +1,13 @@
 using Kineline.Api.Common;
 using Kineline.Api.Data;
+using Kineline.Api.Features.Employes;
 using Kineline.Api.Infrastructure.Email;
 using Microsoft.EntityFrameworkCore;
 
 namespace Kineline.Api.Features.Seances;
 
 // A session with too few clients is cancelled as an admin would do it: an evening class 4 hours before it starts,
-// any other class at 20:00 the day before. Clients on the waiting list do not count.
+// any other class at 20:00 the day before. Clients on the waiting list do not count. The admins and the secretaries are told.
 public class SeanceAutoCancellation(
     IServiceScopeFactory scopes,
     EmailQueue emails,
@@ -67,7 +68,7 @@ public class SeanceAutoCancellation(
             .Select(s => s.Id)
             .ToList();
 
-        var count = 0;
+        var done = new List<AutoCancelledSeance>();
         foreach (var id in candidates)
         {
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
@@ -90,8 +91,16 @@ public class SeanceAutoCancellation(
                 emails.Enqueue(email);
             }
             logger.LogInformation("Session {SeanceId} cancelled with {Inscrits} clients booked", id, cancelled.Inscrits);
-            count++;
+            done.Add(new AutoCancelledSeance(seance.Activite.Nom, seance.Debut, cancelled.Inscrits));
         }
-        return count;
+
+        if (done.Count > 0)
+        {
+            foreach (var manager in await Managers.ListAsync(db, ct))
+            {
+                emails.Enqueue(AutoCancellationEmail.Create(manager.Email, manager.Prenom, done));
+            }
+        }
+        return done.Count;
     }
 }

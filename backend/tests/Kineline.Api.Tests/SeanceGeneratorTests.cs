@@ -14,12 +14,18 @@ public class SeanceGeneratorTests(ApiFactory factory)
     {
         var day = Brussels.Today(factory.Clock).AddDays(1);
         var closed = day.AddDays(7);
-        var otherActivityClosed = day.AddDays(14);
         var closedLast = day.AddDays(7 * (SeanceGenerator.WeeksAhead - 1));
         var activite = new Activite { Nom = $"Test {Guid.NewGuid():N}", Capacite = 12 };
+        DateOnly otherActivityClosed;
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            // On a day the whole centre is closed, the other activity's closure would prove nothing, and the dev seed
+            // closes the centre at Christmas.
+            var centreClosures = await db.Fermetures.Where(f => f.ActiviteId == null).ToListAsync();
+            otherActivityClosed = Enumerable.Range(2, SeanceGenerator.WeeksAhead - 3)
+                .Select(week => day.AddDays(7 * week))
+                .First(d => !centreClosures.Any(f => d >= f.DateDebut && d <= f.DateFin));
             db.Creneaux.Add(new Creneau
             {
                 Activite = activite,

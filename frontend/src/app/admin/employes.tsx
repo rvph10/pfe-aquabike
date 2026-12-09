@@ -112,15 +112,17 @@ export default function Employes() {
 
 function EmployeRow({ index, employe, onChanged }: { index: number; employe: Employe; onChanged: () => void }) {
   const [editing, setEditing] = useState(false);
+  const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string>();
   const [sending, setSending] = useState(false);
 
-  const toggle = async () => {
+  const setActif = async (actif: boolean) => {
     if (sending) return;
     setSending(true);
     setError(undefined);
     try {
-      await api(`/employes/${employe.id}/actif`, { method: 'PUT', body: { actif: !employe.actif } });
+      await api(`/employes/${employe.id}/actif`, { method: 'PUT', body: { actif } });
+      setConfirming(false);
       onChanged();
     } catch (failure) {
       setError((failure as ApiError).message);
@@ -147,10 +149,21 @@ function EmployeRow({ index, employe, onChanged }: { index: number; employe: Emp
           {employe.moi && <Tag label="Vous" tone="soft" />}
         </View>,
         <View key="actions" style={styles.actions}>
-          {!editing && <LinkButton label="Modifier" onPress={() => setEditing(true)} />}
-          {!employe.moi && (
-            <LinkButton label={sending ? 'Un instant…' : employe.actif ? 'Désactiver' : 'Réactiver'} onPress={toggle} />
-          )}
+          {!editing && !confirming && <LinkButton label="Modifier" onPress={() => setEditing(true)} />}
+          {!employe.moi &&
+            !confirming &&
+            (employe.actif ? (
+              <LinkButton
+                label="Désactiver"
+                onPress={() => {
+                  setEditing(false);
+                  setError(undefined);
+                  setConfirming(true);
+                }}
+              />
+            ) : (
+              <LinkButton label={sending ? 'Un instant…' : 'Réactiver'} onPress={() => setActif(true)} />
+            ))}
         </View>,
       ]}
       detail={
@@ -164,6 +177,25 @@ function EmployeRow({ index, employe, onChanged }: { index: number; employe: Emp
               onChanged();
             }}
           />
+        ) : confirming ? (
+          <View style={styles.form}>
+            <Paragraph>
+              {employe.prenom} {employe.nom} ne pourra plus se connecter. Vous pourrez réactiver son compte plus tard.
+            </Paragraph>
+            {error !== undefined && (
+              <Text role="alert" style={styles.error}>
+                {error}
+              </Text>
+            )}
+            <View style={styles.fields}>
+              <View style={styles.cell}>
+                <Button label="Confirmer la désactivation" variant="secondary" loading={sending} onPress={() => setActif(false)} />
+              </View>
+              <View style={[styles.cell, styles.cancel]}>
+                <LinkButton label="Garder le compte actif" onPress={() => setConfirming(false)} />
+              </View>
+            </View>
+          </View>
         ) : error !== undefined ? (
           <Text role="alert" style={styles.error}>
             {error}

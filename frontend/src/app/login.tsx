@@ -81,7 +81,7 @@ export default function Login() {
       }
     >
       {/* Opened directly by URL there is no history: go to the home page instead. */}
-      <LinkButton label="Retour à l'accueil" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
+      <LinkButton label="Retour" onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))} />
       <Tag label="Aqualine · Réservations" />
 
       {step === 'email' ? (

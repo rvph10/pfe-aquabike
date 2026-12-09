@@ -141,7 +141,7 @@ function Missing({ onHome }: { onHome: () => void }) {
     <View style={styles.column}>
       <Title>Commande introuvable</Title>
       <Paragraph>Ce lien de paiement est incomplet.</Paragraph>
-      <LinkButton label="Retour à l'accueil" onPress={onHome} />
+      <LinkButton label="Retour aux tarifs" onPress={onHome} />
     </View>
   );
 }

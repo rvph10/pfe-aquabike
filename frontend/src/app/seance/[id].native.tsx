@@ -151,7 +151,7 @@ export default function SeanceScreen() {
           </Group>
         </ScrollView>
         <View style={[styles.bar, { paddingBottom: space.l + bottom }]}>
-          <Button label="Voir mes séances" onPress={() => router.replace('/mes-reservations')} />
+          <Button label="Voir mes réservations" onPress={() => router.replace('/mes-reservations')} />
           <LinkButton label="Retour au planning" onPress={back} />
         </View>
       </View>
@@ -187,7 +187,7 @@ export default function SeanceScreen() {
         <AgendaLine seanceId={seance.id} />
       </Group>
     );
-    action = <Button label="Voir mes séances" variant="secondary" onPress={() => router.navigate('/mes-reservations')} />;
+    action = <Button label="Voir mes réservations" variant="secondary" onPress={() => router.navigate('/mes-reservations')} />;
   } else if (full && seance.positionAttente !== null) {
     content = (
       <Group footer="Si une place se libère, nous vous écrivons. Elle vous est gardée jusqu'à 2 heures.">

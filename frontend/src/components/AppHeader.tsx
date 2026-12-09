@@ -41,7 +41,7 @@ export function AppHeader() {
   const signedIn = status === 'signedIn';
   const tabs: readonly { label: string; href: string }[] = [
     ...(signedIn && roles.includes('client') ? clientTabs : publicTabs),
-    ...(signedIn && isStaff(roles) ? [{ label: 'Accueil', href: '/accueil/aujourdhui' }] : []),
+    ...(signedIn && isStaff(roles) ? [{ label: 'Espace accueil', href: '/accueil/aujourdhui' }] : []),
   ];
 
   const nav = (
@@ -82,7 +82,7 @@ export function AppHeader() {
       <View style={[styles.inner, !wide && styles.innerNarrow]}>
         <Pressable
           accessibilityRole="link"
-          accessibilityLabel="Accueil"
+          accessibilityLabel="Kineline"
           onPress={() => router.navigate('/')}
           style={(state) => [transition, isHovered(state) && styles.logoHovered]}
         >

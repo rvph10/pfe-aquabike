@@ -215,7 +215,7 @@ export default function SeanceScreen() {
           />
         </View>
       );
-      action = <Button label="Confirmer la réservation" loading={sending} onPress={book} />;
+      action = <Button label="Réserver ma place" loading={sending} onPress={book} />;
     }
 
     body = (

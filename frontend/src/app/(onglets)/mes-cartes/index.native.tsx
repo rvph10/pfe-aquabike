@@ -53,7 +53,7 @@ function stateLabel(card: Bought): string {
       if (card.seancesRestantes === 0) return 'Épuisée';
       return isOver(card) ? 'Expirée' : 'En cours';
     case 'en_file':
-      return 'En attente';
+      return 'Prochaine carte';
     case 'en_attente_paiement':
       return 'Paiement en cours';
     case 'suspendu':
@@ -147,7 +147,7 @@ export default function MyCards() {
                             : 'Démarre à votre première réservation'}
                     </Text>
                   </View>
-                  <Text style={styles.badge}>En attente</Text>
+                  <Text style={styles.badge}>{card.statut === 'en_attente_paiement' ? 'Paiement en cours' : 'Prochaine carte'}</Text>
                 </View>
               ))}
             </View>

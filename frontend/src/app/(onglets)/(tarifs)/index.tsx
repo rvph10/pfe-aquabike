@@ -150,7 +150,7 @@ export default function Home() {
         <View style={[styles.page, styles.section]}>
           <View style={[wide && styles.row, styles.intro]}>
             <View style={styles.introText}>
-              <Title>Tarifs & abonnements</Title>
+              <Title>Tarifs et formules</Title>
               <Paragraph>À la séance ou en formule, à vous de choisir.</Paragraph>
             </View>
             <Text style={styles.facts}>45 min par cours</Text>

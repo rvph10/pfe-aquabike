@@ -358,6 +358,22 @@ function Attendance({ seanceId, onChanged }: { seanceId: number; onChanged: () =
       {isFuture && <Paragraph>Les présences se prennent à partir du jour de la séance.</Paragraph>}
       {seance.inscrits.length === 0 && <Paragraph>Personne n'est inscrit à cette séance.</Paragraph>}
 
+      {!isFuture && unmarked > 0 && (
+        <View style={styles.action}>
+          <Button
+            label="Tous présents"
+            loading={busy}
+            onPress={() => run(() => api(`/presences/seances/${seanceId}/tous-presents`, { method: 'POST' }))}
+          />
+        </View>
+      )}
+
+      {error !== undefined && (
+        <Text role="alert" style={styles.error}>
+          {error}
+        </Text>
+      )}
+
       {seance.inscrits.length > 0 && (
         <TextField label="Rechercher un inscrit" placeholder="Nom ou prénom" value={query} onChangeText={setQuery} maxLength={80} />
       )}
@@ -419,26 +435,6 @@ function Attendance({ seanceId, onChanged }: { seanceId: number; onChanged: () =
 
       {!seance.annulee && new Date(seance.fin).getTime() > Date.now() && <WaitingList attente={seance.attente} />}
 
-      {isSecretariat(roles) && !seance.annulee && new Date(seance.debut).getTime() > Date.now() && (
-        <CancelSeance seanceId={seance.id} inscrits={seance.inscrits.length} onCancelled={refresh} />
-      )}
-
-      {error !== undefined && (
-        <Text role="alert" style={styles.error}>
-          {error}
-        </Text>
-      )}
-
-      {!isFuture && unmarked > 0 && (
-        <View style={styles.action}>
-          <Button
-            label="Tous présents"
-            loading={busy}
-            onPress={() => run(() => api(`/presences/seances/${seanceId}/tous-presents`, { method: 'POST' }))}
-          />
-        </View>
-      )}
-
       {dayOf(seance.debut) === today() &&
         new Date(seance.fin).getTime() > Date.now() &&
         (seance.placesLibres === 0 ? (
@@ -459,6 +455,10 @@ function Attendance({ seanceId, onChanged }: { seanceId: number; onChanged: () =
         ) : (
           <LinkButton label="Ajouter un client sans réservation" onPress={() => setAdding(true)} />
         ))}
+
+      {isSecretariat(roles) && !seance.annulee && new Date(seance.debut).getTime() > Date.now() && (
+        <CancelSeance seanceId={seance.id} inscrits={seance.inscrits.length} onCancelled={refresh} />
+      )}
     </View>
   );
 }

@@ -205,4 +205,19 @@ public class SmsTests(ApiFactory factory)
         await Assert.ThrowsAsync<TimeoutException>(() => factory.Emails.NextAsync(email, TimeSpan.FromMilliseconds(500)));
         await Assert.ThrowsAsync<TimeoutException>(() => factory.Emails.NextAsync(smsTo, TimeSpan.FromMilliseconds(100)));
     }
+
+    [Fact]
+    public async Task Deactivated_client_is_told_by_text_message()
+    {
+        var admin = await NewEmployeeAsync(RoleEmploye.Admin);
+        var desk = await NewEmployeeAsync(RoleEmploye.Accueil);
+        var seance = await NewSeanceAsync();
+        var (telephone, smsTo) = NewPhone();
+        var clientId = await NewClientAsync(seance, email: null, telephone);
+        await desk.PostAsJsonAsync($"/clients/{clientId}/reservations", new { seanceId = seance.Id });
+
+        await admin.PutAsJsonAsync($"/clients/{clientId}/actif", new { actif = false });
+
+        Assert.Contains("votre compte est désactivé et votre réservation à venir est annulée", (await factory.Emails.NextAsync(smsTo)).TextBody);
+    }
 }

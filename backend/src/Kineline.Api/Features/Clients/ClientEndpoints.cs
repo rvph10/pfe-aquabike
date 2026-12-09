@@ -290,7 +290,8 @@ public static class ClientEndpoints
     }
 
     // A deactivated client can no longer sign in, book or buy. Their coming bookings are cancelled and they leave
-    // the waiting lists: the freed places go to the waiting clients. Their passes and history stay.
+    // the waiting lists: the freed places go to the waiting clients. Their passes and history stay. A client whose
+    // bookings are cancelled is told, since they can no longer sign in to see it.
     private static async Task<IResult> SetActif(
         Guid id,
         ClientActif request,
@@ -319,7 +320,11 @@ public static class ClientEndpoints
 
         var now = time.GetUtcNow();
         var coming = db.Reservations.Where(r => r.ClientId == id && r.Statut == StatutReservation.Confirmee && r.Seance.Debut > now);
-        var freed = await coming.Select(r => r.SeanceId).ToListAsync(ct);
+        var booked = await coming
+            .OrderBy(r => r.Seance.Debut)
+            .Select(r => new { r.SeanceId, r.Seance.Activite.Nom, r.Seance.Debut })
+            .ToListAsync(ct);
+        var freed = booked.Select(r => r.SeanceId).ToList();
         var annulees = await coming.ExecuteUpdateAsync(s => s
             .SetProperty(r => r.Statut, StatutReservation.Annulee)
             .SetProperty(r => r.AnnuleeLe, now)
@@ -336,6 +341,19 @@ public static class ClientEndpoints
         foreach (var email in offers)
         {
             emails.Enqueue(email);
+        }
+        if (booked.Count > 0)
+        {
+            var user = await db.Users.Where(u => u.Id == id).Select(u => new { u.Email, u.Prenom, u.PhoneNumber }).FirstAsync(ct);
+            if (!string.IsNullOrEmpty(user.Email))
+            {
+                emails.Enqueue(ClientDisabledEmail.Create(user.Email, user.Prenom,
+                    booked.Select(r => new CancelledSeance(r.Nom, r.Debut)).ToList()));
+            }
+            if (!string.IsNullOrEmpty(user.PhoneNumber))
+            {
+                emails.Enqueue(ClientDisabledSms.Create(user.PhoneNumber, booked.Count));
+            }
         }
         return TypedResults.Ok(new ClientActifResponse(annulees));
     }

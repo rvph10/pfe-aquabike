@@ -98,6 +98,7 @@ public static class StripeWebhookEndpoints
                     client.Adresse,
                     paiements.Min(p => p.Id),
                     paiements[0].PayeLe!.Value,
+                    "en ligne via Stripe",
                     paiements.OrderBy(p => p.Id)
                         .Select(p => new LigneRecu(p.Abonnement.Formule.Activite.Nom, p.Abonnement.Formule.Nom, p.Montant))
                         .ToList()));

@@ -7,12 +7,13 @@ namespace Kineline.Api.Features.Achats;
 
 public record LigneRecu(string Activite, string Formule, decimal Prix);
 
-// Sent once Stripe has confirmed the payment: it is the client's proof of purchase.
+// Sent once Stripe has confirmed the payment, or once the front desk has recorded a sale: the client's proof of purchase.
+// `moyen` completes "Payée le …", such as "en ligne via Stripe".
 public static class PaymentConfirmationEmail
 {
     private static readonly CultureInfo French = CultureInfo.GetCultureInfo("fr-BE");
 
-    public static EmailMessage Create(string to, string nom, string adresse, long numero, DateTimeOffset payeLe, IReadOnlyList<LigneRecu> lignes)
+    public static EmailMessage Create(string to, string nom, string adresse, long numero, DateTimeOffset payeLe, string moyen, IReadOnlyList<LigneRecu> lignes)
     {
         var date = TimeZoneInfo.ConvertTime(payeLe, Brussels.Zone).ToString("d MMMM yyyy 'à' HH'h'mm", French);
         var total = lignes.Sum(l => l.Prix);
@@ -22,7 +23,7 @@ public static class PaymentConfirmationEmail
             Merci pour votre achat. Votre paiement est confirmé.
 
             Commande n° {numero}
-            Payée le {date}, en ligne via Stripe
+            Payée le {date}, {moyen}
             Au nom de {nom}, {adresse}
 
             {textLines}
@@ -44,7 +45,7 @@ public static class PaymentConfirmationEmail
               <p style="font-size:16px">Merci pour votre achat.</p>
               <p style="font-size:14px;color:#5C6A6C;line-height:1.55">
                 Commande n° {numero}<br>
-                Payée le {date}, en ligne via Stripe<br>
+                Payée le {date}, {Html(moyen)}<br>
                 Au nom de {Html(nom)}, {Html(adresse)}
               </p>
               <table style="width:100%;border-collapse:collapse;font-size:15px">

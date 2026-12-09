@@ -1,4 +1,4 @@
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
 
@@ -277,6 +277,7 @@ function NowBanner({ seances, onOpen }: { seances: SeanceDuJour[]; onOpen: (id: 
 
 function Attendance({ seanceId, onChanged }: { seanceId: number; onChanged: () => void }) {
   const { roles } = useAuth();
+  const router = useRouter();
   const [seance, setSeance] = useState<SeancePresences>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -371,13 +372,22 @@ function Attendance({ seanceId, onChanged }: { seanceId: number; onChanged: () =
             {shown.length === 0 && <Text style={[styles.small, styles.noMatch]}>{`Aucun inscrit ne correspond à « ${query.trim()} ».`}</Text>}
             {shown.map((inscrit, index) => (
               <View key={inscrit.reservationId} style={[styles.client, index > 0 && styles.divider]}>
-                <View style={styles.clientText}>
-                  <Text style={styles.clientName}>
-                    {inscrit.nom} {inscrit.prenom}
-                  </Text>
-                  <Text style={styles.small}>{creditLabel(inscrit)}</Text>
-                  {inscrit.finProche && <Tag label="Fin de carte proche" tone="soft" />}
-                </View>
+                <Pressable
+                  accessibilityRole="link"
+                  accessibilityLabel={`Fiche de ${inscrit.prenom} ${inscrit.nom}`}
+                  onPress={() => router.push({ pathname: '/accueil/clients', params: { id: inscrit.clientId } })}
+                  style={styles.clientText}
+                >
+                  {(state) => (
+                    <>
+                      <Text style={[styles.clientName, isActive(state) && styles.clientNameActive]}>
+                        {inscrit.nom} {inscrit.prenom}
+                      </Text>
+                      <Text style={styles.small}>{creditLabel(inscrit)}</Text>
+                      {inscrit.finProche && <Tag label="Fin de carte proche" tone="soft" />}
+                    </>
+                  )}
+                </Pressable>
                 <View role="radiogroup" accessibilityLabel={`Présence de ${inscrit.prenom} ${inscrit.nom}`} style={styles.choices}>
                   {(['present', 'absent'] as const).map((presence) => {
                     const checked = inscrit.presence === presence;
@@ -762,6 +772,10 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: 17,
     color: colors.text,
+  },
+  clientNameActive: {
+    color: colors.primary,
+    textDecorationLine: 'underline',
   },
   choices: {
     flexDirection: 'row',

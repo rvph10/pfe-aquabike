@@ -23,7 +23,8 @@ public record ClientSummary(Guid Id, string Nom, string Prenom, DateOnly DateNai
 public record ClientCurrentCard(string Activite, int? SeancesRestantes, DateOnly? DateFin);
 
 // `DerniereVenue`: the last session the client was not marked absent from. `FinProche`: a card about to run out, with
-// no next card bought for that activity. `Absent`: a current card, and no visit for `SemainesAbsence` weeks.
+// no next card bought for that activity. `Absent`: a current card, and no visit for `SemainesAbsence` weeks. Neither
+// for a deactivated client: there is nobody to follow up.
 public record ClientRow(
     Guid Id,
     string Nom,
@@ -229,9 +230,9 @@ public static class ClientEndpoints
             // Same order as AbonnementQueue: per activity, the started card, else the first bought, is used first.
             var current = mine.GroupBy(c => c.ActiviteId).Select(g => g.FirstOrDefault(c => c.DateDebut != null) ?? g.First()).ToList();
             var visit = visits.GetValueOrDefault(p.Id);
-            var finProche = current.Any(c => mine.Count(m => m.ActiviteId == c.ActiviteId) == 1
+            var finProche = p.Actif && current.Any(c => mine.Count(m => m.ActiviteId == c.ActiviteId) == 1
                 && (c.Restantes <= FinProcheSeances || c.DateFin <= today.AddDays(FinProcheJours)));
-            var absent = current.Count > 0 && (visit?.Derniere ?? current.Min(c => c.AcheteLe)) < absentBefore;
+            var absent = p.Actif && current.Count > 0 && (visit?.Derniere ?? current.Min(c => c.AcheteLe)) < absentBefore;
             return new ClientRow(p.Id, p.Nom ?? "", p.Prenom ?? "", p.DateNaissance, p.SansCompte, p.Actif,
                 [.. current.Select(c => new ClientCurrentCard(c.Activite, c.Restantes, c.DateFin))],
                 visit?.Derniere, visit?.Prochaine, finProche, absent);

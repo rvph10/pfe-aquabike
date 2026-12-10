@@ -508,13 +508,29 @@ function Attendance({ seanceId, tick, onChanged }: { seanceId: number; tick: num
     }
   };
 
-  const mark = (inscrit: Inscrit, presence: Presence) =>
-    run(() =>
-      api(`/presences/reservations/${inscrit.reservationId}`, {
-        method: 'PUT',
-        body: { presence: inscrit.presence === presence ? 'non_pointe' : presence },
-      }),
-    );
+  // The choice shows at once and the sheet stays usable while it is saved: the desk marks clients as they come in.
+  // A failed save puts the previous choice back.
+  const mark = async (inscrit: Inscrit, presence: Presence) => {
+    const next = inscrit.presence === presence ? 'non_pointe' : presence;
+    const show = (value: Presence) =>
+      setSeance((current) =>
+        current === undefined
+          ? current
+          : {
+              ...current,
+              inscrits: current.inscrits.map((item) => (item.reservationId === inscrit.reservationId ? { ...item, presence: value } : item)),
+            },
+      );
+    setError(undefined);
+    show(next);
+    try {
+      await api(`/presences/reservations/${inscrit.reservationId}`, { method: 'PUT', body: { presence: next } });
+      onChanged();
+    } catch (failure) {
+      show(inscrit.presence);
+      setError(`${inscrit.prenom} ${inscrit.nom} : ${(failure as ApiError).message}`);
+    }
+  };
 
   if (seance === undefined) {
     return loadError === undefined ? (
@@ -603,18 +619,18 @@ function Attendance({ seanceId, tick, onChanged }: { seanceId: number; tick: num
                         accessibilityRole="radio"
                         accessibilityLabel={label}
                         aria-checked={checked}
-                        disabled={busy || isFuture}
+                        disabled={isFuture}
                         onPress={() => mark(inscrit, presence)}
                         style={(state) => [
                           styles.choice,
-                          checked ? tone.checked : !busy && !isFuture && isActive(state) && tone.hovered,
+                          checked ? tone.checked : !isFuture && isActive(state) && tone.hovered,
                         ]}
                       >
                         {(state) => (
                           <Text
                             style={[
                               styles.choiceLabel,
-                              checked ? styles.choiceLabelChecked : !busy && !isFuture && isActive(state) && tone.label,
+                              checked ? styles.choiceLabelChecked : !isFuture && isActive(state) && tone.label,
                             ]}
                           >
                             {label}

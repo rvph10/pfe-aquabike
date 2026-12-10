@@ -36,7 +36,7 @@ public class ClientListTests(ApiFactory factory)
         return http;
     }
 
-    private async Task<Guid> NewClientAsync(string nom, string prenom, bool withEmail = true)
+    private async Task<Guid> NewClientAsync(string nom, string prenom, bool withEmail = true, bool actif = true)
     {
         var email = withEmail ? $"{Guid.NewGuid():N}@example.com" : null;
         var user = new Utilisateur
@@ -47,7 +47,7 @@ public class ClientListTests(ApiFactory factory)
             Nom = nom,
             Prenom = prenom,
             CreeLe = factory.Clock.GetUtcNow(),
-            Client = new Client { DateNaissance = new DateOnly(1951, 5, 2), Adresse = "Tubize", DateInscription = new DateOnly(2026, 1, 1) },
+            Client = new Client { DateNaissance = new DateOnly(1951, 5, 2), Adresse = "Tubize", DateInscription = new DateOnly(2026, 1, 1), Actif = actif },
         };
         await using var scope = factory.Services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<UserManager<Utilisateur>>().CreateAsync(user);
@@ -128,11 +128,13 @@ public class ClientListTests(ApiFactory factory)
         var goneCard = await NewCardAsync(gone, activite, 10, boughtDaysAgo: 60);
         await BookAsync(gone, goneCard, activite, daysFromNow: -30);
         await NewClientAsync(nom, "Emile", withEmail: false);
+        var deactivated = await NewClientAsync(nom, "Fanny", actif: false);
+        await NewCardAsync(deactivated, activite, 2, boughtDaysAgo: 60);
 
         var all = (await desk.GetFromJsonAsync<ClientList>($"/clients/liste?q={nom}"))!;
 
-        Assert.Equal(new ClientCounts(5, 4, 1, 1, 1), all.Compteurs);
-        Assert.Equal(["Anne", "Berthe", "Claire", "Denise", "Emile"], all.Clients.Select(c => c.Prenom));
+        Assert.Equal(new ClientCounts(6, 5, 1, 1, 1), all.Compteurs);
+        Assert.Equal(["Anne", "Berthe", "Claire", "Denise", "Emile", "Fanny"], all.Clients.Select(c => c.Prenom));
         var first = all.Clients[0];
         Assert.Equal(new ClientCurrentCard(activite.Nom, 8, Brussels.Today(factory.Clock).AddDays(300)), Assert.Single(first.Cartes));
         Assert.Equal(lastVisit, first.DerniereVenue!.Value, TimeSpan.FromMilliseconds(1));

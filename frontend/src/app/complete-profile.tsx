@@ -9,6 +9,7 @@ import { DateField } from '../components/DateField';
 import { LinkButton } from '../components/LinkButton';
 import { Paragraph } from '../components/Paragraph';
 import { PhoneField } from '../components/PhoneField';
+import { ErrorSummary, focusFirstError } from '../components/ErrorSummary';
 import { TextField } from '../components/TextField';
 import { Title } from '../components/Title';
 import { colors, fonts, space, textSize } from '../theme';
@@ -41,7 +42,10 @@ export default function CompleteProfile() {
     if (localite.trim() === '') next.localite = 'Indiquez la localité.';
     setErrors(next);
     setFormError(undefined);
-    if (Object.keys(next).length > 0 || dateNaissance === null) return;
+    if (Object.keys(next).length > 0 || dateNaissance === null) {
+      focusFirstError();
+      return;
+    }
 
     setBusy(true);
     try {
@@ -66,8 +70,8 @@ export default function CompleteProfile() {
         <Paragraph>Encore une étape. Ces informations servent à l'accueil pour vos réservations.</Paragraph>
       </View>
       <View style={styles.fields}>
-        <TextField onSubmitEditing={submit} label="Prénom" value={prenom} onChangeText={setPrenom} autoComplete="given-name" textContentType="givenName" error={errors.prenom} />
-        <TextField onSubmitEditing={submit} label="Nom" value={nom} onChangeText={setNom} autoComplete="family-name" textContentType="familyName" error={errors.nom} />
+        <TextField onSubmitEditing={submit} label="Prénom" value={prenom} onChangeText={setPrenom} autoComplete="given-name" textContentType="givenName" summarized error={errors.prenom} />
+        <TextField onSubmitEditing={submit} label="Nom" value={nom} onChangeText={setNom} autoComplete="family-name" textContentType="familyName" summarized error={errors.nom} />
         <DateField
           label="Date de naissance"
           value={dateNaissance}
@@ -75,7 +79,7 @@ export default function CompleteProfile() {
           minimumDate={`${Number(now.slice(0, 4)) - 120}${now.slice(4)}`}
           maximumDate={adultBirthLimit()}
           initialDate="1960-01-01"
-          error={errors.dateNaissance}
+          summarized error={errors.dateNaissance}
         />
         <TextField
           onSubmitEditing={submit}
@@ -84,7 +88,7 @@ export default function CompleteProfile() {
           onChangeText={setRue}
           autoComplete="address-line1"
           textContentType="streetAddressLine1"
-          error={errors.rue}
+          summarized error={errors.rue}
         />
         <View style={styles.row}>
           <View style={styles.postalCode}>
@@ -98,7 +102,7 @@ export default function CompleteProfile() {
               autoComplete="postal-code"
               textContentType="postalCode"
               onSubmitEditing={submit}
-              error={errors.codePostal}
+              summarized error={errors.codePostal}
             />
           </View>
           <View style={styles.cell}>
@@ -108,7 +112,7 @@ export default function CompleteProfile() {
               value={localite}
               onChangeText={setLocalite}
               textContentType="addressCity"
-              error={errors.localite}
+              summarized error={errors.localite}
             />
           </View>
         </View>
@@ -118,6 +122,7 @@ export default function CompleteProfile() {
             {formError}
           </Text>
         )}
+        <ErrorSummary count={Object.keys(errors).length} />
         <Button label="Enregistrer" onPress={submit} loading={busy} />
       </View>
       <LinkButton label="Se déconnecter" onPress={signOut} />

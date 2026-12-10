@@ -1,6 +1,6 @@
 import * as DocumentPicker from 'expo-document-picker';
 import { useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { api, ApiError } from '../api/client';
@@ -8,6 +8,8 @@ import { AppHeader } from '../components/AppHeader';
 import { Button } from '../components/Button';
 import { CartButtonSpacer } from '../components/CartButton';
 import { DateField } from '../components/DateField';
+import { ErrorSummary, focusFirstError } from '../components/ErrorSummary';
+import { invalid } from '../components/TextField';
 import { LinkButton } from '../components/LinkButton';
 import { Paragraph } from '../components/Paragraph';
 import { Tag } from '../components/Tag';
@@ -51,6 +53,7 @@ export default function DeclareIllness() {
   const [file, setFile] = useState<DocumentPicker.DocumentPickerAsset>();
   const [consent, setConsent] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const ids = { cards: useId(), file: useId(), consent: useId() };
   const [formError, setFormError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [declared, setDeclared] = useState<DeclaredCard[]>();
@@ -84,7 +87,10 @@ export default function DeclareIllness() {
     if (!consent) next.consent = 'Cochez la case pour envoyer le certificat.';
     setErrors(next);
     setFormError(undefined);
-    if (Object.keys(next).length > 0 || file === undefined || start === null || end === null) return;
+    if (Object.keys(next).length > 0 || file === undefined || start === null || end === null) {
+      focusFirstError();
+      return;
+    }
 
     const form = new FormData();
     cardIds.forEach((id) => form.append('abonnementIds', String(id)));
@@ -160,7 +166,7 @@ export default function DeclareIllness() {
 
               <View role="group" accessibilityLabel={cards.length > 1 ? 'Cartes concernées' : 'Carte concernée'} style={styles.field}>
                 <Text style={styles.label}>{cards.length > 1 ? 'Cartes concernées' : 'Carte concernée'}</Text>
-                {cards.map((card) => {
+                {cards.map((card, position) => {
                   const selected = cardIds.includes(card.id);
                   return (
                     <Pressable
@@ -169,6 +175,7 @@ export default function DeclareIllness() {
                       aria-checked={selected}
                       onPress={() => setCardIds(selected ? cardIds.filter((id) => id !== card.id) : [...cardIds, card.id])}
                       style={[styles.choice, selected && styles.choiceSelected]}
+                      {...(position === 0 ? invalid(errors.cards, ids.cards) : {})}
                     >
                       <View style={[styles.box, selected && styles.boxChecked]}>{selected && <View style={styles.boxMark} />}</View>
                       <Text style={styles.choiceText}>{cardLabel(card)}</Text>
@@ -176,7 +183,7 @@ export default function DeclareIllness() {
                   );
                 })}
                 {errors.cards !== undefined && (
-                  <Text role="alert" style={styles.error}>
+                  <Text id={ids.cards} style={styles.error}>
                     {errors.cards}
                   </Text>
                 )}
@@ -184,10 +191,10 @@ export default function DeclareIllness() {
 
               <View style={[styles.dates, wide && styles.datesWide]}>
                 <View style={styles.date}>
-                  <DateField label="Du" value={start} onChange={setStart} initialDate={today()} error={errors.start} />
+                  <DateField label="Du" value={start} onChange={setStart} initialDate={today()} summarized error={errors.start} />
                 </View>
                 <View style={styles.date}>
-                  <DateField label="Au" value={end} onChange={setEnd} minimumDate={start ?? undefined} initialDate={start ?? today()} error={errors.end} />
+                  <DateField label="Au" value={end} onChange={setEnd} minimumDate={start ?? undefined} initialDate={start ?? today()} summarized error={errors.end} />
                 </View>
               </View>
 
@@ -198,6 +205,7 @@ export default function DeclareIllness() {
                   accessibilityLabel={file === undefined ? 'Choisir le certificat médical' : `Changer le certificat ${file.name}`}
                   onPress={pickFile}
                   style={[styles.drop, wide && styles.dropWide, errors.file !== undefined && styles.dropInvalid]}
+                  {...invalid(errors.file, ids.file)}
                 >
                   {file === undefined ? (
                     <>
@@ -214,7 +222,7 @@ export default function DeclareIllness() {
                   )}
                 </Pressable>
                 {errors.file !== undefined && (
-                  <Text role="alert" style={styles.error}>
+                  <Text id={ids.file} style={styles.error}>
                     {errors.file}
                   </Text>
                 )}
@@ -226,17 +234,19 @@ export default function DeclareIllness() {
                   aria-checked={consent}
                   onPress={() => setConsent(!consent)}
                   style={styles.consent}
+                  {...invalid(errors.consent, ids.consent)}
                 >
                   <View style={[styles.box, consent && styles.boxChecked]}>{consent && <View style={styles.boxMark} />}</View>
                   <Text style={styles.consentText}>J'accepte que Kineline conserve ce certificat le temps de le vérifier, 3 mois au plus.</Text>
                 </Pressable>
                 {errors.consent !== undefined && (
-                  <Text role="alert" style={styles.error}>
+                  <Text id={ids.consent} style={styles.error}>
                     {errors.consent}
                   </Text>
                 )}
               </View>
 
+              <ErrorSummary count={Object.keys(errors).length} />
               {formError !== undefined && (
                 <Text role="alert" style={styles.error}>
                   {formError}

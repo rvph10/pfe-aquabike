@@ -12,6 +12,7 @@ import { PhoneField } from '../components/PhoneField';
 import { TextField } from '../components/TextField';
 import { Title } from '../components/Title';
 import { colors, fonts, space, textSize } from '../theme';
+import { POSTAL_CODE } from '../utils/address';
 import { adultBirthLimit, Day, today } from '../utils/dates';
 
 export default function CompleteProfile() {
@@ -19,7 +20,9 @@ export default function CompleteProfile() {
   const [prenom, setPrenom] = useState('');
   const [nom, setNom] = useState('');
   const [dateNaissance, setDateNaissance] = useState<Day | null>(null);
-  const [adresse, setAdresse] = useState('');
+  const [rue, setRue] = useState('');
+  const [codePostal, setCodePostal] = useState('');
+  const [localite, setLocalite] = useState('');
   const [telephone, setTelephone] = useState('');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string>();
@@ -33,7 +36,9 @@ export default function CompleteProfile() {
     if (prenom.trim() === '') next.prenom = 'Indiquez votre prénom.';
     if (nom.trim() === '') next.nom = 'Indiquez votre nom.';
     if (dateNaissance === null) next.dateNaissance = 'Indiquez votre date de naissance.';
-    if (adresse.trim() === '') next.adresse = 'Indiquez votre adresse.';
+    if (rue.trim() === '') next.rue = 'Indiquez la rue et le numéro.';
+    if (!POSTAL_CODE.test(codePostal)) next.codePostal = 'Indiquez 4 ou 5 chiffres, par exemple 1480.';
+    if (localite.trim() === '') next.localite = 'Indiquez la localité.';
     setErrors(next);
     setFormError(undefined);
     if (Object.keys(next).length > 0 || dateNaissance === null) return;
@@ -44,7 +49,7 @@ export default function CompleteProfile() {
         prenom: prenom.trim(),
         nom: nom.trim(),
         dateNaissance,
-        adresse: adresse.trim(),
+        adresse: `${rue.trim()}, ${codePostal} ${localite.trim()}`,
         telephone: telephone.trim() === '' ? null : telephone.trim(),
       });
     } catch (e) {
@@ -72,7 +77,41 @@ export default function CompleteProfile() {
           initialDate="1960-01-01"
           error={errors.dateNaissance}
         />
-        <TextField onSubmitEditing={submit} label="Adresse" value={adresse} onChangeText={setAdresse} autoComplete="street-address" textContentType="fullStreetAddress" error={errors.adresse} />
+        <TextField
+          onSubmitEditing={submit}
+          label="Rue et numéro"
+          value={rue}
+          onChangeText={setRue}
+          autoComplete="address-line1"
+          textContentType="streetAddressLine1"
+          error={errors.rue}
+        />
+        <View style={styles.row}>
+          <View style={styles.postalCode}>
+            <TextField
+              label="Code postal"
+              value={codePostal}
+              onChangeText={(value) => setCodePostal(value.replace(/\D/g, ''))}
+              keyboardType="number-pad"
+              inputMode="numeric"
+              maxLength={5}
+              autoComplete="postal-code"
+              textContentType="postalCode"
+              onSubmitEditing={submit}
+              error={errors.codePostal}
+            />
+          </View>
+          <View style={styles.cell}>
+            <TextField
+              onSubmitEditing={submit}
+              label="Localité"
+              value={localite}
+              onChangeText={setLocalite}
+              textContentType="addressCity"
+              error={errors.localite}
+            />
+          </View>
+        </View>
         <PhoneField label="Téléphone (facultatif)" value={telephone} onChange={setTelephone} onSubmitEditing={submit} />
         {formError !== undefined && (
           <Text role="alert" style={styles.error}>
@@ -92,6 +131,19 @@ const styles = StyleSheet.create({
   },
   fields: {
     gap: space.l,
+  },
+  row: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.l,
+  },
+  postalCode: {
+    flexGrow: 0,
+    flexBasis: 160,
+  },
+  cell: {
+    flexGrow: 1,
+    flexBasis: 200,
   },
   error: {
     fontFamily: fonts.regular,

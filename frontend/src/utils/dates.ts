@@ -100,3 +100,18 @@ export function isNow(period: { debut: string; fin: string }): boolean {
   const now = Date.now();
   return new Date(period.debut).getTime() <= now && now < new Date(period.fin).getTime();
 }
+
+// "Sam. 12 déc."
+export function formatShortDay(day: Day): string {
+  return capitalize(formatDayWith(day, { weekday: 'short', day: 'numeric', month: 'short' }));
+}
+
+// Whole days from `from` to `to`.
+export function daysBetween(from: Day, to: Day): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+}
+
+export function ageOn(birth: Day, day: Day): number {
+  const years = Number(day.slice(0, 4)) - Number(birth.slice(0, 4));
+  return day.slice(5) < birth.slice(5) ? years - 1 : years;
+}

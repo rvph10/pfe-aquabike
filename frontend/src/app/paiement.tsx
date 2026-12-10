@@ -43,9 +43,6 @@ export default function Payment() {
     api<Me>('/me').then(setMe, (e) => setMeError(e instanceof ApiError ? e.message : 'Une erreur est survenue.'));
   }, []);
 
-  // Opened by URL there is no history: go to the price list instead.
-  const backToFormulas = () => (router.canGoBack() ? router.back() : router.navigate('/'));
-
   // Creates the order, then shows Stripe's payment form for it. The cart stays until Stripe confirms.
   async function pay() {
     setBusy(true);
@@ -65,11 +62,12 @@ export default function Payment() {
     <View style={styles.root}>
       <AppHeader />
       <ScrollView style={styles.scroll} contentContainerStyle={[styles.page, styles.content]}>
-        <LinkButton label="← Retour aux formules" onPress={backToFormulas} />
         <View role="list" accessibilityLabel="Étapes de la commande" style={styles.steps}>
           {steps.map((step, index) => {
-            const current = index === 1;
-            const done = index === 0;
+            // Stripe's form opens on this page: that is the payment step.
+            const reached = achat === undefined ? 1 : 2;
+            const current = index === reached;
+            const done = index < reached;
             return (
               <View key={step} role="listitem" style={[styles.step, (current || done) && styles.stepReached]}>
                 <Text style={[styles.stepNumber, current && styles.stepNumberCurrent]}>{done ? '✓' : index + 1}</Text>

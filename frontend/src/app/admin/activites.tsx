@@ -74,10 +74,10 @@ function DeadlinePreview({ jours, heure }: { jours: number; heure: string }) {
   return <Text style={styles.small}>{`Les clients pourront annuler gratuitement jusqu'à ${dayBefore(jours)} à ${showTime(heure)}.`}</Text>;
 }
 
-// B6 (UC20): the admin manages activities and their weekly slots.
 // From this width the activities are listed beside the one open.
 const LIST_BESIDE = 1100;
 
+// B6 (UC20): the admin manages activities and their weekly slots.
 export default function Activites() {
   const { width } = useWindowDimensions();
   const beside = width >= LIST_BESIDE;
@@ -151,14 +151,13 @@ export default function Activites() {
         <Paragraph>Aucune activité.</Paragraph>
       ) : (
         <View style={[styles.layout, beside && styles.layoutBeside]}>
-          <View role="list" style={[styles.list, beside && styles.listBeside]}>
+          <View role="group" accessibilityLabel="Activités" style={[styles.list, beside && styles.listBeside]}>
             {sorted.map((activite, index) => {
               const current = activite.id === shown.id;
               const slots = activite.creneaux.filter((creneau) => creneau.actif).length;
               return (
                 <Pressable
                   key={activite.id}
-                  role="listitem"
                   accessibilityRole="button"
                   aria-pressed={current}
                   onPress={() => setChosenId(activite.id)}

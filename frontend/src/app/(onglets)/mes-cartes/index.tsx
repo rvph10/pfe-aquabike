@@ -1,6 +1,6 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { LayoutChangeEvent, PanResponder, Pressable, ScrollView, ScrollViewInstance, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useCallback, useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { api, ApiError } from '../../../api/client';
 import { AppHeader } from '../../../components/AppHeader';
@@ -89,8 +89,6 @@ const WAITING_ORDER: Record<Card['statut'], number> = { actif: 0, en_file: 1, en
 // The card in use for one activity, the one its bookings take a session from first.
 type Group = { activite: string; current: Card | undefined };
 
-const SWIPE_DISTANCE = 50;
-
 // Hovered on a computer, pressed on a phone. `hovered` only exists on web.
 function isActive(state: { pressed: boolean; hovered?: boolean }): boolean {
   return state.pressed || state.hovered === true;
@@ -113,8 +111,7 @@ function groupByActivity(cards: Card[]): Group[] {
   }));
 }
 
-// C5 (UC08): the card in use for one activity at a time, the activities in the list above, and beside it the cards
-// of that activity waiting their turn.
+// C5 (UC08): every activity's card in use, one under the other, each followed by the cards waiting their turn.
 export default function MyCards() {
   const router = useRouter();
   const { width } = useWindowDimensions();
@@ -123,9 +120,6 @@ export default function MyCards() {
   const [history, setHistory] = useState<Bought[]>();
   const [loadError, setLoadError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
-  // Kept by name, so a reload stays on the same activity.
-  const [selected, setSelected] = useState<string>();
-  const [mainHeight, setMainHeight] = useState<number>();
 
   useFocusEffect(
     useCallback(() => {
@@ -150,13 +144,6 @@ export default function MyCards() {
   // A card that is over only shows in the history.
   const open = useMemo(() => (cards ?? []).filter((card) => !isOver(card)), [cards]);
   const groups = useMemo(() => groupByActivity(open), [open]);
-  const index = Math.max(0, groups.findIndex((group) => group.activite === selected));
-  const group = groups[index] as Group | undefined;
-  const select = (position: number) => setSelected(groups[position]?.activite);
-  // Only the activity shown, so the column stays short; the history lists every card.
-  const waiting = open
-    .filter((card) => card.activite === group?.activite && card !== group.current)
-    .sort((a, b) => WAITING_ORDER[a.statut] - WAITING_ORDER[b.statut] || byEnd(a, b));
   const inUse = new Set(groups.map((item) => item.current?.id));
 
   return (
@@ -176,46 +163,40 @@ export default function MyCards() {
           <Paragraph>Chargement de vos cartes…</Paragraph>
         ) : (
           <View style={[styles.layout, wide && styles.layoutWide]}>
-            <View style={[styles.column, wide && styles.main]} onLayout={(event) => setMainHeight(event.nativeEvent.layout.height)}>
-              {group === undefined ? (
+            <View style={[styles.column, wide && styles.main]}>
+              {groups.length === 0 ? (
                 <View style={styles.none}>
                   <Text style={styles.noneTitle}>Aucune carte active</Text>
                   <Paragraph>Choisissez une formule pour réserver vos séances.</Paragraph>
                 </View>
               ) : (
-                <>
-                  {groups.length > 1 && <ActivityTabs groups={groups} selected={index} wide={wide} onSelect={select} />}
-                  <Pager
-                    wide={wide}
-                    position={index}
-                    count={groups.length}
-                    previous={groups[index - 1]?.activite}
-                    next={groups[index + 1]?.activite}
-                    onChange={select}
-                  >
-                    {group.current === undefined ? <NotStartedCard activite={group.activite} /> : <ActiveCard card={group.current} />}
-                  </Pager>
-                </>
+                groups.map((group) => {
+                  const waiting = open
+                    .filter((card) => card.activite === group.activite && card !== group.current)
+                    .sort((a, b) => WAITING_ORDER[a.statut] - WAITING_ORDER[b.statut] || byEnd(a, b));
+                  return (
+                    <View key={group.activite} style={styles.group}>
+                      {group.current === undefined ? <NotStartedCard activite={group.activite} /> : <ActiveCard card={group.current} />}
+                      {waiting.length > 0 && (
+                        <View style={styles.waiting}>
+                          <Tag label={waiting.length > 1 ? 'Prochaines cartes' : 'Prochaine carte'} tone="neutral" />
+                          {waiting.map((card, position) => (
+                            <View key={card.id} style={[styles.waitingItem, position > 0 && styles.waitingItemNext]}>
+                              <Text style={styles.waitingTitle}>
+                                {card.activite} · {card.formule}
+                              </Text>
+                              <Text style={styles.small}>{waitingText(card, position > 0)}</Text>
+                            </View>
+                          ))}
+                        </View>
+                      )}
+                    </View>
+                  );
+                })
               )}
             </View>
 
-            {/* On a computer the column stops at the card's height and the waiting list scrolls inside it. */}
-            <View style={[styles.column, wide && styles.aside, wide && { maxHeight: mainHeight }]}>
-              {waiting.length > 0 && (
-                <View style={[styles.waiting, wide && styles.shrink]}>
-                  <Tag label={waiting.length > 1 ? "Prochaines cartes" : "Prochaine carte"} tone="neutral" />
-                  <ScrollView style={styles.shrink} contentContainerStyle={styles.waitingList}>
-                    {waiting.map((card, position) => (
-                      <View key={card.id} style={[styles.waitingItem, position > 0 && styles.waitingItemNext]}>
-                        <Text style={styles.waitingTitle}>
-                          {card.activite} · {card.formule}
-                        </Text>
-                        <Text style={styles.small}>{waitingText(card, position > 0)}</Text>
-                      </View>
-                    ))}
-                  </ScrollView>
-                </View>
-              )}
+            <View style={[styles.column, wide && styles.aside]}>
               <Button label="Acheter une formule" onPress={() => router.navigate('/')} />
               <Pressable
                 accessibilityRole="link"
@@ -233,165 +214,6 @@ export default function MyCards() {
         <CartButtonSpacer />
       </ScrollView>
     </View>
-  );
-}
-
-// On a phone the activities stay on one line that scrolls sideways, so many of them do not push the card down.
-function ActivityTabs({
-  groups,
-  selected,
-  wide,
-  onSelect,
-}: {
-  groups: Group[];
-  selected: number;
-  wide: boolean;
-  onSelect: (position: number) => void;
-}) {
-  const scroll = useRef<ScrollViewInstance>(null);
-  const offsets = useRef(new Map<number, number>());
-
-  // Keeps the selected activity in view when the arrows or a swipe change it.
-  useEffect(() => {
-    if (!wide) scroll.current?.scrollTo({ x: Math.max(0, (offsets.current.get(selected) ?? 0) - space.xl), animated: true });
-  }, [selected, wide]);
-
-  const tabs = groups.map((group, position) => (
-    <ActivityTab
-      key={group.activite}
-      group={group}
-      selected={position === selected}
-      onPress={() => onSelect(position)}
-      onLayout={(event) => offsets.current.set(position, event.nativeEvent.layout.x)}
-    />
-  ));
-
-  return wide ? (
-    <View role="tablist" accessibilityLabel="Vos activités" style={styles.activities}>
-      {tabs}
-    </View>
-  ) : (
-    <ScrollView
-      ref={scroll}
-      horizontal
-      showsHorizontalScrollIndicator={false}
-      role="tablist"
-      accessibilityLabel="Vos activités"
-      style={styles.activitiesScroll}
-      contentContainerStyle={styles.activitiesRow}
-    >
-      {tabs}
-    </ScrollView>
-  );
-}
-
-function ActivityTab({
-  group,
-  selected,
-  onPress,
-  onLayout,
-}: {
-  group: Group;
-  selected: boolean;
-  onPress: () => void;
-  onLayout: (event: LayoutChangeEvent) => void;
-}) {
-  const left = group.current?.seancesRestantes;
-  return (
-    <Pressable
-      role="tab"
-      aria-selected={selected}
-      accessibilityLabel={left == null ? group.activite : `${group.activite}, ${left} ${left === 1 ? 'séance restante' : 'séances restantes'}`}
-      onPress={onPress}
-      onLayout={onLayout}
-      style={(state) => [styles.activityTab, selected ? styles.activityTabSelected : isActive(state) && styles.activityTabActive]}
-    >
-      <Text style={[styles.activityTabLabel, selected && styles.activityTabLabelSelected]}>
-        {group.activite}
-        {left != null && ` · ${left}`}
-      </Text>
-    </Pressable>
-  );
-}
-
-// Arrows beside the card on a computer, under it on a phone, where the card can also be swiped.
-function Pager({
-  wide,
-  position,
-  count,
-  previous,
-  next,
-  onChange,
-  children,
-}: {
-  wide: boolean;
-  position: number;
-  count: number;
-  previous: string | undefined;
-  next: string | undefined;
-  onChange: (position: number) => void;
-  children: ReactNode;
-}) {
-  const latest = useRef({ position, count, onChange });
-  latest.current = { position, count, onChange };
-  const swipe = useRef(
-    PanResponder.create({
-      onMoveShouldSetPanResponder: (_, move) => Math.abs(move.dx) > 10 && Math.abs(move.dx) > Math.abs(move.dy),
-      onPanResponderRelease: (_, move) => {
-        const { position: current, count: total, onChange: change } = latest.current;
-        if (move.dx <= -SWIPE_DISTANCE && current < total - 1) change(current + 1);
-        if (move.dx >= SWIPE_DISTANCE && current > 0) change(current - 1);
-      },
-    }),
-  ).current;
-
-  if (count < 2) return children;
-
-  const back = <Arrow direction="previous" target={previous} onPress={() => onChange(position - 1)} />;
-  const forward = <Arrow direction="next" target={next} onPress={() => onChange(position + 1)} />;
-  const counter = (
-    <Text style={styles.counter}>
-      Carte {position + 1} sur {count}
-    </Text>
-  );
-
-  return wide ? (
-    <View style={styles.pager}>
-      <View style={styles.pagerRow}>
-        {back}
-        <View style={styles.pagerCard}>{children}</View>
-        {forward}
-      </View>
-      {counter}
-    </View>
-  ) : (
-    <View style={styles.pager}>
-      <View {...swipe.panHandlers}>{children}</View>
-      <View style={styles.pagerControls}>
-        {back}
-        {counter}
-        {forward}
-      </View>
-    </View>
-  );
-}
-
-// At either end the arrow keeps its place, so the card does not move.
-function Arrow({ direction, target, onPress }: { direction: 'previous' | 'next'; target: string | undefined; onPress: () => void }) {
-  if (target === undefined) return <View style={styles.arrowSpace} />;
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${direction === 'previous' ? 'Carte précédente' : 'Carte suivante'} : ${target}`}
-      onPress={onPress}
-      style={(state) => [styles.arrow, isActive(state) && styles.arrowActive]}
-    >
-      {(state) => (
-        <Text style={[styles.arrowLabel, isActive(state) && styles.arrowLabelActive]}>
-          {direction === 'previous' ? '‹' : '›'}
-        </Text>
-      )}
-    </Pressable>
   );
 }
 
@@ -514,6 +336,9 @@ function ActiveCard({ card }: { card: Card }) {
 }
 
 const styles = StyleSheet.create({
+  group: {
+    gap: space.m,
+  },
   root: {
     flex: 1,
     backgroundColor: colors.surface,
@@ -548,10 +373,11 @@ const styles = StyleSheet.create({
     gap: space.m,
   },
   main: {
-    flex: 1.3,
-  },
-  aside: {
     flex: 1,
+  },
+  // Only the actions: the cards take the width.
+  aside: {
+    width: 340,
   },
   none: {
     gap: space.s,
@@ -620,88 +446,6 @@ const styles = StyleSheet.create({
   },
   validity: {
     marginTop: space.m,
-  },
-  activities: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: space.s,
-  },
-  activitiesScroll: {
-    flexGrow: 0,
-    marginHorizontal: -space.xl,
-  },
-  activitiesRow: {
-    gap: space.s,
-    paddingHorizontal: space.xl,
-  },
-  activityTab: {
-    minHeight: sizes.touch,
-    justifyContent: 'center',
-    paddingHorizontal: space.l,
-    borderWidth: sizes.border,
-    borderColor: colors.primary,
-  },
-  activityTabSelected: {
-    backgroundColor: colors.primary,
-  },
-  activityTabActive: {
-    backgroundColor: colors.surfaceAlt,
-  },
-  activityTabLabel: {
-    fontFamily: fonts.semibold,
-    fontSize: 15,
-    color: colors.primary,
-  },
-  activityTabLabelSelected: {
-    fontFamily: fonts.bold,
-    color: colors.surface,
-  },
-  pager: {
-    gap: space.s,
-  },
-  pagerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.m,
-  },
-  pagerCard: {
-    flex: 1,
-  },
-  pagerControls: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-  },
-  counter: {
-    alignSelf: 'center',
-    fontFamily: fonts.semibold,
-    fontSize: 14,
-    color: colors.muted,
-  },
-  arrow: {
-    width: sizes.touch,
-    height: sizes.touch,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: sizes.border,
-    borderColor: colors.primary,
-    backgroundColor: colors.surface,
-  },
-  arrowActive: {
-    backgroundColor: colors.primary,
-  },
-  arrowSpace: {
-    width: sizes.touch,
-    height: sizes.touch,
-  },
-  arrowLabel: {
-    fontFamily: fonts.bold,
-    fontSize: 26,
-    lineHeight: 28,
-    color: colors.primary,
-  },
-  arrowLabelActive: {
-    color: colors.accent,
   },
   sectionTitle: {
     fontFamily: fonts.extrabold,
@@ -776,13 +520,6 @@ const styles = StyleSheet.create({
     padding: space.xl,
     borderWidth: sizes.border,
     borderColor: colors.border,
-  },
-  waitingList: {
-    gap: space.m,
-  },
-  shrink: {
-    flexShrink: 1,
-    minHeight: 0,
   },
   waitingItem: {
     gap: space.xs,

@@ -164,6 +164,9 @@ public class AuthFlowTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
         Assert.Equal(ErrorCodes.ValidationFailed, await Code(invalid));
 
+        var doubledCode = await _client.SendAsync(Authorized(HttpMethod.Put, "/me/phone", session.AccessToken, new { telephone = "+32 32 470 12 34 56" }));
+        Assert.Equal(HttpStatusCode.BadRequest, doubledCode.StatusCode);
+
         await _client.SendAsync(Authorized(HttpMethod.Put, "/me/phone", session.AccessToken, new { telephone = (string?)null }));
         me = await _client.SendAsync(Authorized(HttpMethod.Get, "/me", session.AccessToken));
         Assert.Equal(JsonValueKind.Null, (await me.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("telephone").ValueKind);

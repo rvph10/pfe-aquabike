@@ -53,7 +53,9 @@ public static partial class PhoneNumbers
         {
             national = national[1..];
         }
-        if (national.Length is < 6 or > 12)
+        // A Belgian number has 8 or 9 digits: a longer one is often its own code typed twice ("+32 32470…").
+        var valid = country == "32" ? national.Length is 8 or 9 : national.Length is >= 6 and <= 12;
+        if (!valid)
         {
             return false;
         }

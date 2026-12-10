@@ -122,7 +122,10 @@ export default function Aujourdhui() {
   // Opened again from the planning, on another session.
   useEffect(() => {
     if (params.jour !== undefined) setDay(params.jour);
-    if (params.seance !== undefined) setSelected(Number(params.seance));
+    if (params.seance !== undefined) {
+      setSelected(Number(params.seance));
+      setOpened(true);
+    }
   }, [params.jour, params.seance]);
   const tick = useRefresh();
   const listScroll = useRef<ScrollViewInstance>(null);

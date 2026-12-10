@@ -176,7 +176,7 @@ const styles = StyleSheet.create({
   },
   error: {
     fontFamily: fonts.regular,
-    fontSize: 14,
+    fontSize: textSize.small,
     color: colors.error,
   },
   links: {

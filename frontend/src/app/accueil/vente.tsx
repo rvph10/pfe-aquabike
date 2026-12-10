@@ -94,10 +94,11 @@ export default function SaleScreen() {
   // Cash is counted in cents: 120.3 - 105 must show 15,30, not 15.299999999999997.
   const receivedCents = centsOf(received);
   const change = receivedCents === null || formule === null ? null : receivedCents - Math.round(formule.prix * 100);
+  const unreadableCash = method === 'especes' && received.trim() !== '' && receivedCents === null;
   const missingCash = method === 'especes' && change !== null && change < 0;
 
   async function cashIn() {
-    if (client === null || formule === null || missingCash || busy) return;
+    if (client === null || formule === null || missingCash || unreadableCash || busy) return;
     setBusy(true);
     setFormError(undefined);
     try {
@@ -237,7 +238,13 @@ export default function SaleScreen() {
           {method === 'especes' ? (
             <View style={styles.cash}>
               <View style={styles.received}>
-                <MoneyField label="Montant reçu" value={received} onChange={setReceived} onSubmitEditing={cashIn} />
+                <MoneyField
+                  label="Montant reçu"
+                  value={received}
+                  onChange={setReceived}
+                  onSubmitEditing={cashIn}
+                  error={unreadableCash ? 'Indiquez un montant, par exemple 120 ou 12,50.' : undefined}
+                />
               </View>
               {change !== null && (
                 <View>
@@ -288,7 +295,7 @@ export default function SaleScreen() {
             label={method === 'qr_code' ? 'Paiement reçu' : formule === null ? 'Encaisser' : `Encaisser ${formatPrice(formule.prix)}`}
             onPress={cashIn}
             loading={busy}
-            disabled={client === null || formule === null || missingCash}
+            disabled={client === null || formule === null || missingCash || unreadableCash}
           />
           <Text style={styles.small}>La formule apparaît sur la fiche client. Si le client a déjà une carte de cette activité, elle démarre après celle-ci.</Text>
         </View>

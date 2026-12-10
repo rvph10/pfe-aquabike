@@ -6,11 +6,12 @@ import { api, ApiError } from '../../api/client';
 import { isSecretariat, useAuth } from '../../auth/AuthProvider';
 import { Button } from '../../components/Button';
 import { CancelSeance } from '../../components/CancelSeance';
-import { ClientSearch } from '../../components/ClientSearch';
+import { ClientSearch, ClientSummary } from '../../components/ClientSearch';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { LinkButton } from '../../components/LinkButton';
 import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
+import { SeanceDialog } from '../../components/SeanceDialog';
 import { SectionTitle } from '../../components/SectionTitle';
 import { StaffLayout } from '../../components/StaffLayout';
 import { Tag } from '../../components/Tag';
@@ -588,7 +589,12 @@ function Attendance({ seanceId, tick, onChanged }: { seanceId: number; tick: num
         </Text>
       </View>
 
-      {!seance.annulee && new Date(seance.debut).getTime() > Date.now() && <Places seance={seance} onChanged={refresh} />}
+      {!seance.annulee && new Date(seance.debut).getTime() > Date.now() && (
+        <>
+          <Places seance={seance} onChanged={refresh} />
+          <BookForClient seance={seance} onBooked={refresh} />
+        </>
+      )}
 
       {isFuture && <Paragraph>Les présences se prennent à partir du jour de la séance.</Paragraph>}
       {seance.inscrits.length === 0 && <Paragraph>Personne n'est inscrit à cette séance.</Paragraph>}
@@ -831,6 +837,94 @@ function Places({ seance, onChanged }: { seance: SeancePresences; onChanged: () 
         <Text role="alert" style={styles.error}>
           {error}
         </Text>
+      )}
+    </View>
+  );
+}
+
+// Books this session for a client on the phone or at the desk. Without a pass for the activity, they are sold one.
+function BookForClient({ seance, onBooked }: { seance: SeancePresences; onBooked: () => void }) {
+  const router = useRouter();
+  const [open, setOpen] = useState(false);
+  const [client, setClient] = useState<ClientSummary>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<{ text: string; buyer?: ClientSummary }>();
+  const [done, setDone] = useState<string>();
+
+  const book = async (chosen: ClientSummary) => {
+    setBusy(true);
+    try {
+      await api(`/clients/${chosen.id}/reservations`, { method: 'POST', body: { seanceId: seance.id } });
+      setDone(`Séance réservée pour ${chosen.prenom} ${chosen.nom}.`);
+      setOpen(false);
+      onBooked();
+    } catch (failure) {
+      const { code, message } = failure as ApiError;
+      setError({ text: message, buyer: code === 'no_credit' ? chosen : undefined });
+    } finally {
+      setBusy(false);
+      setClient(undefined);
+    }
+  };
+
+  return (
+    <View style={styles.walkIn}>
+      {done !== undefined && (
+        <Text role="status" style={styles.done}>
+          {done}
+        </Text>
+      )}
+      {open ? (
+        <>
+          <Text style={styles.label}>Réserver cette séance pour un client</Text>
+          <ClientSearch
+            autoFocus
+            onSelect={(chosen) => {
+              setError(undefined);
+              setClient(chosen);
+            }}
+          />
+          {error !== undefined && (
+            <Text role="alert" style={styles.error}>
+              {error.text}
+            </Text>
+          )}
+          {error?.buyer !== undefined && (
+            <LinkButton
+              label={`Vendre une formule à ${error.buyer.prenom} ${error.buyer.nom}`}
+              onPress={() => router.push({ pathname: '/accueil/vente', params: { client: error.buyer?.id } })}
+            />
+          )}
+          <LinkButton label="Fermer la recherche" onPress={() => setOpen(false)} />
+        </>
+      ) : seance.placesLibres === 0 ? (
+        <Text style={styles.small}>Séance complète : impossible de réserver pour un client.</Text>
+      ) : (
+        <View style={styles.action}>
+          <Button
+            label="Réserver pour un client"
+            onPress={() => {
+              setDone(undefined);
+              setError(undefined);
+              setOpen(true);
+            }}
+          />
+        </View>
+      )}
+      {client !== undefined && (
+        <SeanceDialog
+          tag="Réservation"
+          title="Réserver cette séance ?"
+          confirmLabel="Confirmer la réservation"
+          activite={seance.activite}
+          debut={seance.debut}
+          fin={seance.fin}
+          note={`Pour ${client.prenom} ${client.nom}. La séance est prise sur sa carte ${seance.activite}.`}
+          keepLabel="Choisir un autre client"
+          busy={busy}
+          onConfirm={() => book(client)}
+          onClose={() => setClient(undefined)}
+        />
       )}
     </View>
   );
@@ -1111,6 +1205,11 @@ const styles = StyleSheet.create({
   label: {
     fontFamily: fonts.semibold,
     fontSize: 14,
+    color: colors.primary,
+  },
+  done: {
+    fontFamily: fonts.semibold,
+    fontSize: textSize.small,
     color: colors.primary,
   },
   error: {

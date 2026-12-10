@@ -72,7 +72,7 @@ export default function Planning() {
     <StaffLayout active="planning">
       <PageHeader title="Planning">
         <Paragraph>
-          {week === undefined ? 'Séances et places de la semaine.' : `${formatRange(week.du, week.au)}. Choisissez une séance pour ouvrir sa feuille de présence.`}
+          {week === undefined ? 'Séances et places de la semaine.' : `${formatRange(week.du, week.au)}. Choisissez une séance pour voir ses inscrits ou réserver pour un client.`}
         </Paragraph>
         <View role="group" accessibilityLabel="Choisir la semaine" style={styles.switch}>
           {[

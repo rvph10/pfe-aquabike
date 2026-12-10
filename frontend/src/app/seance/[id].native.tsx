@@ -1,6 +1,6 @@
 import { Stack, useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { ReactNode, useCallback, useState } from 'react';
-import { ActivityIndicator, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { agendaUrl, api, ApiError } from '../../api/client';
@@ -57,6 +57,7 @@ export default function SeanceScreen() {
   const [loadError, setLoadError] = useState<string>();
   const [error, setError] = useState<string>();
   const [booking, setBooking] = useState<Booking>();
+  const [cancelled, setCancelled] = useState(false);
   const [sending, setSending] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const back = () => (router.canGoBack() ? router.back() : router.replace('/planning'));
@@ -81,6 +82,7 @@ export default function SeanceScreen() {
     if (seance === undefined) return;
     setSending(true);
     setError(undefined);
+    setCancelled(false);
     try {
       setBooking(await api<Booking>('/reservations', { method: 'POST', body: { seanceId: seance.id } }));
     } catch (failure) {
@@ -101,6 +103,23 @@ export default function SeanceScreen() {
     setError(undefined);
     try {
       await api(`/seances/${seance.id}/liste-attente`, { method });
+    } catch (failure) {
+      setError((failure as ApiError).message);
+    } finally {
+      setSending(false);
+      setAttempt((count) => count + 1);
+    }
+  };
+
+  const cancel = async () => {
+    setSending(true);
+    setError(undefined);
+    try {
+      const reservation = (await api<{ id: number; seanceId: number }[]>('/reservations')).find((mine) => mine.seanceId === Number(id));
+      if (reservation !== undefined) {
+        await api(`/reservations/${reservation.id}`, { method: 'DELETE' });
+        setCancelled(true);
+      }
     } catch (failure) {
       setError((failure as ApiError).message);
     } finally {
@@ -182,12 +201,30 @@ export default function SeanceScreen() {
     content = <Note>Cette séance a déjà commencé.</Note>;
   } else if (seance.reservee) {
     content = (
-      <Group footer="Pour annuler, ouvrez l'onglet Séances.">
+      <Group footer={deadlineOpen ? undefined : "Un empêchement ? Appelez l'accueil."}>
         <Line label="Annulation gratuite" value={deadlineOpen ? `Jusqu'au ${formatDeadline(seance.limiteAnnulation)}` : 'Délai dépassé'} />
         <AgendaLine seanceId={seance.id} />
       </Group>
     );
-    action = <Button label="Voir mes réservations" variant="secondary" onPress={() => router.navigate('/mes-reservations')} />;
+    action = deadlineOpen ? (
+      <Button
+        label="Annuler ma réservation"
+        variant="secondary"
+        loading={sending}
+        onPress={() =>
+          Alert.alert(
+            'Annuler cette réservation ?',
+            `${seance.activite}, ${formatLongDay(dayOf(seance.debut)).toLowerCase()} à ${formatTime(seance.debut)}. La séance revient sur votre carte.`,
+            [
+              { text: 'Garder ma place', style: 'cancel' },
+              { text: 'Annuler ma réservation', style: 'destructive', onPress: cancel },
+            ],
+          )
+        }
+      />
+    ) : (
+      <Button label="Appeler l'accueil" variant="secondary" onPress={() => Linking.openURL('tel:+3223553324')} />
+    );
   } else if (full && seance.positionAttente !== null) {
     content = (
       <Group footer="Si une place se libère, nous vous écrivons. Elle vous est gardée jusqu'à 2 heures.">
@@ -245,6 +282,11 @@ export default function SeanceScreen() {
           <Text style={[styles.status, styles[status.tone]]}>{status.label}</Text>
           {seance.manquants !== null && <Text style={[styles.status, styles.few]}>{missingLabel(seance.manquants)}</Text>}
         </View>
+        {cancelled && !seance.reservee && (
+          <Text role="alert" style={styles.cancelled}>
+            Réservation annulée. La séance revient sur votre carte {seance.activite}.
+          </Text>
+        )}
         {content}
         {error !== undefined && (
           <Text role="alert" style={styles.error}>
@@ -476,6 +518,12 @@ const styles = StyleSheet.create({
     fontSize: 16,
     lineHeight: 24,
     color: colors.muted,
+  },
+  cancelled: {
+    paddingHorizontal: space.xs,
+    fontFamily: fonts.semibold,
+    fontSize: 15,
+    color: colors.primary,
   },
   error: {
     paddingHorizontal: space.xs,

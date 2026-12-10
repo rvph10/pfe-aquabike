@@ -84,6 +84,11 @@ export function formatShortDate(day: Day): string {
   return formatDayWith(day, { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
+// "27 nov.", on the axis of a chart.
+export function formatDayMonth(day: Day): string {
+  return formatDayWith(day, { day: 'numeric', month: 'short' });
+}
+
 // "mer. 9 déc. à 12h00".
 export function formatDeadline(instant: string): string {
   return `${formatDayWith(dayOf(instant), { weekday: 'short', day: 'numeric', month: 'short' })} à ${formatTime(instant)}`;

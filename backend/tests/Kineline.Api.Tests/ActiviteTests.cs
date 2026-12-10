@@ -252,6 +252,45 @@ public class ActiviteTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Stop_preview_counts_the_sessions_that_leave_and_lists_the_booked_ones()
+    {
+        var admin = await NewEmployeeAsync(RoleEmploye.Admin);
+        var (activiteId, creneauId) = await CreateOnlineAsync(admin, $"Aquazen {Guid.NewGuid():N}");
+        var otherId = await CreateAsync(admin, $"/activites/{activiteId}/creneaux", Creneau("11:00:00"));
+        var planned = await ComingSeancesAsync(creneauId);
+        var other = await ComingSeancesAsync(otherId);
+        await BookAsync(planned[0]);
+
+        var slot = (await admin.GetFromJsonAsync<StopPreview>($"/creneaux/{creneauId}/arret"))!;
+        Assert.Equal(planned.Count - 1, slot.SeancesRetirees);
+        var booked = Assert.Single(slot.SeancesGardees);
+        Assert.Equal((planned[0].Id, 1), (booked.Id, booked.Inscrits));
+        Assert.False(slot.ActiviteHorsLigne);
+
+        var activity = (await admin.GetFromJsonAsync<StopPreview>($"/activites/{activiteId}/arret"))!;
+        Assert.Equal(planned.Count - 1 + other.Count, activity.SeancesRetirees);
+        Assert.Equal(planned[0].Id, Assert.Single(activity.SeancesGardees).Id);
+
+        // Only a preview: nothing left the planning.
+        Assert.Equal(planned.Count, (await ComingSeancesAsync(creneauId)).Count);
+    }
+
+    [Fact]
+    public async Task Stop_preview_of_the_last_slot_covers_the_whole_activity()
+    {
+        var admin = await NewEmployeeAsync(RoleEmploye.Admin);
+        var (activiteId, creneauId) = await CreateOnlineAsync(admin, $"Aquazen {Guid.NewGuid():N}");
+        var planned = await ComingSeancesAsync(creneauId);
+
+        var preview = (await admin.GetFromJsonAsync<StopPreview>($"/creneaux/{creneauId}/arret"))!;
+
+        Assert.True(preview.ActiviteHorsLigne);
+        Assert.Equal(planned.Count, preview.SeancesRetirees);
+        Assert.Empty(preview.SeancesGardees);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync("/activites/0/arret")).StatusCode);
+    }
+
+    [Fact]
     public async Task Activity_goes_online_only_with_a_formula_and_a_slot()
     {
         var admin = await NewEmployeeAsync(RoleEmploye.Admin);
@@ -282,5 +321,7 @@ public class ActiviteTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.Forbidden, (await frontDesk.PostAsJsonAsync("/activites", Activite("Interdit"))).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden,
             (await frontDesk.PutAsJsonAsync("/creneaux/1", new { joursAvantLimite = 1, heureLimite = "20:00:00", actif = false })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await frontDesk.GetAsync("/activites/1/arret")).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await frontDesk.GetAsync("/creneaux/1/arret")).StatusCode);
     }
 }

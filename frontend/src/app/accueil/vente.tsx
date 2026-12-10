@@ -160,7 +160,7 @@ export default function SaleScreen() {
                   {clientError}
                 </Text>
               )}
-              <ClientSearch onSelect={setClient} />
+              <ClientSearch autoFocus onSelect={setClient} />
               <LinkButton label="Créer une fiche client" onPress={() => router.push('/accueil/nouveau-client')} />
             </View>
           ) : (

@@ -254,11 +254,6 @@ export default function SeanceScreen() {
             </Text>
           )}
           {wide && action}
-          {wide && action !== undefined && (
-            <View style={styles.center}>
-              <LinkButton label="Revenir au planning" onPress={back} />
-            </View>
-          )}
           {isSecretariat(roles) && !seance.annulee && !started && (
             <CancelSeance
               seanceId={seance.id}

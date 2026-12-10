@@ -157,7 +157,6 @@ export default function Payment() {
                 ) : (
                   <StripeForm clientSecret={achat.clientSecret} reference={achat.reference} total={cart.total} />
                 )}
-                <Button label="Retour au panier" variant="secondary" onPress={cart.open} />
                 {error !== undefined && (
                   <Text role="alert" style={styles.notice}>
                     {error}

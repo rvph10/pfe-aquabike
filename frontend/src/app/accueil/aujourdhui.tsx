@@ -1,6 +1,6 @@
-import { useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Pressable, ScrollView, ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
 
 import { api, ApiError } from '../../api/client';
 import { isSecretariat, useAuth } from '../../auth/AuthProvider';
@@ -22,6 +22,8 @@ import { addDays, Day, dayOf, formatDeadline, formatLongDay, formatShortDate, fo
 const ROSTER_HEIGHT = 360;
 // About four sessions and a half, for the same reason: a busy day does not push the page far down.
 const SESSIONS_HEIGHT = 560;
+// The screen stays open all day at the desk: bookings and cancellations made online show up within a minute.
+const REFRESH_MS = 60_000;
 
 type SeanceDuJour = {
   id: number;
@@ -103,6 +105,7 @@ export default function Aujourdhui() {
   const [loadError, setLoadError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
   const reload = () => setAttempt((count) => count + 1);
+  const tick = useRefresh();
   const listScroll = useRef<ScrollViewInstance>(null);
   // Rows are placed within their list: the finished sessions' list starts lower in the scroll.
   const rows = useRef(new Map<number, { y: number; height: number; finished: boolean }>());
@@ -136,7 +139,7 @@ export default function Aujourdhui() {
         },
       );
       return () => controller.abort();
-    }, [day, attempt]),
+    }, [day, attempt, tick]),
   );
 
   const showDay = (next: Day) => {
@@ -212,7 +215,7 @@ export default function Aujourdhui() {
         <Paragraph>Aucune séance ce jour-là.</Paragraph>
       ) : (
         <>
-          {day === today() && <NowBanner seances={jour.seances} onOpen={setSelected} />}
+          {day === today() && <NowBanner seances={jour.seances} selected={selected} onOpen={setSelected} />}
           <View style={styles.columns}>
             <ScrollView
               ref={listScroll}
@@ -245,7 +248,7 @@ export default function Aujourdhui() {
                 </>
               )}
             </ScrollView>
-            {selected !== undefined && <Attendance key={selected} seanceId={selected} onChanged={reload} />}
+            {selected !== undefined && <Attendance key={selected} seanceId={selected} tick={tick} onChanged={reload} />}
           </View>
         </>
       )}
@@ -253,12 +256,31 @@ export default function Aujourdhui() {
   );
 }
 
+// A count that goes up every minute, and when the employee comes back to the browser tab.
+function useRefresh(): number {
+  const [tick, setTick] = useState(0);
+  useEffect(() => {
+    const refresh = () => {
+      if (Platform.OS !== 'web' || document.visibilityState === 'visible') setTick((count) => count + 1);
+    };
+    const timer = setInterval(refresh, REFRESH_MS);
+    if (Platform.OS !== 'web') return () => clearInterval(timer);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, []);
+  return tick;
+}
+
 // What the desk needs first: the session going on, else the next one of the day. Pressed, it opens its sheet.
-function NowBanner({ seances, onOpen }: { seances: SeanceDuJour[]; onOpen: (id: number) => void }) {
+// Hidden while that sheet is open: it would repeat it.
+function NowBanner({ seances, selected, onOpen }: { seances: SeanceDuJour[]; selected: number | undefined; onOpen: (id: number) => void }) {
   const open = seances.filter((seance) => !seance.annulee);
   const now = open.find(isNow);
   const seance = now ?? open.find((item) => new Date(item.debut).getTime() > Date.now());
-  if (seance === undefined) return null;
+  if (seance === undefined || seance.id === selected) return null;
 
   const summary = `${seance.activite} · ${formatTime(seance.debut)} – ${formatTime(seance.fin)} · ${seance.inscrits} inscrits sur ${seance.capacite} · ${seance.pointes} pointés`;
   return (
@@ -275,8 +297,9 @@ function NowBanner({ seances, onOpen }: { seances: SeanceDuJour[]; onOpen: (id: 
   );
 }
 
-function Attendance({ seanceId, onChanged }: { seanceId: number; onChanged: () => void }) {
+function Attendance({ seanceId, tick, onChanged }: { seanceId: number; tick: number; onChanged: () => void }) {
   const { roles } = useAuth();
+  const router = useRouter();
   const [seance, setSeance] = useState<SeancePresences>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
@@ -298,7 +321,7 @@ function Attendance({ seanceId, onChanged }: { seanceId: number; onChanged: () =
         },
       );
       return () => controller.abort();
-    }, [seanceId, attempt]),
+    }, [seanceId, attempt, tick]),
   );
 
   const refresh = () => {
@@ -357,6 +380,22 @@ function Attendance({ seanceId, onChanged }: { seanceId: number; onChanged: () =
       {isFuture && <Paragraph>Les présences se prennent à partir du jour de la séance.</Paragraph>}
       {seance.inscrits.length === 0 && <Paragraph>Personne n'est inscrit à cette séance.</Paragraph>}
 
+      {!isFuture && unmarked > 0 && (
+        <View style={styles.action}>
+          <Button
+            label="Tous présents"
+            loading={busy}
+            onPress={() => run(() => api(`/presences/seances/${seanceId}/tous-presents`, { method: 'POST' }))}
+          />
+        </View>
+      )}
+
+      {error !== undefined && (
+        <Text role="alert" style={styles.error}>
+          {error}
+        </Text>
+      )}
+
       {seance.inscrits.length > 0 && (
         <TextField label="Rechercher un inscrit" placeholder="Nom ou prénom" value={query} onChangeText={setQuery} maxLength={80} />
       )}
@@ -371,13 +410,22 @@ function Attendance({ seanceId, onChanged }: { seanceId: number; onChanged: () =
             {shown.length === 0 && <Text style={[styles.small, styles.noMatch]}>{`Aucun inscrit ne correspond à « ${query.trim()} ».`}</Text>}
             {shown.map((inscrit, index) => (
               <View key={inscrit.reservationId} style={[styles.client, index > 0 && styles.divider]}>
-                <View style={styles.clientText}>
-                  <Text style={styles.clientName}>
-                    {inscrit.nom} {inscrit.prenom}
-                  </Text>
-                  <Text style={styles.small}>{creditLabel(inscrit)}</Text>
-                  {inscrit.finProche && <Tag label="Fin de carte proche" tone="soft" />}
-                </View>
+                <Pressable
+                  accessibilityRole="link"
+                  accessibilityLabel={`Fiche de ${inscrit.prenom} ${inscrit.nom}`}
+                  onPress={() => router.push({ pathname: '/accueil/clients', params: { id: inscrit.clientId } })}
+                  style={styles.clientText}
+                >
+                  {(state) => (
+                    <>
+                      <Text style={[styles.clientName, isActive(state) && styles.clientNameActive]}>
+                        {inscrit.nom} {inscrit.prenom}
+                      </Text>
+                      <Text style={styles.small}>{creditLabel(inscrit)}</Text>
+                      {inscrit.finProche && <Tag label="Fin de carte proche" tone="soft" />}
+                    </>
+                  )}
+                </Pressable>
                 <View role="radiogroup" accessibilityLabel={`Présence de ${inscrit.prenom} ${inscrit.nom}`} style={styles.choices}>
                   {(['present', 'absent'] as const).map((presence) => {
                     const checked = inscrit.presence === presence;
@@ -418,26 +466,6 @@ function Attendance({ seanceId, onChanged }: { seanceId: number; onChanged: () =
 
       {!seance.annulee && new Date(seance.fin).getTime() > Date.now() && <WaitingList attente={seance.attente} />}
 
-      {isSecretariat(roles) && !seance.annulee && new Date(seance.debut).getTime() > Date.now() && (
-        <CancelSeance seanceId={seance.id} inscrits={seance.inscrits.length} onCancelled={refresh} />
-      )}
-
-      {error !== undefined && (
-        <Text role="alert" style={styles.error}>
-          {error}
-        </Text>
-      )}
-
-      {!isFuture && unmarked > 0 && (
-        <View style={styles.action}>
-          <Button
-            label="Tous présents"
-            loading={busy}
-            onPress={() => run(() => api(`/presences/seances/${seanceId}/tous-presents`, { method: 'POST' }))}
-          />
-        </View>
-      )}
-
       {dayOf(seance.debut) === today() &&
         new Date(seance.fin).getTime() > Date.now() &&
         (seance.placesLibres === 0 ? (
@@ -458,6 +486,10 @@ function Attendance({ seanceId, onChanged }: { seanceId: number; onChanged: () =
         ) : (
           <LinkButton label="Ajouter un client sans réservation" onPress={() => setAdding(true)} />
         ))}
+
+      {isSecretariat(roles) && !seance.annulee && new Date(seance.debut).getTime() > Date.now() && (
+        <CancelSeance seanceId={seance.id} inscrits={seance.inscrits.length} onCancelled={refresh} />
+      )}
     </View>
   );
 }
@@ -762,6 +794,10 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: 17,
     color: colors.text,
+  },
+  clientNameActive: {
+    color: colors.primary,
+    textDecorationLine: 'underline',
   },
   choices: {
     flexDirection: 'row',

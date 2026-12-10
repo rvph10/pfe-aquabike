@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { ReactNode, useEffect, useState } from 'react';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Platform, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { api, ApiError } from '../../api/client';
 import { useAuth } from '../../auth/AuthProvider';
@@ -9,6 +9,7 @@ import { Button } from '../../components/Button';
 import { CartButtonSpacer } from '../../components/CartButton';
 import { LinkButton } from '../../components/LinkButton';
 import { Paragraph } from '../../components/Paragraph';
+import { SeanceDialog } from '../../components/SeanceDialog';
 import { Tag } from '../../components/Tag';
 import { Title } from '../../components/Title';
 import { colors, fonts, sizes, space } from '../../theme';
@@ -58,6 +59,7 @@ export default function PlaceOffer() {
   const [sending, setSending] = useState<'confirmer' | 'refuser'>();
   const [booking, setBooking] = useState<Booking>();
   const [refused, setRefused] = useState(false);
+  const [confirmingRefusal, setConfirmingRefusal] = useState(false);
   const [attempt, setAttempt] = useState(0);
   const path = `/liste-attente/offres/${encodeURIComponent(jeton)}`;
   const signedIn = status === 'signedIn';
@@ -84,16 +86,32 @@ export default function PlaceOffer() {
       const result = await api<Booking | undefined>(`${path}/${choice}`, { method: 'POST' });
       if (choice === 'confirmer') setBooking(result);
       else setRefused(true);
+      setConfirmingRefusal(false);
     } catch (failure) {
       const apiError = failure as ApiError;
       setError(apiError.message);
       // The offer changed since the page was loaded: show what is true now.
       if (apiError.code === 'offer_closed' || apiError.code === 'session_closed' || apiError.code === 'no_credit') {
+        setConfirmingRefusal(false);
         setAttempt((count) => count + 1);
       }
     } finally {
       setSending(undefined);
     }
+  };
+
+  // A refused place goes to the next person at once: one stray tap must not give it away.
+  const askRefusal = (when: string) => {
+    if (sending !== undefined) return;
+    setError(undefined);
+    if (Platform.OS === 'web') {
+      setConfirmingRefusal(true);
+      return;
+    }
+    Alert.alert('Refuser cette place ?', `${when}.`, [
+      { text: 'Garder la place', style: 'cancel' },
+      { text: 'Refuser la place', style: 'destructive', onPress: () => answer('refuser') },
+    ]);
   };
 
   const toReservations = () => router.replace('/mes-reservations');
@@ -197,7 +215,7 @@ export default function PlaceOffer() {
               <Row label="Annulation gratuite" value={deadline(offre.limiteAnnulation)} />
             </View>
           )}
-          {error !== undefined && (
+          {error !== undefined && !confirmingRefusal && (
             <Text role="alert" style={styles.error}>
               {error}
             </Text>
@@ -207,7 +225,7 @@ export default function PlaceOffer() {
           ) : (
             <Button label="Confirmer ma place" loading={sending === 'confirmer'} disabled={sending !== undefined} onPress={() => answer('confirmer')} />
           )}
-          <LinkButton label="Je ne peux pas venir" onPress={() => sending === undefined && answer('refuser')} />
+          <LinkButton label="Je ne peux pas venir" onPress={() => askRefusal(when)} />
         </>
       );
     }
@@ -222,6 +240,26 @@ export default function PlaceOffer() {
         </View>
         <CartButtonSpacer />
       </ScrollView>
+
+      {confirmingRefusal && offre !== undefined && (
+        <SeanceDialog
+          tag="Liste d'attente"
+          title="Refuser cette place ?"
+          confirmLabel="Oui, refuser"
+          activite={offre.activite}
+          debut={offre.debut}
+          fin={offre.fin}
+          note="La place est proposée à la personne suivante sur la liste."
+          keepLabel="Garder la place"
+          busy={sending === 'refuser'}
+          error={error}
+          onConfirm={() => answer('refuser')}
+          onClose={() => {
+            setConfirmingRefusal(false);
+            setError(undefined);
+          }}
+        />
+      )}
     </View>
   );
 }

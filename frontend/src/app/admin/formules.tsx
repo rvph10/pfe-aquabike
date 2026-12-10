@@ -21,18 +21,20 @@ import { formatPrice } from '../../utils/prices';
 
 type Tarifs = { activites: ActiviteChoix[]; formules: Formule[] };
 
-const TABLE = 860;
+const TABLE = 980;
 const DIALOG_WIDTH = 640;
 // From six formulas the list scrolls: five rows and a half stay in sight, the cut one shows there is more.
 const MAX_ROWS = 5;
 const ROWS_MAX_HEIGHT = 420;
 const COLUMNS: Column[] = [
   { label: 'Formule' },
-  { label: 'Séances', width: 130 },
-  { label: 'Validité', width: 130 },
-  { label: 'Prix', width: 90 },
-  { label: 'Vendue', width: 100 },
-  { label: '', width: 290 },
+  { label: 'Séances', width: 110 },
+  { label: 'Validité', width: 115 },
+  { label: 'Prix', width: 80 },
+  { label: 'Par séance', width: 100 },
+  { label: 'Vendue', width: 90 },
+  { label: 'Statut', width: 120 },
+  { label: '', width: 200 },
 ];
 
 function plural(count: number, one: string, many: string): string {
@@ -75,7 +77,7 @@ export default function Formules() {
         action={tarifs === undefined ? undefined : <Button label="Nouvelle formule" onPress={() => setCreating(true)} />}
       >
         <Paragraph>
-          Une formule déjà vendue ne se modifie plus : archivez-la et créez-en une nouvelle. Les abonnements déjà vendus la
+          Une formule déjà vendue ne se modifie plus : archivez-la et créez-en une nouvelle. Les cartes déjà vendues la
           gardent.
         </Paragraph>
       </PageHeader>
@@ -306,7 +308,6 @@ function FormuleRow({
         <View key="nom" style={styles.name}>
           <Text style={[styles.rowTitle, !formule.actif && styles.archived]}>{formule.nom}</Text>
           {formule.estEssai && <Tag label="Essai" tone="soft" />}
-          {!formule.actif && (formule.vendus === 0 ? <Tag label="En attente" /> : <Tag label="Archivée" />)}
         </View>,
         <Text key="seances" style={styles.value}>
           {formule.nbSeances === null ? 'Illimitées' : plural(formule.nbSeances, 'séance', 'séances')}
@@ -317,9 +318,15 @@ function FormuleRow({
         <Text key="prix" style={styles.value}>
           {formatPrice(formule.prix)}
         </Text>,
+        <Text key="parSeance" style={styles.value}>
+          {formule.nbSeances === null ? '–' : formatPrice(formule.prix / formule.nbSeances)}
+        </Text>,
         <Text key="vendue" style={styles.value}>
           {formule.vendus === 0 ? 'Jamais' : `${formule.vendus} fois`}
         </Text>,
+        <View key="statut" style={styles.name}>
+          {formule.actif ? <Tag label="En vente" /> : formule.vendus === 0 ? <Tag label="Brouillon" tone="soft" /> : <Tag label="Archivée" tone="neutral" />}
+        </View>,
         <View key="actions" style={styles.actionCell}>
           <View style={styles.actions}>
             {formule.vendus === 0 && <LinkButton label="Modifier" onPress={() => setEditing(true)} />}

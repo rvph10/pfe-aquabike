@@ -34,6 +34,8 @@ export function ClientSearch({
 }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<ClientSummary[]>();
+  // What `results` answers: Enter pressed before the next ones arrive must not open a client of the previous search.
+  const [searched, setSearched] = useState('');
   const [error, setError] = useState<string>();
   // The row Enter opens, moved with the arrow keys: the desk finds a client without the mouse.
   const [highlight, setHighlight] = useState(0);
@@ -49,6 +51,7 @@ export function ClientSearch({
       api<ClientSummary[]>(`/clients?q=${encodeURIComponent(query.trim())}`, { signal: controller.signal }).then(
         (found) => {
           setResults(found);
+          setSearched(query);
           setHighlight(0);
           setError(undefined);
         },
@@ -80,7 +83,7 @@ export function ClientSearch({
           setHighlight((index) => (index + (key === 'ArrowDown' ? 1 : results.length - 1)) % results.length);
         }}
         onSubmitEditing={() => {
-          const client = results?.[highlight];
+          const client = searched === query ? results?.[highlight] : undefined;
           if (client !== undefined) onSelect(client);
         }}
       />

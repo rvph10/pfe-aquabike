@@ -1,5 +1,5 @@
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { api, ApiError } from '../../api/client';
@@ -11,7 +11,8 @@ import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
 import { PhoneField } from '../../components/PhoneField';
 import { StaffLayout } from '../../components/StaffLayout';
-import { TextField } from '../../components/TextField';
+import { ErrorSummary, focusFirstError } from '../../components/ErrorSummary';
+import { invalid, TextField } from '../../components/TextField';
 import { isActive } from '../../components/isActive';
 import { colors, fonts, sizes, space } from '../../theme';
 import { POSTAL_CODE } from '../../utils/address';
@@ -32,6 +33,7 @@ export default function NewClient() {
   const [email, setEmail] = useState('');
   const [consent, setConsent] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const consentError = useId();
   const [formError, setFormError] = useState<string>();
   const [busy, setBusy] = useState<Next | null>(null);
 
@@ -50,7 +52,10 @@ export default function NewClient() {
     if (!consent) found.consent = "Le client doit accepter pour créer la fiche.";
     setErrors(found);
     setFormError(undefined);
-    if (Object.keys(found).length > 0 || dateNaissance === null) return;
+    if (Object.keys(found).length > 0 || dateNaissance === null) {
+      focusFirstError();
+      return;
+    }
 
     setBusy(next);
     try {
@@ -69,8 +74,10 @@ export default function NewClient() {
       if (next === 'sale') router.replace({ pathname: '/accueil/vente', params: { client: client.id } });
       else router.replace({ pathname: '/accueil/clients', params: { id: client.id } });
     } catch (e) {
-      if (e instanceof ApiError && e.code === 'email_taken') setErrors({ email: e.message });
-      else setFormError(e instanceof ApiError ? e.message : 'Une erreur est survenue. Réessayez.');
+      if (e instanceof ApiError && e.code === 'email_taken') {
+        setErrors({ email: e.message });
+        focusFirstError();
+      } else setFormError(e instanceof ApiError ? e.message : 'Une erreur est survenue. Réessayez.');
     } finally {
       setBusy(null);
     }
@@ -86,10 +93,10 @@ export default function NewClient() {
       <View style={styles.form}>
         <View style={styles.row}>
           <View style={styles.cell}>
-            <TextField onSubmitEditing={() => submit('file')} label="Prénom" value={prenom} onChangeText={setPrenom} error={errors.prenom} />
+            <TextField onSubmitEditing={() => submit('file')} label="Prénom" value={prenom} onChangeText={setPrenom} summarized error={errors.prenom} />
           </View>
           <View style={styles.cell}>
-            <TextField onSubmitEditing={() => submit('file')} label="Nom" value={nom} onChangeText={setNom} error={errors.nom} />
+            <TextField onSubmitEditing={() => submit('file')} label="Nom" value={nom} onChangeText={setNom} summarized error={errors.nom} />
           </View>
         </View>
         <View style={styles.row}>
@@ -101,7 +108,7 @@ export default function NewClient() {
               minimumDate={`${Number(now.slice(0, 4)) - 120}${now.slice(4)}`}
               maximumDate={adultBirthLimit()}
               initialDate="1955-01-01"
-              error={errors.dateNaissance}
+              summarized error={errors.dateNaissance}
             />
           </View>
           <View style={styles.cell}>
@@ -109,7 +116,7 @@ export default function NewClient() {
             <Text style={styles.hint}>Pour prévenir le client si un cours est annulé.</Text>
           </View>
         </View>
-        <TextField onSubmitEditing={() => submit('file')} label="Adresse" value={rue} onChangeText={setRue} placeholder="Rue et numéro" error={errors.rue} />
+        <TextField onSubmitEditing={() => submit('file')} label="Adresse" value={rue} onChangeText={setRue} placeholder="Rue et numéro" summarized error={errors.rue} />
         <View style={styles.row}>
           <View style={styles.postalCode}>
             <TextField
@@ -120,11 +127,11 @@ export default function NewClient() {
               inputMode="numeric"
               maxLength={5}
               onSubmitEditing={() => submit('file')}
-              error={errors.codePostal}
+              summarized error={errors.codePostal}
             />
           </View>
           <View style={styles.cell}>
-            <TextField onSubmitEditing={() => submit('file')} label="Commune" value={commune} onChangeText={setCommune} error={errors.commune} />
+            <TextField onSubmitEditing={() => submit('file')} label="Commune" value={commune} onChangeText={setCommune} summarized error={errors.commune} />
           </View>
         </View>
 
@@ -137,7 +144,7 @@ export default function NewClient() {
             keyboardType="email-address"
             autoCapitalize="none"
             autoCorrect={false}
-            error={errors.email}
+            summarized error={errors.email}
           />
           <Text style={styles.hint}>
             Avec un email, le client peut se connecter avec un code reçu par email et réserver lui-même. Sans email, la fiche est créée sans
@@ -152,6 +159,7 @@ export default function NewClient() {
             aria-checked={consent}
             onPress={() => setConsent(!consent)}
             style={styles.consent}
+            {...invalid(errors.consent, consentError)}
           >
             {(state) => (
               <>
@@ -163,12 +171,13 @@ export default function NewClient() {
             )}
           </Pressable>
           {errors.consent !== undefined && (
-            <Text role="alert" style={styles.error}>
+            <Text id={consentError} style={styles.error}>
               {errors.consent}
             </Text>
           )}
         </View>
 
+        <ErrorSummary count={Object.keys(errors).length} />
         {formError !== undefined && (
           <Text role="alert" style={styles.error}>
             {formError}

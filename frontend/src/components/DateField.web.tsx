@@ -1,12 +1,13 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { colors, fonts, sizes, space } from '../theme';
 import type { DateFieldProps } from './DateField';
 
 // The browser's own date input: calendar on click, typing still possible, read by screen readers.
-export function DateField({ label, value, onChange, minimumDate, maximumDate, error }: DateFieldProps) {
+export function DateField({ label, value, onChange, minimumDate, maximumDate, error, summarized }: DateFieldProps) {
   const [focused, setFocused] = useState(false);
+  const errorId = useId();
 
   return (
     <View style={styles.container}>
@@ -15,6 +16,7 @@ export function DateField({ label, value, onChange, minimumDate, maximumDate, er
         type="date"
         aria-label={label}
         aria-invalid={error !== undefined}
+        aria-describedby={error === undefined ? undefined : errorId}
         value={value ?? ''}
         min={minimumDate}
         max={maximumDate}
@@ -40,7 +42,7 @@ export function DateField({ label, value, onChange, minimumDate, maximumDate, er
         }}
       />
       {error !== undefined && (
-        <Text role="alert" style={styles.error}>
+        <Text id={errorId} role={summarized ? undefined : 'alert'} style={styles.error}>
           {error}
         </Text>
       )}

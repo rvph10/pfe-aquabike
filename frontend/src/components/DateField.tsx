@@ -16,6 +16,8 @@ export type DateFieldProps = {
   // Day the picker opens on while the field is empty.
   initialDate: Day;
   error?: string;
+  // See TextField.
+  summarized?: boolean;
 };
 
 function toDate(day: Day): Date {
@@ -27,7 +29,7 @@ function toDay(date: Date): Day {
   return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((part) => String(part).padStart(2, '0')).join('-');
 }
 
-export function DateField({ label, value, onChange, minimumDate, maximumDate, initialDate, error }: DateFieldProps) {
+export function DateField({ label, value, onChange, minimumDate, maximumDate, initialDate, error, summarized }: DateFieldProps) {
   const [open, setOpen] = useState(false);
   const options = {
     value: toDate(value ?? initialDate),
@@ -64,7 +66,7 @@ export function DateField({ label, value, onChange, minimumDate, maximumDate, in
         </>
       )}
       {error !== undefined && (
-        <Text role="alert" style={styles.error}>
+        <Text role={summarized ? undefined : 'alert'} style={styles.error}>
           {error}
         </Text>
       )}

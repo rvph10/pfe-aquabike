@@ -1,8 +1,9 @@
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { colors, fonts, sizes, space, textSize } from '../theme';
 import { COUNTRIES, join, split, typed } from '../utils/phone';
+import { invalid } from './TextField';
 
 type Props = {
   label: string;
@@ -10,12 +11,15 @@ type Props = {
   onChange: (value: string) => void;
   autoFocus?: boolean;
   error?: string;
+  // See TextField.
+  summarized?: boolean;
   onSubmitEditing?: () => void;
 };
 
 // The website's phone field: the country code in the browser's own list, Belgium first, then the number. It gives
 // the same "+32 470123456" as the app's field.
-export function PhoneField({ label, value, onChange, autoFocus, error, onSubmitEditing }: Props) {
+export function PhoneField({ label, value, onChange, autoFocus, error, summarized, onSubmitEditing }: Props) {
+  const errorId = useId();
   const initial = split(value);
   const [country, setCountry] = useState(initial.country);
   const [national, setNational] = useState(initial.national);
@@ -74,10 +78,11 @@ export function PhoneField({ label, value, onChange, autoFocus, error, onSubmitE
           placeholder={country.code === 'BE' ? '470 12 34 56' : 'Numéro'}
           placeholderTextColor={colors.muted}
           style={styles.input}
+          {...invalid(error, errorId)}
         />
       </View>
       {error !== undefined && (
-        <Text role="alert" style={styles.error}>
+        <Text id={errorId} role={summarized ? undefined : 'alert'} style={styles.error}>
           {error}
         </Text>
       )}

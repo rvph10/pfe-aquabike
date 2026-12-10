@@ -1,6 +1,6 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Platform, Pressable, ScrollView, ScrollViewInstance, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, ScrollView, ScrollViewInstance, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { api, ApiError } from '../../api/client';
 import { isSecretariat, useAuth } from '../../auth/AuthProvider';
@@ -25,6 +25,8 @@ const ROSTER_HEIGHT = 360;
 const SESSIONS_HEIGHT = 560;
 // The screen stays open all day at the desk: bookings and cancellations made online show up within a minute.
 const REFRESH_MS = 60_000;
+// Below this the sheet would fall under the list, out of sight: it takes the list's place instead.
+const SIDE_BY_SIDE = 760;
 
 type SeanceDuJour = {
   id: number;
@@ -110,6 +112,10 @@ export default function Aujourdhui() {
   const [day, setDay] = useState<Day>(params.jour ?? today());
   const [jour, setJour] = useState<Jour>();
   const [selected, setSelected] = useState<number | undefined>(params.seance === undefined ? undefined : Number(params.seance));
+  // On a narrow screen: the employee chose a session, so its sheet shows alone.
+  const [opened, setOpened] = useState(params.seance !== undefined);
+  const { width } = useWindowDimensions();
+  const sheetOnly = width < SIDE_BY_SIDE && opened && selected !== undefined;
   const [loadError, setLoadError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
   const reload = () => setAttempt((count) => count + 1);
@@ -153,6 +159,7 @@ export default function Aujourdhui() {
   const showDay = (next: Day) => {
     setJour(undefined);
     setSelected(undefined);
+    setOpened(false);
     setDay(next);
   };
 
@@ -172,7 +179,10 @@ export default function Aujourdhui() {
         accessibilityRole="button"
         aria-selected={chosen}
         disabled={seance.annulee}
-        onPress={() => setSelected(seance.id)}
+        onPress={() => {
+          setSelected(seance.id);
+          setOpened(true);
+        }}
         onLayout={(event) => {
           rows.current.set(seance.id, { ...event.nativeEvent.layout, finished: done });
           if (chosen) reveal(seance.id);
@@ -198,6 +208,18 @@ export default function Aujourdhui() {
       </Pressable>
     );
   };
+
+  // Its own key opens the sheet at the top of the page, not where the list was scrolled to.
+  if (sheetOnly) {
+    return (
+      <StaffLayout key="sheet" active="aujourdhui">
+        <View style={styles.sheetAlone}>
+          <LinkButton label="Toutes les séances" onPress={() => setOpened(false)} />
+          <Attendance key={selected} seanceId={selected} tick={tick} onChanged={reload} />
+        </View>
+      </StaffLayout>
+    );
+  }
 
   return (
     <StaffLayout active="aujourdhui">
@@ -229,6 +251,7 @@ export default function Aujourdhui() {
       <ToDo tick={tick} onOpen={(seanceDay, id) => {
         if (seanceDay !== day) showDay(seanceDay);
         setSelected(id);
+        setOpened(true);
       }} />
 
       {jour === undefined ? (
@@ -975,6 +998,9 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: 14,
     color: colors.muted,
+  },
+  sheetAlone: {
+    gap: space.l,
   },
   sheet: {
     flexGrow: 2,

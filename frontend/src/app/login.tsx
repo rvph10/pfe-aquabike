@@ -1,6 +1,6 @@
 import { useLocalSearchParams, useRouter } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Linking, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Linking, StyleSheet, Text, TextInputInstance, View } from 'react-native';
 
 import { ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthProvider';
@@ -27,6 +27,12 @@ export default function Login() {
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [resendIn, setResendIn] = useState(0);
+  const codeInput = useRef<TextInputInstance>(null);
+
+  // On the web, autoFocus has no effect on this field when it replaces the email field.
+  useEffect(() => {
+    if (step === 'code') codeInput.current?.focus();
+  }, [step]);
 
   useEffect(() => {
     if (resendIn === 0) return;
@@ -55,10 +61,10 @@ export default function Login() {
       setResendIn(RESEND_DELAY);
     });
 
-  const submitCode = () =>
+  const submitCode = (value = code) =>
     run(async () => {
-      if (!/^\d{6}$/.test(code)) throw new ApiError(400, 'validation_failed', 'Le code contient 6 chiffres.');
-      await verifyCode(email.trim(), code);
+      if (!/^\d{6}$/.test(value)) throw new ApiError(400, 'validation_failed', 'Le code contient 6 chiffres.');
+      await verifyCode(email.trim(), value);
       // Signed in, the navigation leaves this page for the home page; the page that asked goes on top, so Retour leads home.
       const back = returnPath(retour);
       if (back !== undefined) {
@@ -99,6 +105,7 @@ export default function Login() {
               autoCapitalize="none"
               autoComplete="email"
               textContentType="emailAddress"
+              autoFocus
               returnKeyType="send"
               onSubmitEditing={requestCode}
               error={error}
@@ -119,17 +126,23 @@ export default function Login() {
             <TextField
               label="Code à 6 chiffres"
               value={code}
-              onChangeText={(value) => setCode(value.replace(/\D/g, '').slice(0, 6))}
+              onChangeText={(value) => {
+                const digits = value.replace(/\D/g, '').slice(0, 6);
+                setCode(digits);
+                // Sent as soon as it is complete, typed or pasted, like in the app.
+                if (digits.length === 6 && digits !== code && !busy) submitCode(digits);
+              }}
               keyboardType="number-pad"
               autoComplete="one-time-code"
               textContentType="oneTimeCode"
               maxLength={6}
+              ref={codeInput}
               returnKeyType="done"
-              onSubmitEditing={submitCode}
+              onSubmitEditing={() => !busy && submitCode()}
               style={styles.code}
               error={error}
             />
-            <Button label="Se connecter" onPress={submitCode} loading={busy} />
+            <Button label="Se connecter" onPress={() => submitCode()} loading={busy} />
           </View>
           <View style={styles.links}>
             {resendIn > 0 ? (

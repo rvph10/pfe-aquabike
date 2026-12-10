@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 
 import { ApiError } from '../api/client';
 import { useAuth } from '../auth/AuthProvider';
@@ -10,7 +10,7 @@ import { LinkButton } from '../components/LinkButton';
 import { Paragraph } from '../components/Paragraph';
 import { TextField } from '../components/TextField';
 import { Title } from '../components/Title';
-import { space } from '../theme';
+import { colors, fonts, space } from '../theme';
 import { adultBirthLimit, Day, today } from '../utils/dates';
 
 export default function CompleteProfile() {
@@ -71,7 +71,12 @@ export default function CompleteProfile() {
           error={errors.dateNaissance}
         />
         <TextField label="Adresse" value={adresse} onChangeText={setAdresse} autoComplete="street-address" textContentType="fullStreetAddress" error={errors.adresse} />
-        <TextField label="Téléphone (facultatif)" value={telephone} onChangeText={setTelephone} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" error={formError} />
+        <TextField label="Téléphone (facultatif)" value={telephone} onChangeText={setTelephone} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" />
+        {formError !== undefined && (
+          <Text role="alert" style={styles.error}>
+            {formError}
+          </Text>
+        )}
         <Button label="Enregistrer" onPress={submit} loading={busy} />
       </View>
       <LinkButton label="Se déconnecter" onPress={signOut} />
@@ -85,5 +90,10 @@ const styles = StyleSheet.create({
   },
   fields: {
     gap: space.l,
+  },
+  error: {
+    fontFamily: fonts.regular,
+    fontSize: 14,
+    color: colors.error,
   },
 });

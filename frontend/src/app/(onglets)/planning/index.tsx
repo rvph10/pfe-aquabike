@@ -4,7 +4,7 @@ import { Linking, ScrollView, StyleSheet, Text, useWindowDimensions, View } from
 
 import { api, ApiError } from '../../../api/client';
 import { useAuth } from '../../../auth/AuthProvider';
-import { ActivityPicker } from '../../../components/ActivityPicker';
+import { ActivityTabs } from '../../../components/ActivityTabs';
 import { Button } from '../../../components/Button';
 import { CartButtonSpacer } from '../../../components/CartButton';
 import { DayPicker } from '../../../components/DayPicker';
@@ -109,7 +109,7 @@ export default function PlanningScreen() {
 
         <View style={styles.panel}>
           <View style={[styles.filters, wide && styles.filtersWide]}>
-            <ActivityPicker activities={planning?.activites ?? []} value={activity} onChange={setActivity} />
+            <ActivityTabs all activities={planning?.activites ?? []} value={activity} onChange={setActivity} />
           </View>
 
           <View style={styles.body}>

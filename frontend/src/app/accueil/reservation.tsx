@@ -3,7 +3,7 @@ import { useCallback, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { api, ApiError } from '../../api/client';
-import { ActivityPicker } from '../../components/ActivityPicker';
+import { ActivityTabs } from '../../components/ActivityTabs';
 import { Button } from '../../components/Button';
 import { DayPicker } from '../../components/DayPicker';
 import { LinkButton } from '../../components/LinkButton';
@@ -145,7 +145,7 @@ export default function DeskBooking() {
       ) : (
         <View style={styles.panel}>
           <View style={styles.filters}>
-            <ActivityPicker activities={activities} value={chosen} onChange={setActivity} />
+            <ActivityTabs all activities={activities} value={chosen} onChange={setActivity} />
           </View>
 
           <View style={styles.body}>

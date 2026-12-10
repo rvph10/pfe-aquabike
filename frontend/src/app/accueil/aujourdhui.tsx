@@ -300,6 +300,7 @@ function NowBanner({ seances, selected, onOpen }: { seances: SeanceDuJour[]; sel
 function Attendance({ seanceId, tick, onChanged }: { seanceId: number; tick: number; onChanged: () => void }) {
   const { roles } = useAuth();
   const [seance, setSeance] = useState<SeancePresences>();
+  const [loadError, setLoadError] = useState<string>();
   const [error, setError] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -313,10 +314,10 @@ function Attendance({ seanceId, tick, onChanged }: { seanceId: number; tick: num
       api<SeancePresences>(`/presences/seances/${seanceId}`, { signal: controller.signal }).then(
         (data) => {
           setSeance(data);
-          setError(undefined);
+          setLoadError(undefined);
         },
         (failure: ApiError) => {
-          if (!controller.signal.aborted) setError(failure.message);
+          if (!controller.signal.aborted) setLoadError(failure.message);
         },
       );
       return () => controller.abort();
@@ -350,11 +351,11 @@ function Attendance({ seanceId, tick, onChanged }: { seanceId: number; tick: num
     );
 
   if (seance === undefined) {
-    return error === undefined ? (
+    return loadError === undefined ? (
       <Paragraph>Chargement…</Paragraph>
     ) : (
       <Text role="alert" style={styles.error}>
-        {error}
+        {loadError}
       </Text>
     );
   }

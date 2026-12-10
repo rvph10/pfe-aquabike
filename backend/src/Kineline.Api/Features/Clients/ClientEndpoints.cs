@@ -18,6 +18,30 @@ namespace Kineline.Api.Features.Clients;
 // `SansCompte`: no email, so the client cannot sign in and the front desk books for them.
 public record ClientSummary(Guid Id, string Nom, string Prenom, DateOnly DateNaissance, bool SansCompte, bool Actif);
 
+// A card the client can book with today: started or next to start, not over, sessions left. `SeancesRestantes` is null
+// for unlimited cards.
+public record ClientCurrentCard(string Activite, int? SeancesRestantes, DateOnly? DateFin);
+
+// `DerniereVenue`: the last session the client was not marked absent from. `FinProche`: a card about to run out, with
+// no next card bought for that activity. `Absent`: a current card, and no visit for `SemainesAbsence` weeks.
+public record ClientRow(
+    Guid Id,
+    string Nom,
+    string Prenom,
+    DateOnly DateNaissance,
+    bool SansCompte,
+    bool Actif,
+    ClientCurrentCard[] Cartes,
+    DateTimeOffset? DerniereVenue,
+    DateTimeOffset? Prochaine,
+    bool FinProche,
+    bool Absent);
+
+public record ClientCounts(int Tous, int Carte, int FinProche, int Absents, int SansEmail);
+
+// `Total` counts the clients of the filter; `Clients` holds the first `ListLimit` of them.
+public record ClientList(ClientCounts Compteurs, int Total, int SemainesAbsence, ClientRow[] Clients);
+
 public record ClientPayment(decimal Montant, string Moyen, DateTimeOffset? PayeLe);
 
 // An admin's extension of the pass: `Par` is the admin's name.
@@ -44,6 +68,10 @@ public record ClientBooking(
     DateTimeOffset LimiteAnnulation,
     bool SeanceAnnulee);
 
+// A past session the client booked. `Presence`: "present", "absent" or "non_pointe".
+public record ClientVisit(long SeanceId, string Activite, DateTimeOffset Debut, string Presence);
+
+// `Historique`: the last `HistoryLimit` past sessions. `Venues`: the visits over the last `HistoryWeeks` weeks.
 public record ClientDetail(
     Guid Id,
     string Nom,
@@ -55,7 +83,9 @@ public record ClientDetail(
     DateOnly DateInscription,
     bool Actif,
     ClientCard[] Abonnements,
-    ClientBooking[] Reservations);
+    ClientBooking[] Reservations,
+    ClientVisit[] Historique,
+    int Venues);
 
 public record NewClientRequest(
     [Required, MaxLength(80)] string Nom,
@@ -82,11 +112,19 @@ public record ClientActifResponse(int ReservationsAnnulees);
 public static class ClientEndpoints
 {
     private const int SearchLimit = 20;
+    private const int ListLimit = 100;
+    private const int SemainesAbsence = 3;
+    // A card runs out soon with this many sessions or days left.
+    private const int FinProcheSeances = 2;
+    private const int FinProcheJours = 14;
+    private const int HistoryLimit = 50;
+    private const int HistoryWeeks = 13;
 
     public static void MapClientEndpoints(this IEndpointRouteBuilder app)
     {
         var clients = app.MapGroup("/clients").RequireAuthorization(Policies.Staff);
         clients.MapGet("/", Search);
+        clients.MapGet("/liste", List);
         clients.MapGet("/{id:guid}", GetDetail);
         clients.MapPost("/", Create);
         clients.MapPut("/{id:guid}", Update);
@@ -103,27 +141,106 @@ public static class ClientEndpoints
             return TypedResults.Ok(Array.Empty<ClientSummary>());
         }
 
-        var users = db.Users.Where(u => u.Client != null);
-        if (DateOnly.TryParseExact(query, ["d/M/yyyy", "yyyy-MM-dd"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var birth))
-        {
-            users = users.Where(u => u.Client!.DateNaissance == birth);
-        }
-        else
-        {
-            foreach (var term in query.Split(' ', StringSplitOptions.RemoveEmptyEntries))
-            {
-                var pattern = "%" + term.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
-                users = users.Where(u => EF.Functions.ILike(EF.Functions.Unaccent(u.Nom!), EF.Functions.Unaccent(pattern))
-                    || EF.Functions.ILike(EF.Functions.Unaccent(u.Prenom!), EF.Functions.Unaccent(pattern)));
-            }
-        }
-
-        var found = await users
+        var found = await Matching(db.Users.Where(u => u.Client != null), query)
             .OrderBy(u => u.Nom).ThenBy(u => u.Prenom)
             .Take(SearchLimit)
             .Select(u => new ClientSummary(u.Id, u.Nom!, u.Prenom!, u.Client!.DateNaissance, u.Email == null, u.Client.Actif))
             .ToListAsync(ct);
         return TypedResults.Ok(found);
+    }
+
+    private static IQueryable<Utilisateur> Matching(IQueryable<Utilisateur> users, string query)
+    {
+        if (DateOnly.TryParseExact(query, ["d/M/yyyy", "yyyy-MM-dd"], CultureInfo.InvariantCulture, DateTimeStyles.None, out var birth))
+        {
+            return users.Where(u => u.Client!.DateNaissance == birth);
+        }
+        foreach (var term in query.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var pattern = "%" + term.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
+            users = users.Where(u => EF.Functions.ILike(EF.Functions.Unaccent(u.Nom!), EF.Functions.Unaccent(pattern))
+                || EF.Functions.ILike(EF.Functions.Unaccent(u.Prenom!), EF.Functions.Unaccent(pattern)));
+        }
+        return users;
+    }
+
+    // B3: every client, or those a filter picks out, with what the front desk looks at first.
+    private static async Task<IResult> List(string? q, string? filtre, AppDbContext db, TimeProvider time, CancellationToken ct)
+    {
+        Func<ClientRow, bool>? keep = (filtre ?? "tous") switch
+        {
+            "tous" => _ => true,
+            "carte" => c => c.Cartes.Length > 0,
+            "fin_proche" => c => c.FinProche,
+            "absents" => c => c.Absent,
+            "sans_email" => c => c.SansCompte,
+            _ => null,
+        };
+        if (keep is null)
+        {
+            return ApiProblem.Create(StatusCodes.Status400BadRequest, ErrorCodes.ValidationFailed, "Filtre inconnu.");
+        }
+
+        var now = time.GetUtcNow();
+        var today = Brussels.Today(time);
+        var query = q?.Trim() ?? "";
+        var users = db.Users.Where(u => u.Client != null);
+        if (query.Length > 0)
+        {
+            users = Matching(users, query);
+        }
+        var ids = users.Select(u => u.Id);
+
+        var people = await users
+            .OrderBy(u => u.Nom).ThenBy(u => u.Prenom)
+            .Select(u => new { u.Id, u.Nom, u.Prenom, u.Client!.DateNaissance, SansCompte = u.Email == null, u.Client.Actif })
+            .ToListAsync(ct);
+        var cards = await db.Abonnements
+            .Where(a => ids.Contains(a.ClientId) && a.Statut == StatutAbonnement.Actif && (a.DateFin == null || a.DateFin >= today)
+                && !db.Paiements.Any(p => p.AbonnementId == a.Id && p.Statut == StatutPaiement.Annule))
+            .OrderBy(a => a.Formule.Activite.Nom).ThenBy(a => a.AcheteLe).ThenBy(a => a.Id)
+            .Select(a => new
+            {
+                a.ClientId,
+                a.Formule.ActiviteId,
+                Activite = a.Formule.Activite.Nom,
+                a.AcheteLe,
+                a.DateDebut,
+                a.DateFin,
+                Restantes = a.NbSeances - db.Reservations.Count(r => r.AbonnementId == a.Id && r.Statut == StatutReservation.Confirmee
+                    && r.Seance.Statut != StatutSeance.Annulee),
+            })
+            .ToListAsync(ct);
+        var visits = await db.Reservations
+            .Where(r => ids.Contains(r.ClientId) && r.Statut == StatutReservation.Confirmee && r.Seance.Statut == StatutSeance.Planifiee)
+            .GroupBy(r => r.ClientId)
+            .Select(g => new
+            {
+                ClientId = g.Key,
+                Derniere = g.Where(r => r.Presence != Presence.Absent && r.Seance.Debut < now).Max(r => (DateTimeOffset?)r.Seance.Debut),
+                Prochaine = g.Where(r => r.Seance.Debut > now).Min(r => (DateTimeOffset?)r.Seance.Debut),
+            })
+            .ToDictionaryAsync(v => v.ClientId, ct);
+
+        var absentBefore = now.AddDays(-7 * SemainesAbsence);
+        var rows = people.Select(p =>
+        {
+            var mine = cards.Where(c => c.ClientId == p.Id && (c.Restantes is null || c.Restantes > 0)).ToList();
+            // Same order as AbonnementQueue: per activity, the started card, else the first bought, is used first.
+            var current = mine.GroupBy(c => c.ActiviteId).Select(g => g.FirstOrDefault(c => c.DateDebut != null) ?? g.First()).ToList();
+            var visit = visits.GetValueOrDefault(p.Id);
+            var finProche = current.Any(c => mine.Count(m => m.ActiviteId == c.ActiviteId) == 1
+                && (c.Restantes <= FinProcheSeances || c.DateFin <= today.AddDays(FinProcheJours)));
+            var absent = current.Count > 0 && (visit?.Derniere ?? current.Min(c => c.AcheteLe)) < absentBefore;
+            return new ClientRow(p.Id, p.Nom ?? "", p.Prenom ?? "", p.DateNaissance, p.SansCompte, p.Actif,
+                [.. current.Select(c => new ClientCurrentCard(c.Activite, c.Restantes, c.DateFin))],
+                visit?.Derniere, visit?.Prochaine, finProche, absent);
+        }).ToList();
+
+        var counts = new ClientCounts(rows.Count, rows.Count(r => r.Cartes.Length > 0), rows.Count(r => r.FinProche),
+            rows.Count(r => r.Absent), rows.Count(r => r.SansCompte));
+        var kept = rows.Where(keep).ToList();
+        return TypedResults.Ok(new ClientList(counts, kept.Count, SemainesAbsence, [.. kept.Take(ListLimit)]));
     }
 
     private static async Task<IResult> GetDetail(Guid id, AppDbContext db, TimeProvider time, CancellationToken ct)
@@ -183,6 +300,16 @@ public static class ClientEndpoints
                 r.Id, r.SeanceId, r.Seance.Activite.Nom, r.Seance.Debut, r.Seance.LimiteAnnulation, r.Seance.Statut == StatutSeance.Annulee))
             .ToListAsync(ct);
 
+        var past = db.Reservations.Where(r => r.ClientId == id && r.Statut == StatutReservation.Confirmee
+            && r.Seance.Statut == StatutSeance.Planifiee && r.Seance.Debut < time.GetUtcNow());
+        var history = await past
+            .OrderByDescending(r => r.Seance.Debut)
+            .Take(HistoryLimit)
+            .Select(r => new { r.SeanceId, Activite = r.Seance.Activite.Nom, r.Seance.Debut, r.Presence })
+            .ToListAsync(ct);
+        var since = time.GetUtcNow().AddDays(-7 * HistoryWeeks);
+        var venues = await past.CountAsync(r => r.Presence != Presence.Absent && r.Seance.Debut >= since, ct);
+
         return TypedResults.Ok(new ClientDetail(
             user.Id,
             user.Nom!,
@@ -211,7 +338,14 @@ public static class ClientEndpoints
                 a.DateFin,
                 a.Paiement is null ? null : new ClientPayment(a.Paiement.Montant, MoyenName(a.Paiement.Moyen), a.Paiement.PayeLe),
                 [.. a.Prolongations]))],
-            [.. bookings]));
+            [.. bookings],
+            [.. history.Select(h => new ClientVisit(h.SeanceId, h.Activite, h.Debut, h.Presence switch
+            {
+                Presence.Present => "present",
+                Presence.Absent => "absent",
+                _ => "non_pointe",
+            }))],
+            venues));
     }
 
     private static async Task<IResult> Update(

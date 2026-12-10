@@ -1,4 +1,5 @@
 using System.ComponentModel.DataAnnotations;
+using System.Text.Json.Serialization;
 using Kineline.Api.Common;
 using Kineline.Api.Data;
 using Kineline.Api.Features.Abonnements;
@@ -10,13 +11,17 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kineline.Api.Features.Fermetures;
 
-// `ActiviteId`: null closes the whole centre, else only that activity.
-public record FermetureRequest(DateOnly DateDebut, DateOnly DateFin, [Required, MaxLength(120)] string Motif, long? ActiviteId = null);
+// `ActiviteIds`: null closes the whole centre, else only these activities, with one closure each.
+// An unknown field is refused: a page still sending the former `activiteId` would close the whole centre.
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+public record FermetureRequest(DateOnly DateDebut, DateOnly DateFin, [Required, MaxLength(120)] string Motif, long[]? ActiviteIds = null);
 
 // `Activite`: null for the whole centre.
 public record FermetureResponse(long Id, DateOnly DateDebut, DateOnly DateFin, string? Motif, long? ActiviteId, string? Activite);
 
-public record NouvelleFermetureResponse(long Id, int SeancesAnnulees, int InscritsPrevenus);
+public record ActiviteFermable(long Id, string Nom);
+
+public record NouvelleFermetureResponse(long[] Ids, int SeancesAnnulees, int InscritsPrevenus);
 
 public record SuppressionFermetureResponse(int SeancesRetablies);
 
@@ -26,6 +31,7 @@ public static class FermetureEndpoints
     {
         var fermetures = app.MapGroup("/fermetures").RequireAuthorization(Policies.Secretariat);
         fermetures.MapGet("/", GetComing);
+        fermetures.MapGet("/activites", GetActivites);
         fermetures.MapPost("/", Create);
         fermetures.MapDelete("/{id:long}", Delete);
     }
@@ -43,6 +49,14 @@ public static class FermetureEndpoints
         return TypedResults.Ok(fermetures);
     }
 
+    // The secretary closes activities too, but the full list of `/activites` is for the admin.
+    private static async Task<IResult> GetActivites(AppDbContext db, CancellationToken ct) =>
+        TypedResults.Ok(await db.Activites
+            .Where(a => a.Actif)
+            .OrderBy(a => a.Nom)
+            .Select(a => new ActiviteFermable(a.Id, a.Nom))
+            .ToListAsync(ct));
+
     // UC23: no session is generated during a closure (see SeanceGenerator); the ones already generated
     // are cancelled and their booked clients get an email.
     private static async Task<IResult> Create(FermetureRequest request, AppDbContext db, EmailQueue emails, TimeProvider time, CancellationToken ct)
@@ -59,7 +73,12 @@ public static class FermetureEndpoints
                 "La date de fin doit suivre la date de début.");
         }
 
-        if (request.ActiviteId is { } activiteId && !await db.Activites.AnyAsync(a => a.Id == activiteId, ct))
+        var activiteIds = request.ActiviteIds?.Distinct().ToArray();
+        if (activiteIds is { Length: 0 })
+        {
+            return ApiProblem.Create(StatusCodes.Status400BadRequest, ErrorCodes.ValidationFailed, "Choisissez au moins une activité.");
+        }
+        if (activiteIds is not null && await db.Activites.CountAsync(a => activiteIds.Contains(a.Id), ct) != activiteIds.Length)
         {
             return ApiProblem.Create(StatusCodes.Status400BadRequest, ErrorCodes.ValidationFailed, "Activité introuvable.");
         }
@@ -71,10 +90,10 @@ public static class FermetureEndpoints
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         // Same lock as a booking: no one books these sessions while they are being cancelled.
-        var seances = await (request.ActiviteId is { } only
+        var seances = await (activiteIds is not null
                 ? db.Seances.FromSql($"""
                     SELECT * FROM seance
-                    WHERE debut >= {from} AND debut < {to} AND debut > {now} AND statut = 'planifiee' AND activite_id = {only}
+                    WHERE debut >= {from} AND debut < {to} AND debut > {now} AND statut = 'planifiee' AND activite_id = ANY({activiteIds})
                     ORDER BY id
                     FOR UPDATE
                     """)
@@ -87,17 +106,23 @@ public static class FermetureEndpoints
             .Include(s => s.Activite)
             .ToListAsync(ct);
 
-        var fermeture = new Fermeture { DateDebut = request.DateDebut, DateFin = request.DateFin, Motif = motif, ActiviteId = request.ActiviteId };
-        db.Fermetures.Add(fermeture);
+        long?[] closed = activiteIds is null ? [null] : [.. activiteIds];
+        var fermetures = closed
+            .Select(id => new Fermeture { DateDebut = request.DateDebut, DateFin = request.DateFin, Motif = motif, ActiviteId = id })
+            .ToList();
+        db.Fermetures.AddRange(fermetures);
         var cancelled = await SeanceCancellation.CancelAsync(db, seances, CancellationMotif(motif), extendCards: false, today, ct);
-        await ExtendCardsAsync(db, fermeture, today, ct);
+        foreach (var fermeture in fermetures)
+        {
+            await ExtendCardsAsync(db, fermeture, today, ct);
+        }
         await transaction.CommitAsync(ct);
 
         foreach (var email in cancelled.Emails)
         {
             emails.Enqueue(email);
         }
-        return TypedResults.Ok(new NouvelleFermetureResponse(fermeture.Id, seances.Count, cancelled.Inscrits));
+        return TypedResults.Ok(new NouvelleFermetureResponse([.. fermetures.Select(f => f.Id)], seances.Count, cancelled.Inscrits));
     }
 
     // The cards running during the closure get back the days of it that fell in their period, unless another closure

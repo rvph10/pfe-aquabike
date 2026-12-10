@@ -1,19 +1,19 @@
 import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { api, ApiError } from '../../api/client';
-import { ActivityPicker } from '../../components/ActivityPicker';
 import { Button } from '../../components/Button';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { DateField } from '../../components/DateField';
+import { isActive } from '../../components/isActive';
 import { LinkButton } from '../../components/LinkButton';
 import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
 import { SettingsTabs } from '../../components/SettingsTabs';
 import { StaffLayout } from '../../components/StaffLayout';
 import { TextField } from '../../components/TextField';
-import { colors, fonts, sizes, space } from '../../theme';
+import { colors, fonts, sizes, space, textSize } from '../../theme';
 import { Day, formatLongDay, formatRange, today } from '../../utils/dates';
 
 type Fermeture = {
@@ -27,7 +27,6 @@ type Fermeture = {
 type Activite = { id: number; nom: string };
 
 type Created = {
-  id: number;
   seancesAnnulees: number;
   inscritsPrevenus: number;
 };
@@ -51,7 +50,9 @@ export default function Fermetures() {
   const [fin, setFin] = useState<Day | null>(null);
   const [motif, setMotif] = useState('');
   const [activites, setActivites] = useState<Activite[]>([]);
-  const [activite, setActivite] = useState<string | null>(null);
+  const [activitesError, setActivitesError] = useState<string>();
+  // Null closes the whole centre.
+  const [closed, setClosed] = useState<number[] | null>(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string>();
   const [done, setDone] = useState<string>();
@@ -75,11 +76,18 @@ export default function Fermetures() {
     }, [attempt]),
   );
 
-  // Without the list the closure still works for the whole centre: the picker only offers fewer choices.
   useFocusEffect(
     useCallback(() => {
       const controller = new AbortController();
-      api<Activite[]>('/activites', { signal: controller.signal }).then(setActivites, () => undefined);
+      api<Activite[]>('/fermetures/activites', { signal: controller.signal }).then(
+        (data) => {
+          setActivites(data);
+          setActivitesError(undefined);
+        },
+        (failure: ApiError) => {
+          if (!controller.signal.aborted) setActivitesError(failure.message);
+        },
+      );
       return () => controller.abort();
     }, []),
   );
@@ -90,6 +98,7 @@ export default function Fermetures() {
     if (debut === null) found.debut = 'Indiquez le premier jour de fermeture.';
     if (fin === null) found.fin = 'Indiquez le dernier jour de fermeture.';
     else if (debut !== null && fin < debut) found.fin = 'Le dernier jour doit suivre le premier.';
+    if (closed?.length === 0) found.activites = 'Choisissez au moins une activité.';
     if (motif.trim() === '') found.motif = 'Indiquez le motif, par exemple « Vacances de Noël ».';
     setErrors(found);
     setFormError(undefined);
@@ -104,7 +113,7 @@ export default function Fermetures() {
           dateDebut: debut,
           dateFin: fin,
           motif: motif.trim(),
-          activiteId: activites.find((item) => item.nom === activite)?.id ?? null,
+          activiteIds: closed,
         },
       });
       setDone(
@@ -115,7 +124,7 @@ export default function Fermetures() {
       setDebut(null);
       setFin(null);
       setMotif('');
-      setActivite(null);
+      setClosed(null);
       setAttempt((count) => count + 1);
     } catch (failure) {
       setFormError((failure as ApiError).message);
@@ -156,10 +165,7 @@ export default function Fermetures() {
               {describePeriod(debut, fin)}
             </Text>
           )}
-          {/* Above the fields below it, so its open list is not hidden behind them. */}
-          <View style={styles.picker}>
-            <ActivityPicker activities={activites.map((item) => item.nom)} value={activite} onChange={setActivite} />
-          </View>
+          <ActivityChoices activites={activites} value={closed} onChange={setClosed} error={errors.activites ?? activitesError} />
           <TextField onSubmitEditing={submit} label="Motif" value={motif} onChangeText={setMotif} maxLength={120} error={errors.motif} />
           {formError !== undefined && (
             <Text role="alert" style={styles.error}>
@@ -205,6 +211,53 @@ export default function Fermetures() {
         </View>
       </View>
     </StaffLayout>
+  );
+}
+
+function ActivityChoices({
+  activites,
+  value,
+  onChange,
+  error,
+}: {
+  activites: Activite[];
+  value: number[] | null;
+  onChange: (value: number[] | null) => void;
+  error?: string;
+}) {
+  function toggle(id: number) {
+    const ids = value ?? [];
+    onChange(ids.includes(id) ? ids.filter((other) => other !== id) : [...ids, id]);
+  }
+
+  const choices = [
+    { key: 'all', label: 'Toutes les activités', checked: value === null, onPress: () => onChange(null) },
+    ...activites.map(({ id, nom }) => ({ key: id, label: nom, checked: value?.includes(id) === true, onPress: () => toggle(id) })),
+  ];
+
+  return (
+    <View style={styles.field}>
+      <Text style={styles.label}>Activités fermées</Text>
+      <Text style={styles.motif}>Choisissez-en une ou plusieurs.</Text>
+      <View role="group" accessibilityLabel="Activités fermées" style={styles.choices}>
+        {choices.map(({ key, label, checked, onPress }) => (
+          <Pressable
+            key={key}
+            accessibilityRole="checkbox"
+            aria-checked={checked}
+            onPress={onPress}
+            style={(state) => [styles.choice, checked ? styles.choiceChecked : isActive(state) && styles.choiceActive]}
+          >
+            <Text style={[styles.choiceLabel, checked && styles.choiceLabelChecked]}>{label}</Text>
+          </Pressable>
+        ))}
+      </View>
+      {error !== undefined && (
+        <Text role="alert" style={styles.error}>
+          {error}
+        </Text>
+      )}
+    </View>
   );
 }
 
@@ -285,8 +338,42 @@ function FermetureRow({ fermeture, onDeleted }: { fermeture: Fermeture; onDelete
 }
 
 const styles = StyleSheet.create({
-  picker: {
-    zIndex: 1,
+  field: {
+    gap: space.s,
+  },
+  label: {
+    fontFamily: fonts.semibold,
+    fontSize: textSize.small,
+    color: colors.primary,
+  },
+  choices: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.s,
+  },
+  choice: {
+    minHeight: sizes.touch,
+    justifyContent: 'center',
+    paddingHorizontal: space.l,
+    borderWidth: sizes.border,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  choiceChecked: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primary,
+  },
+  choiceActive: {
+    borderColor: colors.primary,
+    backgroundColor: colors.surfaceAlt,
+  },
+  choiceLabel: {
+    fontFamily: fonts.semibold,
+    fontSize: textSize.small,
+    color: colors.primary,
+  },
+  choiceLabelChecked: {
+    color: colors.surface,
   },
   actions: {
     flexDirection: 'row',

@@ -1,6 +1,6 @@
 import { usePathname, useRouter } from 'expo-router';
 import { useRef, useState } from 'react';
-import { HostInstance, Modal, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View, ViewStyle } from 'react-native';
+import { HostInstance, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View, ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { useSeanceAlerts } from '../alerts/SeanceAlerts';
@@ -28,7 +28,7 @@ const clientTabs = [
   { label: 'Tarifs', href: '/' },
 ] as const;
 
-// On phones the tabs go on a second line.
+// On phones the tabs go on a second line, one row that scrolls sideways when it does not fit.
 export function AppHeader() {
   const router = useRouter();
   const pathname = usePathname();
@@ -78,7 +78,7 @@ export function AppHeader() {
 
   return (
     // On phones the header starts below the notch.
-    <View style={[styles.header, wide && styles.headerWide, { paddingTop: top + (wide ? space.l : space.m) }]}>
+    <View style={[styles.header, wide ? styles.headerWide : styles.headerNarrow, { paddingTop: top + (wide ? space.l : space.s) }]}>
       <View style={[styles.inner, !wide && styles.innerNarrow]}>
         <Pressable
           accessibilityRole="link"
@@ -94,14 +94,23 @@ export function AppHeader() {
           {!(signedIn && isStaffOnly(roles)) && <CartButton />}
           {signedIn ? (
             <AccountMenu />
-          ) : (
+          ) : wide ? (
             <View style={styles.signIn}>
               <Button label="Se connecter" onPress={() => router.push('/login')} />
             </View>
+          ) : (
+            // A full button would push the logo off a narrow screen.
+            <Pressable accessibilityRole="link" onPress={() => router.push('/login')} style={styles.accountButton}>
+              {(state) => <Text style={[styles.accountLabel, isHovered(state) && styles.accountLabelHovered]}>Se connecter</Text>}
+            </Pressable>
           )}
         </View>
       </View>
-      {!wide && <View style={[styles.inner, styles.navRow]}>{nav}</View>}
+      {!wide && (
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.navRow}>
+          {nav}
+        </ScrollView>
+      )}
     </View>
   );
 }
@@ -198,6 +207,9 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.border,
     backgroundColor: colors.surface,
   },
+  headerNarrow: {
+    paddingBottom: 0,
+  },
   headerWide: {
     paddingVertical: space.l,
   },
@@ -214,17 +226,14 @@ const styles = StyleSheet.create({
     gap: space.m,
   },
   navRow: {
-    marginTop: space.s,
+    paddingHorizontal: space.xl,
   },
   nav: {
     flexDirection: 'row',
     gap: space.xxl,
   },
   navNarrow: {
-    flex: 1,
-    flexWrap: 'wrap',
-    columnGap: space.xl,
-    rowGap: 0,
+    gap: space.xl,
   },
   tab: {
     minHeight: sizes.touch,

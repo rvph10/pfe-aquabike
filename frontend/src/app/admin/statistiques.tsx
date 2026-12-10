@@ -1,16 +1,16 @@
-import { useFocusEffect, useRouter } from 'expo-router';
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { api, ApiError } from '../../api/client';
 import { ActivityTabs } from '../../components/ActivityTabs';
-import { LinkButton } from '../../components/LinkButton';
+import { Chips } from '../../components/Chips';
 import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
 import { StaffLayout } from '../../components/StaffLayout';
 import { isActive } from '../../components/isActive';
 import { colors, fonts, sizes, space, textSize } from '../../theme';
-import { Day, dayOf, formatShortDate, toLongDate } from '../../utils/dates';
+import { Day, formatShortDate, toLongDate } from '../../utils/dates';
 
 type Creneau = {
   creneauId: number;
@@ -36,16 +36,6 @@ type Bilan = {
   clientsActifs: number;
 };
 
-type Client = {
-  id: string;
-  nom: string;
-  prenom: string;
-  venues: number;
-  derniereVenue: string | null;
-  depuisLe: string;
-  absent: boolean;
-};
-
 type Statistiques = {
   semaines: number;
   du: Day;
@@ -55,8 +45,6 @@ type Statistiques = {
   precedente: Bilan;
   parSemaine: { debut: Day; places: number; inscrits: number }[];
   creneaux: Creneau[];
-  semainesAbsence: number;
-  clients: Client[];
   relances: { sauvees: number; annulees: number };
 };
 
@@ -108,7 +96,7 @@ function slotName(creneau: Creneau): string {
 }
 
 // B10 (UC26): how full the sessions were over a period, compared with the period before, week by week and slot by
-// slot, then what became of the small classes and the clients who stopped coming.
+// slot, then what became of the small classes. The clients who stopped coming are a filter of the client list.
 export default function StatistiquesScreen() {
   const [weeks, setWeeks] = useState(PERIODS[0].weeks);
   const [activiteId, setActiviteId] = useState<number | null>(null);
@@ -156,7 +144,6 @@ export default function StatistiquesScreen() {
     .sort((a, b) => (rateOf(a.inscrits, a.places) ?? 0) - (rateOf(b.inscrits, b.places) ?? 0))
     .slice(0, WATCHED);
   const full = held.filter((creneau) => creneau.inscrits >= creneau.places).sort((a, b) => b.enAttente - a.enAttente);
-  const absents = stats.clients.filter((client) => client.absent);
   const activityName = stats.activites.find((activite) => activite.id === activiteId)?.nom ?? null;
 
   return (
@@ -168,22 +155,12 @@ export default function StatistiquesScreen() {
       </PageHeader>
 
       <View style={styles.filters}>
-        <View role="radiogroup" accessibilityLabel="Période" style={styles.chips}>
-          {PERIODS.map((item) => {
-            const checked = item.weeks === weeks;
-            return (
-              <Pressable
-                key={item.weeks}
-                accessibilityRole="radio"
-                aria-checked={checked}
-                onPress={() => setWeeks(item.weeks)}
-                style={(state) => [styles.chip, checked ? styles.chipChecked : isActive(state) && styles.chipHovered]}
-              >
-                <Text style={[styles.chipLabel, checked && styles.chipLabelChecked]}>{item.label}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        <Chips
+          label="Période"
+          options={PERIODS.map((item) => ({ value: item.weeks, label: item.label }))}
+          value={weeks}
+          onChange={setWeeks}
+        />
         <ActivityTabs
           all
           activities={stats.activites.map((activite) => activite.nom)}
@@ -278,17 +255,6 @@ export default function StatistiquesScreen() {
           />
           <SlotRow title="Sauvées" detail="Assez d'inscrits, la séance a eu lieu" value={plural(stats.relances.sauvees, 'séance', 'séances')} />
           <SlotRow title="Annulées" detail="Pas assez d'inscrits malgré l'email" value={plural(stats.relances.annulees, 'séance', 'séances')} />
-        </View>
-        <View style={styles.column}>
-          <SectionHeading
-            title={`Absents depuis ${stats.semainesAbsence} semaines`}
-            hint={`Clients avec une carte en cours, toutes activités, qui ne sont pas venus depuis ${stats.semainesAbsence} semaines.`}
-          />
-          {absents.length === 0 ? (
-            <Paragraph>Aucun client absent.</Paragraph>
-          ) : (
-            absents.map((client) => <ClientRow key={client.id} client={client} />)
-          )}
         </View>
       </View>
     </StaffLayout>
@@ -466,57 +432,9 @@ function SlotRow({ title, detail, value }: { title: string; detail: string; valu
   );
 }
 
-function ClientRow({ client }: { client: Client }) {
-  const router = useRouter();
-  return (
-    <View style={styles.row}>
-      <View style={styles.rowText}>
-        <Text style={styles.rowTitle}>
-          {client.nom} {client.prenom}
-        </Text>
-        <Text style={styles.small}>
-          {client.derniereVenue === null
-            ? `Jamais venu depuis l'achat de sa carte, le ${formatShortDate(dayOf(client.depuisLe))}`
-            : `Dernière venue le ${formatShortDate(dayOf(client.derniereVenue))}`}
-        </Text>
-      </View>
-      <LinkButton label="Voir la fiche" onPress={() => router.push({ pathname: '/accueil/clients', params: { id: client.id } })} />
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   filters: {
     gap: space.m,
-  },
-  chips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: space.s,
-  },
-  chip: {
-    minHeight: sizes.touch,
-    justifyContent: 'center',
-    paddingHorizontal: space.l,
-    borderWidth: sizes.border,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-  chipChecked: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primary,
-  },
-  chipHovered: {
-    borderColor: colors.primary,
-    backgroundColor: colors.surfaceAlt,
-  },
-  chipLabel: {
-    fontFamily: fonts.semibold,
-    fontSize: textSize.small,
-    color: colors.primary,
-  },
-  chipLabelChecked: {
-    color: colors.surface,
   },
   figures: {
     flexDirection: 'row',

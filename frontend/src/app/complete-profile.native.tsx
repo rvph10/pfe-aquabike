@@ -83,7 +83,7 @@ export default function CompleteProfile() {
     }
     if (step === 2 && (rue.trim() === '' || codePostal === '' || localite.trim() === ''))
       return setError('Indiquez la rue, le code postal et la localité.');
-    if (step === 2 && !POSTAL_CODE.test(codePostal)) return setError('Le code postal a 4 chiffres, par exemple 1480.');
+    if (step === 2 && !POSTAL_CODE.test(codePostal)) return setError('Le code postal a 4 ou 5 chiffres, par exemple 1480.');
     if (step === STEPS - 1) return finish(true);
     setStep(step + 1);
   };
@@ -195,7 +195,8 @@ export default function CompleteProfile() {
               onChangeText={(value) => {
                 const digits = value.replace(/\D/g, '');
                 setCodePostal(digits);
-                if (digits.length === 4) localiteInput.current?.focus();
+                // A Belgian code has 4 digits and a French one 5: only a full French code moves on by itself.
+                if (digits.length === 5) localiteInput.current?.focus();
               }}
               keyboardType="number-pad"
               maxLength={5}

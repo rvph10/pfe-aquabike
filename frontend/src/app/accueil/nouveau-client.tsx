@@ -44,7 +44,7 @@ export default function NewClient() {
     if (nom.trim() === '') found.nom = 'Indiquez le nom.';
     if (dateNaissance === null) found.dateNaissance = 'Indiquez la date de naissance.';
     if (rue.trim() === '') found.rue = "Indiquez l'adresse.";
-    if (!POSTAL_CODE.test(codePostal)) found.codePostal = 'Indiquez 4 chiffres, par exemple 1480.';
+    if (!POSTAL_CODE.test(codePostal)) found.codePostal = 'Indiquez 4 ou 5 chiffres, par exemple 1480.';
     if (commune.trim() === '') found.commune = 'Indiquez la commune.';
     if (email.trim() !== '' && !email.includes('@')) found.email = 'Adresse email invalide.';
     if (!consent) found.consent = "Le client doit accepter pour créer la fiche.";

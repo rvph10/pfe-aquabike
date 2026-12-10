@@ -86,7 +86,7 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: space.l,
     borderWidth: sizes.border,
-    borderColor: colors.border,
+    borderColor: colors.muted,
     backgroundColor: colors.surface,
   },
   focused: {

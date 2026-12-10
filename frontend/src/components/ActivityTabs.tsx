@@ -7,37 +7,46 @@ import { colors, fonts, sizes, space } from '../theme';
 // Past this count the buttons would fill several lines: the activities go in a dropdown list instead.
 const MAX_BUTTONS = 5;
 
+// `all` adds a first button for every activity at once, given as null.
+type Props = { activities: string[] } & (
+  | { all?: false; value: string | undefined; onChange: (activity: string) => void }
+  | { all: true; value: string | null; onChange: (activity: string | null) => void }
+);
+
 // One button per activity, for screens that show one activity at a time.
-export function ActivityTabs({
-  activities,
-  value,
-  onChange,
-}: {
-  activities: string[];
-  value: string | undefined;
-  onChange: (activity: string) => void;
-}) {
+export function ActivityTabs(props: Props) {
+  const { activities } = props;
+  const value = props.value ?? null;
+  const choose = (name: string | null) => {
+    if (props.all) props.onChange(name);
+    else if (name !== null) props.onChange(name);
+  };
+
   if (activities.length > MAX_BUTTONS) {
     return (
       <View style={styles.picker}>
-        <ActivityPicker activities={activities} value={value ?? null} all={false} onChange={(name) => name !== null && onChange(name)} />
+        <ActivityPicker activities={activities} value={value} all={props.all === true} onChange={choose} />
       </View>
     );
   }
 
+  const options: { label: string; name: string | null }[] = [
+    ...(props.all ? [{ label: 'Toutes', name: null }] : []),
+    ...activities.map((name) => ({ label: name, name })),
+  ];
   return (
     <View role="radiogroup" accessibilityLabel="Activités" style={styles.chips}>
-      {activities.map((name) => {
+      {options.map(({ label, name }) => {
         const checked = name === value;
         return (
           <Pressable
-            key={name}
+            key={label}
             accessibilityRole="radio"
             aria-checked={checked}
-            onPress={() => onChange(name)}
+            onPress={() => choose(name)}
             style={(state) => [styles.chip, checked ? styles.chipChecked : isActive(state) && styles.chipHovered]}
           >
-            <Text style={[styles.chipLabel, checked && styles.chipLabelChecked]}>{name}</Text>
+            <Text style={[styles.chipLabel, checked && styles.chipLabelChecked]}>{label}</Text>
           </Pressable>
         );
       })}

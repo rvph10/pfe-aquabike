@@ -28,7 +28,7 @@ export function DateField({ label, value, onChange, minimumDate, maximumDate, er
           width: '100%',
           height: sizes.control,
           padding: `0 ${space.l}px`,
-          border: `${sizes.border}px solid ${error !== undefined ? colors.error : focused ? colors.primary : colors.border}`,
+          border: `${sizes.border}px solid ${error !== undefined ? colors.error : focused ? colors.primary : colors.muted}`,
           borderRadius: 0,
           // Same focus contour as TextField: over the border, inside the field.
           outline: focused ? `${sizes.focus}px solid ${error !== undefined ? colors.error : colors.primary}` : 'none',

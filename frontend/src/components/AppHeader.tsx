@@ -129,7 +129,7 @@ function CartButton() {
 // The menu opens in a transparent Modal: it stays above the page, and a tap outside or Escape closes it.
 function AccountMenu() {
   const router = useRouter();
-  const { signOut } = useAuth();
+  const { signOut, roles } = useAuth();
   const { width } = useWindowDimensions();
   const button = useRef<HostInstance>(null);
   const [anchor, setAnchor] = useState<{ top: number; right: number } | null>(null);
@@ -164,7 +164,10 @@ function AccountMenu() {
         {anchor !== null && (
           <View role="menu" style={[styles.menu, anchor]}>
             <MenuItem label="Mon profil" onPress={choose(() => router.navigate('/profil'))} />
-            <MenuItem label="Déclarer une maladie" onPress={choose(() => router.navigate('/declarer-maladie'))} />
+            {/* An employee without a card has nothing to suspend. */}
+            {!isStaffOnly(roles) && (
+              <MenuItem label="Déclarer une maladie" onPress={choose(() => router.navigate('/declarer-maladie'))} />
+            )}
             <MenuItem label="Se déconnecter" onPress={choose(signOut)} />
           </View>
         )}

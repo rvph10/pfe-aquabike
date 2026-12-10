@@ -1,9 +1,12 @@
+import DateTimePicker, { DateTimePickerAndroid } from '@react-native-community/datetimepicker';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { colors, fonts, sizes, space, textSize } from '../theme';
+import { LinkButton } from './LinkButton';
 
-type Props = {
+// The web version, with the browser's time input, is in TimeField.web.tsx.
+export type TimeFieldProps = {
   label: string;
   // "18:30", or '' while empty.
   value: string;
@@ -12,42 +15,49 @@ type Props = {
   onSubmitEditing?: () => void;
 };
 
-// The browser's own time input, in steps of 15 minutes: no format to guess. Staff screens only, which run on the
-// website: there is no phone version.
-export function TimeField({ label, value, onChange, error, onSubmitEditing }: Props) {
-  const [focused, setFocused] = useState(false);
+// Staff work on the website, but an admin signed in on the app still opens these forms: the system time picker.
+function toDate(value: string): Date {
+  const [hours, minutes] = (value === '' ? '18:00' : value).split(':').map(Number);
+  const date = new Date();
+  date.setHours(hours, minutes, 0, 0);
+  return date;
+}
+
+function toTime(date: Date): string {
+  return [date.getHours(), date.getMinutes()].map((part) => String(part).padStart(2, '0')).join(':');
+}
+
+export function TimeField({ label, value, onChange, error }: TimeFieldProps) {
+  const [open, setOpen] = useState(false);
+  const options = { value: toDate(value), mode: 'time' as const, is24Hour: true, minuteInterval: 15 as const };
+
+  const press = () => {
+    if (Platform.OS === 'android') {
+      DateTimePickerAndroid.open({ ...options, onValueChange: (_, date) => onChange(toTime(date)) });
+    } else {
+      if (value === '') onChange(toTime(options.value));
+      setOpen(!open);
+    }
+  };
 
   return (
     <View style={styles.container}>
       <Text style={styles.label}>{label}</Text>
-      <input
-        type="time"
-        step={900}
-        aria-label={label}
-        aria-invalid={error !== undefined}
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter') onSubmitEditing?.();
-        }}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        style={{
-          boxSizing: 'border-box',
-          width: '100%',
-          height: sizes.control,
-          padding: `0 ${space.l}px`,
-          border: `${sizes.border}px solid ${error !== undefined ? colors.error : focused ? colors.primary : colors.muted}`,
-          borderRadius: 0,
-          // Same focus contour as TextField: over the border, inside the field.
-          outline: focused ? `${sizes.focus}px solid ${error !== undefined ? colors.error : colors.primary}` : 'none',
-          outlineOffset: -sizes.focus,
-          backgroundColor: colors.surface,
-          fontFamily: fonts.regular,
-          fontSize: textSize.body,
-          color: colors.text,
-        }}
-      />
+      <Pressable
+        accessibilityRole="button"
+        accessibilityLabel={value === '' ? label : `${label}, ${value}`}
+        aria-expanded={open}
+        onPress={press}
+        style={[styles.input, open && styles.focused, error !== undefined && styles.invalid]}
+      >
+        <Text style={value === '' ? styles.placeholder : styles.value}>{value === '' ? 'Choisir une heure' : value.replace(':', 'h')}</Text>
+      </Pressable>
+      {open && (
+        <>
+          <DateTimePicker {...options} display="spinner" locale="fr-BE" onValueChange={(_, date) => onChange(toTime(date))} />
+          <LinkButton label="Valider l'heure" onPress={() => setOpen(false)} />
+        </>
+      )}
       {error !== undefined && (
         <Text role="alert" style={styles.error}>
           {error}
@@ -65,6 +75,30 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: textSize.small,
     color: colors.primary,
+  },
+  input: {
+    height: sizes.control,
+    justifyContent: 'center',
+    paddingHorizontal: space.l,
+    borderWidth: sizes.border,
+    borderColor: colors.muted,
+    backgroundColor: colors.surface,
+  },
+  focused: {
+    borderColor: colors.primary,
+  },
+  invalid: {
+    borderColor: colors.error,
+  },
+  value: {
+    fontFamily: fonts.regular,
+    fontSize: textSize.body,
+    color: colors.text,
+  },
+  placeholder: {
+    fontFamily: fonts.regular,
+    fontSize: textSize.body,
+    color: colors.muted,
   },
   error: {
     fontFamily: fonts.regular,

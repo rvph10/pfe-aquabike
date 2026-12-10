@@ -1,20 +1,25 @@
-import { ActivityIndicator, Pressable, StyleSheet, Text } from 'react-native';
+import { Ref } from 'react';
+import { ActivityIndicator, Pressable, PressableInstance, StyleSheet, Text } from 'react-native';
 
 import { colors, fonts, sizes } from '../theme';
 
 type Props = {
+  ref?: Ref<PressableInstance>;
   label: string;
   onPress: () => void;
   loading?: boolean;
   disabled?: boolean;
-  variant?: 'primary' | 'secondary';
+  // `danger`: red, for the button that confirms a removal or a cancellation.
+  variant?: 'primary' | 'secondary' | 'danger';
 };
 
-export function Button({ label, onPress, loading = false, disabled = false, variant = 'primary' }: Props) {
+export function Button({ ref, label, onPress, loading = false, disabled = false, variant = 'primary' }: Props) {
   const secondary = variant === 'secondary';
+  const danger = variant === 'danger';
 
   return (
     <Pressable
+      ref={ref}
       accessibilityRole="button"
       aria-disabled={disabled || loading}
       aria-busy={loading}
@@ -23,18 +28,20 @@ export function Button({ label, onPress, loading = false, disabled = false, vari
       style={(state) => [
         styles.base,
         secondary && styles.secondary,
-        isActive(state) && styles.active,
+        danger && styles.danger,
+        isActive(state) && (danger ? styles.dangerActive : styles.active),
         disabled && styles.disabled,
       ]}
     >
       {(state) =>
         loading ? (
-          <ActivityIndicator color={isActive(state) ? colors.accent : colors.primary} />
+          <ActivityIndicator color={danger ? (isActive(state) ? colors.error : colors.surface) : isActive(state) ? colors.accent : colors.primary} />
         ) : (
           <Text
             style={[
               styles.label,
-              isActive(state) && styles.activeLabel,
+              danger && styles.dangerLabel,
+              isActive(state) && (danger ? styles.dangerActiveLabel : styles.activeLabel),
             ]}
           >
             {label}
@@ -72,6 +79,14 @@ const styles = StyleSheet.create({
     borderColor: colors.accent,
     backgroundColor: colors.primaryDark,
   },
+  danger: {
+    backgroundColor: colors.error,
+  },
+  // Inverted like the other buttons: white with a red outline.
+  dangerActive: {
+    borderColor: colors.error,
+    backgroundColor: colors.surface,
+  },
   disabled: {
     opacity: 0.5,
   },
@@ -84,5 +99,11 @@ const styles = StyleSheet.create({
   },
   activeLabel: {
     color: colors.accent,
+  },
+  dangerLabel: {
+    color: colors.surface,
+  },
+  dangerActiveLabel: {
+    color: colors.error,
   },
 });

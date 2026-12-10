@@ -284,6 +284,7 @@ export default function MyReservationsScreen() {
 
       {confirming !== undefined && (
         <SeanceDialog
+          tone="danger"
           tag="Annulation"
           title={'Annuler cette séance ?'}
           confirmLabel="Oui, annuler"
@@ -304,6 +305,7 @@ export default function MyReservationsScreen() {
 
       {leaving !== undefined && (
         <SeanceDialog
+          tone="danger"
           tag="Liste d'attente"
           title={leaving.statut === 'place_proposee' ? 'Refuser cette place ?' : "Quitter la liste d'attente ?"}
           confirmLabel={leaving.statut === 'place_proposee' ? 'Oui, refuser' : 'Oui, quitter'}

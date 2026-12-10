@@ -3,7 +3,8 @@ import { StyleSheet, Text } from 'react-native';
 import { colors, fonts, space } from '../theme';
 
 // `soft` and `neutral` are for statuses ("Dernières places", "Complet"), always written out, never color alone.
-type Tone = 'accent' | 'soft' | 'neutral';
+// `danger` marks a confirmation that removes or cancels something.
+type Tone = 'accent' | 'soft' | 'neutral' | 'danger';
 
 export function Tag({ label, tone = 'accent' }: { label: string; tone?: Tone }) {
   return <Text style={[styles.tag, tones[tone]]}>{label}</Text>;
@@ -36,5 +37,9 @@ const tones = StyleSheet.create({
     borderColor: colors.border,
     backgroundColor: colors.surface,
     color: colors.muted,
+  },
+  danger: {
+    backgroundColor: colors.error,
+    color: colors.surface,
   },
 });

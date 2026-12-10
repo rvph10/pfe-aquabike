@@ -4,6 +4,7 @@ import { Image, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View
 
 import { api, ApiError, apiBlob } from '../../api/client';
 import { Button } from '../../components/Button';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { LinkButton } from '../../components/LinkButton';
 import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
@@ -335,36 +336,51 @@ function Review({ demande, onDecided }: { demande: Demande; onDecided: (id: numb
         </View>
       </View>
 
-      {error !== undefined && (
+      {error !== undefined && !confirmRefusal && (
         <Text role="alert" style={styles.error}>
           {error}
         </Text>
       )}
       <View style={styles.actions}>
-        {confirmRefusal ? (
-          <>
-            <Text style={styles.factValue}>Si vous refusez, la carte n'est pas prolongée.</Text>
-            <View style={styles.action}>
-              <Button label="Confirmer le refus" variant="secondary" loading={sending === 'refuse'} onPress={() => decide(false)} />
-            </View>
-            {sending === undefined && <LinkButton label="Garder la demande" onPress={() => setConfirmRefusal(false)} />}
-          </>
-        ) : (
-          <>
-            <View style={styles.action}>
-              <Button
-                label="Accepter la suspension"
-                loading={sending === 'accept'}
-                disabled={sending !== undefined}
-                onPress={() => decide(true)}
-              />
-            </View>
-            <View style={styles.action}>
-              <Button label="Refuser" variant="secondary" disabled={sending !== undefined} onPress={() => setConfirmRefusal(true)} />
-            </View>
-          </>
-        )}
+        <View style={styles.action}>
+          <Button
+            label="Accepter la suspension"
+            loading={sending === 'accept'}
+            disabled={sending !== undefined}
+            onPress={() => decide(true)}
+          />
+        </View>
+        <View style={styles.action}>
+          <Button
+            label="Refuser"
+            variant="secondary"
+            disabled={sending !== undefined}
+            onPress={() => {
+              setError(undefined);
+              setConfirmRefusal(true);
+            }}
+          />
+        </View>
       </View>
+      {confirmRefusal && (
+        <ConfirmDialog
+          tone="danger"
+          tag="Refus"
+          title="Refuser la suspension ?"
+          confirmLabel="Refuser la suspension"
+          keepLabel="Garder la demande"
+          busy={sending === 'refuse'}
+          error={error}
+          onConfirm={() => decide(false)}
+          onClose={() => {
+            setConfirmRefusal(false);
+            setError(undefined);
+          }}
+        >
+          <Paragraph>{`${demande.client} · ${demande.activite}`}</Paragraph>
+          <Paragraph>La carte n'est pas prolongée. Le client est prévenu par email s'il en a un.</Paragraph>
+        </ConfirmDialog>
+      )}
     </>
   );
 }

@@ -5,6 +5,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { api, ApiError } from '../../api/client';
 import { ActivityPicker } from '../../components/ActivityPicker';
 import { Button } from '../../components/Button';
+import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { DateField } from '../../components/DateField';
 import { LinkButton } from '../../components/LinkButton';
 import { PageHeader } from '../../components/PageHeader';
@@ -226,35 +227,52 @@ function FermetureRow({ fermeture, onDeleted }: { fermeture: Fermeture; onDelete
     }
   }
 
+  const period =
+    fermeture.dateDebut === fermeture.dateFin ? formatLongDay(fermeture.dateDebut) : formatRange(fermeture.dateDebut, fermeture.dateFin);
+
   return (
     <View style={styles.item}>
-      <Text style={styles.dates}>
-        {fermeture.dateDebut === fermeture.dateFin ? formatLongDay(fermeture.dateDebut) : formatRange(fermeture.dateDebut, fermeture.dateFin)}
-      </Text>
+      <Text style={styles.dates}>{period}</Text>
       <Text style={styles.motif}>
         {fermeture.activite ?? 'Tout le centre'}
         {fermeture.motif !== null && ` · ${fermeture.motif}`}
       </Text>
-      {fermeture.dateDebut > today() &&
-        (confirming ? (
-          <View style={styles.confirm}>
-            <Paragraph>
-              Les séances annulées par cette fermeture reviennent au planning. Les inscrits ont déjà reçu l'annulation et leur
-              séance : ils ne sont pas réinscrits et peuvent réserver à nouveau.
-            </Paragraph>
-            <View style={styles.confirmRow}>
-              <View style={styles.cell}>
-                <Button label="Supprimer la fermeture" variant="secondary" loading={busy} onPress={remove} />
-              </View>
-              <LinkButton label="Garder la fermeture" onPress={() => setConfirming(false)} />
-            </View>
-          </View>
-        ) : (
-          <View style={styles.actions}>
-            <LinkButton label="Supprimer" onPress={() => setConfirming(true)} />
-          </View>
-        ))}
-      {error !== undefined && (
+      {fermeture.dateDebut > today() && (
+        <View style={styles.actions}>
+          <LinkButton
+            label="Supprimer"
+            onPress={() => {
+              setError(undefined);
+              setConfirming(true);
+            }}
+          />
+        </View>
+      )}
+      {confirming && (
+        <ConfirmDialog
+          tone="danger"
+          tag="Suppression"
+          title="Supprimer cette fermeture ?"
+          confirmLabel="Supprimer la fermeture"
+          keepLabel="Garder la fermeture"
+          busy={busy}
+          error={error}
+          onConfirm={remove}
+          onClose={() => {
+            setConfirming(false);
+            setError(undefined);
+          }}
+        >
+          <Paragraph>
+            {period} · {fermeture.activite ?? 'Tout le centre'}
+          </Paragraph>
+          <Paragraph>
+            Les séances annulées par cette fermeture reviennent au planning. Les inscrits ont déjà reçu l'annulation et leur
+            séance : ils ne sont pas réinscrits et peuvent réserver à nouveau.
+          </Paragraph>
+        </ConfirmDialog>
+      )}
+      {error !== undefined && !confirming && (
         <Text role="alert" style={styles.error}>
           {error}
         </Text>
@@ -270,18 +288,6 @@ const styles = StyleSheet.create({
   actions: {
     flexDirection: 'row',
     paddingTop: space.xs,
-  },
-  confirm: {
-    gap: space.m,
-    marginTop: space.s,
-    padding: space.l,
-    backgroundColor: colors.surfaceAlt,
-  },
-  confirmRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: space.l,
   },
   columns: {
     flexDirection: 'row',

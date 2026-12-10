@@ -9,10 +9,12 @@ import { DateField } from '../../components/DateField';
 import { LinkButton } from '../../components/LinkButton';
 import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
+import { PhoneField } from '../../components/PhoneField';
 import { StaffLayout } from '../../components/StaffLayout';
 import { TextField } from '../../components/TextField';
 import { isActive } from '../../components/isActive';
 import { colors, fonts, sizes, space } from '../../theme';
+import { POSTAL_CODE } from '../../utils/address';
 import { adultBirthLimit, Day, today } from '../../utils/dates';
 
 type Next = 'file' | 'sale';
@@ -42,7 +44,7 @@ export default function NewClient() {
     if (nom.trim() === '') found.nom = 'Indiquez le nom.';
     if (dateNaissance === null) found.dateNaissance = 'Indiquez la date de naissance.';
     if (rue.trim() === '') found.rue = "Indiquez l'adresse.";
-    if (codePostal.trim() === '') found.codePostal = 'Indiquez le code postal.';
+    if (!POSTAL_CODE.test(codePostal)) found.codePostal = 'Indiquez 4 ou 5 chiffres, par exemple 1480.';
     if (commune.trim() === '') found.commune = 'Indiquez la commune.';
     if (email.trim() !== '' && !email.includes('@')) found.email = 'Adresse email invalide.';
     if (!consent) found.consent = "Le client doit accepter pour créer la fiche.";
@@ -103,14 +105,23 @@ export default function NewClient() {
             />
           </View>
           <View style={styles.cell}>
-            <TextField onSubmitEditing={() => submit('file')} label="Téléphone (facultatif)" value={telephone} onChangeText={setTelephone} keyboardType="phone-pad" placeholder="04xx xx xx xx" />
+            <PhoneField label="Téléphone (facultatif)" value={telephone} onChange={setTelephone} onSubmitEditing={() => submit('file')} />
             <Text style={styles.hint}>Pour prévenir le client si un cours est annulé.</Text>
           </View>
         </View>
         <TextField onSubmitEditing={() => submit('file')} label="Adresse" value={rue} onChangeText={setRue} placeholder="Rue et numéro" error={errors.rue} />
         <View style={styles.row}>
           <View style={styles.postalCode}>
-            <TextField onSubmitEditing={() => submit('file')} label="Code postal" value={codePostal} onChangeText={setCodePostal} keyboardType="number-pad" error={errors.codePostal} />
+            <TextField
+              label="Code postal"
+              value={codePostal}
+              onChangeText={(value) => setCodePostal(value.replace(/\D/g, ''))}
+              keyboardType="number-pad"
+              inputMode="numeric"
+              maxLength={5}
+              onSubmitEditing={() => submit('file')}
+              error={errors.codePostal}
+            />
           </View>
           <View style={styles.cell}>
             <TextField onSubmitEditing={() => submit('file')} label="Commune" value={commune} onChangeText={setCommune} error={errors.commune} />

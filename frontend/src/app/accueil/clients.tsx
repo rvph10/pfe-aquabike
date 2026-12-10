@@ -10,8 +10,10 @@ import { ClientSearch } from '../../components/ClientSearch';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { DateField } from '../../components/DateField';
 import { LinkButton } from '../../components/LinkButton';
+import { NumberField } from '../../components/NumberField';
 import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
+import { PhoneField } from '../../components/PhoneField';
 import { SeanceDialog } from '../../components/SeanceDialog';
 import { StaffLayout } from '../../components/StaffLayout';
 import { Tag } from '../../components/Tag';
@@ -534,7 +536,7 @@ function EditDetails({
           />
         </View>
         <View style={styles.formCell}>
-          <TextField onSubmitEditing={save} label="Téléphone (facultatif)" value={telephone} onChangeText={setTelephone} keyboardType="phone-pad" maxLength={20} />
+          <PhoneField label="Téléphone (facultatif)" value={telephone} onChange={setTelephone} onSubmitEditing={save} />
         </View>
       </View>
       <TextField onSubmitEditing={save} label="Adresse" value={adresse} onChangeText={setAdresse} maxLength={200} error={errors.adresse} />
@@ -710,14 +712,14 @@ function ExtendForm({
           <Text style={styles.newEnd}>{granted === null ? '…' : toLongDate(extendedEnd(dateFin, granted))}</Text>
         </Text>
       </View>
-      <TextField
-        label="Durée (semaines)"
-        onSubmitEditing={extend}
+      <NumberField
+        label="Durée"
         value={weeks}
-        onChangeText={setWeeks}
-        keyboardType="number-pad"
-        inputMode="numeric"
-        maxLength={2}
+        onChange={setWeeks}
+        min={1}
+        max={MAX_EXTENSION_WEEKS}
+        unit="semaines"
+        onSubmitEditing={extend}
         error={errors.weeks}
       />
       <TextField onSubmitEditing={extend} label="Motif" value={motif} onChangeText={setMotif} maxLength={200} error={errors.motif} />

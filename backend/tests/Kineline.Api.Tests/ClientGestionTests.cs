@@ -130,7 +130,7 @@ public class ClientGestionTests(ApiFactory factory)
         var detail = (await admin.GetFromJsonAsync<ClientDetail>($"/clients/{id}"))!;
         Assert.Equal("Lambert-Dupont", detail.Nom);
         Assert.Equal("Rue Basse 2, 1480 Tubize", detail.Adresse);
-        Assert.Equal("0475 12 34 56", detail.Telephone);
+        Assert.Equal("+32 475123456", detail.Telephone);
         Assert.Equal(newEmail, detail.Email);
         Assert.NotNull((await SignInAsync(newEmail)).DefaultRequestHeaders.Authorization);
     }

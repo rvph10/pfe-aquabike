@@ -12,6 +12,7 @@ import { PhoneField } from '../components/PhoneField';
 import { TextField } from '../components/TextField';
 import { Title } from '../components/Title';
 import { colors, fonts, radius, space } from '../theme';
+import { POSTAL_CODE } from '../utils/address';
 import { adultBirthLimit, Day, today } from '../utils/dates';
 
 const STEPS = 4;
@@ -80,8 +81,9 @@ export default function CompleteProfile() {
       if (dateNaissance === null) return setError('Cette date ne semble pas correcte. Exemple : 14 03 1958.');
       if (dateNaissance > adultBirthLimit()) return setError('Il faut avoir au moins 18 ans pour vous inscrire.');
     }
-    if (step === 2 && (rue.trim() === '' || codePostal.trim() === '' || localite.trim() === ''))
+    if (step === 2 && (rue.trim() === '' || codePostal === '' || localite.trim() === ''))
       return setError('Indiquez la rue, le code postal et la localité.');
+    if (step === 2 && !POSTAL_CODE.test(codePostal)) return setError('Le code postal a 4 ou 5 chiffres, par exemple 1480.');
     if (step === STEPS - 1) return finish(true);
     setStep(step + 1);
   };
@@ -191,8 +193,10 @@ export default function CompleteProfile() {
               label="Code postal"
               value={codePostal}
               onChangeText={(value) => {
-                setCodePostal(value);
-                if (value.length === 4) localiteInput.current?.focus();
+                const digits = value.replace(/\D/g, '');
+                setCodePostal(digits);
+                // A Belgian code has 4 digits and a French one 5: only a full French code moves on by itself.
+                if (digits.length === 5) localiteInput.current?.focus();
               }}
               keyboardType="number-pad"
               maxLength={5}

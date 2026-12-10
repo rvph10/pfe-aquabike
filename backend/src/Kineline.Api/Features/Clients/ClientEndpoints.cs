@@ -265,9 +265,13 @@ public static class ClientEndpoints
             return ApiProblem.Create(StatusCodes.Status409Conflict, ErrorCodes.EmailTaken, "Cette adresse email est déjà utilisée.");
         }
 
+        if (!PhoneNumbers.TryNormalize(request.Telephone, out var telephone))
+        {
+            return PhoneNumbers.Invalid();
+        }
         user.Nom = request.Nom.Trim();
         user.Prenom = request.Prenom.Trim();
-        user.PhoneNumber = string.IsNullOrWhiteSpace(request.Telephone) ? null : request.Telephone.Trim();
+        user.PhoneNumber = telephone;
         user.Client!.DateNaissance = request.DateNaissance;
         user.Client.Adresse = request.Adresse.Trim();
         if (email != user.Email)
@@ -401,9 +405,13 @@ public static class ClientEndpoints
             EmailConfirmed = email is not null,
             CreeLe = time.GetUtcNow(),
         };
+        if (!PhoneNumbers.TryNormalize(request.Telephone, out var telephone))
+        {
+            return PhoneNumbers.Invalid();
+        }
         user.Nom = request.Nom.Trim();
         user.Prenom = request.Prenom.Trim();
-        user.PhoneNumber = string.IsNullOrWhiteSpace(request.Telephone) ? null : request.Telephone.Trim();
+        user.PhoneNumber = telephone;
         user.Client = new Client
         {
             DateInscription = today,

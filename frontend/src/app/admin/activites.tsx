@@ -9,11 +9,13 @@ import { Choices } from '../../components/Choices';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { FormuleForm } from '../../components/FormuleForm';
 import { LinkButton } from '../../components/LinkButton';
+import { NumberField } from '../../components/NumberField';
 import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
 import { StaffLayout } from '../../components/StaffLayout';
 import { Tag } from '../../components/Tag';
 import { TextField } from '../../components/TextField';
+import { TimeField } from '../../components/TimeField';
 import { isActive } from '../../components/isActive';
 import { colors, fonts, sizes, space } from '../../theme';
 import { dayOf, formatLongDay, formatTime } from '../../utils/dates';
@@ -43,6 +45,10 @@ const days = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dima
 // Below this width the slot panel goes under the week instead of beside it.
 const SIDE_PANEL = 1200;
 const dayChoices = days.map((label, index) => ({ key: index + 1, label: label.slice(0, 3) }));
+// The usual lengths of a class; "Autre" (key 0) opens a number field.
+const DURATIONS = [30, 45, 60, 90];
+const durationChoices = [...DURATIONS.map((minutes) => ({ key: minutes, label: `${minutes} min` })), { key: 0, label: 'Autre' }];
+
 const delayChoices = [
   { key: 0, label: 'Le jour même' },
   { key: 1, label: 'La veille' },
@@ -54,19 +60,18 @@ function showTime(time: string): string {
   return time.slice(0, 5).replace(':', 'h');
 }
 
-// Accepts "18:30" or "18h30"; null when it is not a time.
-function parseTime(text: string): string | null {
-  const match = /^(\d{1,2})\s*[:hH]\s*(\d{2})$/.exec(text.trim());
-  if (match === null) return null;
-  const [hours, minutes] = [Number(match[1]), Number(match[2])];
-  if (hours > 23 || minutes > 59) return null;
-  return `${String(hours).padStart(2, '0')}:${match[2]}:00`;
+function dayBefore(jours: number): string {
+  return jours === 0 ? 'le jour même' : jours === 1 ? 'la veille' : `${jours} jours avant`;
 }
 
 function deadlineLabel(creneau: Pick<Creneau, 'joursAvantLimite' | 'heureLimite'>): string {
-  const when =
-    creneau.joursAvantLimite === 0 ? 'le jour même' : creneau.joursAvantLimite === 1 ? 'la veille' : `${creneau.joursAvantLimite} jours avant`;
-  return `Annulation jusqu'à ${showTime(creneau.heureLimite)} ${when}`;
+  return `Annulation jusqu'à ${showTime(creneau.heureLimite)} ${dayBefore(creneau.joursAvantLimite)}`;
+}
+
+// The rule being typed, in the words the client will read. `heure` is "20:00" from the time field.
+function DeadlinePreview({ jours, heure }: { jours: number; heure: string }) {
+  if (heure === '') return null;
+  return <Text style={styles.small}>{`Les clients pourront annuler gratuitement jusqu'à ${dayBefore(jours)} à ${showTime(heure)}.`}</Text>;
 }
 
 // B6 (UC20): the admin manages activities and their weekly slots.
@@ -297,6 +302,7 @@ function ActiviteForm({
   const [description, setDescription] = useState(activite?.description ?? '');
   const [capacite, setCapacite] = useState(String(activite?.capacite ?? 16));
   const [duree, setDuree] = useState(String(activite?.dureeMinutes ?? 45));
+  const [otherDuration, setOtherDuration] = useState(activite !== undefined && !DURATIONS.includes(activite.dureeMinutes));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string>();
   const [sending, setSending] = useState(false);
@@ -334,14 +340,29 @@ function ActiviteForm({
       </Text>
       <TextField onSubmitEditing={save} label="Nom" value={nom} onChangeText={setNom} maxLength={60} error={errors.nom} />
       <TextField onSubmitEditing={save} label="Description (facultatif)" value={description} onChangeText={setDescription} maxLength={500} />
-      <View style={styles.row}>
-        <View style={styles.cell}>
-          <TextField onSubmitEditing={save} label="Places par séance" value={capacite} onChangeText={setCapacite} keyboardType="number-pad" error={errors.capacite} />
-        </View>
-        <View style={styles.cell}>
-          <TextField onSubmitEditing={save} label="Durée (minutes)" value={duree} onChangeText={setDuree} keyboardType="number-pad" error={errors.duree} />
-        </View>
-      </View>
+      <NumberField
+        label="Places par séance"
+        value={capacite}
+        onChange={setCapacite}
+        min={1}
+        max={100}
+        unit="places"
+        onSubmitEditing={save}
+        error={errors.capacite}
+      />
+      <Choices
+        label="Durée d'une séance"
+        choices={durationChoices}
+        value={otherDuration ? 0 : Number(duree)}
+        onChange={(minutes) => {
+          setOtherDuration(minutes === 0);
+          if (minutes !== 0) setDuree(String(minutes));
+        }}
+        error={otherDuration ? undefined : errors.duree}
+      />
+      {otherDuration && (
+        <NumberField label="Autre durée" value={duree} onChange={setDuree} min={15} max={240} unit="minutes" onSubmitEditing={save} error={errors.duree} />
+      )}
       {formError !== undefined && (
         <Text role="alert" style={styles.error}>
           {formError}
@@ -624,17 +645,17 @@ function StopConfirm({
 
 function DeadlineForm({ creneau, onCancel, onSaved }: { creneau: Creneau; onCancel: () => void; onSaved: () => void }) {
   const [joursAvant, setJoursAvant] = useState(creneau.joursAvantLimite);
-  const [heure, setHeure] = useState(showTime(creneau.heureLimite));
+  const [heure, setHeure] = useState(creneau.heureLimite.slice(0, 5));
   const [error, setError] = useState<string>();
   const [sending, setSending] = useState(false);
 
   const save = async () => {
     if (sending) return;
-    const heureLimite = parseTime(heure);
-    if (heureLimite === null) {
-      setError('Indiquez une heure, par exemple 12h00.');
+    if (heure === '') {
+      setError("Indiquez l'heure limite.");
       return;
     }
+    const heureLimite = `${heure}:00`;
     setSending(true);
     setError(undefined);
     try {
@@ -652,7 +673,8 @@ function DeadlineForm({ creneau, onCancel, onSaved }: { creneau: Creneau; onCanc
         {days[creneau.jourSemaine - 1]} · {showTime(creneau.heureDebut)}
       </Text>
       <Choices label="Annulation possible jusqu'à" choices={delayChoices} value={joursAvant} onChange={setJoursAvant} />
-      <TextField onSubmitEditing={save} label="Heure limite" value={heure} onChangeText={setHeure} placeholder="12h00" error={error} />
+      <TimeField label="Heure limite" value={heure} onChange={setHeure} onSubmitEditing={save} error={error} />
+      <DeadlinePreview jours={joursAvant} heure={heure} />
       <View style={styles.row}>
         <View style={styles.cell}>
           <Button label="Enregistrer le délai" loading={sending} onPress={save} />
@@ -669,7 +691,7 @@ function CreneauForm({ activiteId, onCancel, onSaved }: { activiteId: number; on
   const [jour, setJour] = useState<number>();
   const [debut, setDebut] = useState('');
   const [joursAvant, setJoursAvant] = useState(1);
-  const [limite, setLimite] = useState('20h00');
+  const [limite, setLimite] = useState('20:00');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string>();
   const [sending, setSending] = useState(false);
@@ -677,11 +699,9 @@ function CreneauForm({ activiteId, onCancel, onSaved }: { activiteId: number; on
   const save = async () => {
     if (sending) return;
     const found: Record<string, string> = {};
-    const heureDebut = parseTime(debut);
-    const heureLimite = parseTime(limite);
     if (jour === undefined) found.jour = 'Choisissez le jour.';
-    if (heureDebut === null) found.debut = 'Indiquez une heure, par exemple 18h30.';
-    if (heureLimite === null) found.limite = 'Indiquez une heure, par exemple 20h00.';
+    if (debut === '') found.debut = "Indiquez l'heure de début.";
+    if (limite === '') found.limite = "Indiquez l'heure limite.";
     setErrors(found);
     setFormError(undefined);
     if (Object.keys(found).length > 0) return;
@@ -690,7 +710,7 @@ function CreneauForm({ activiteId, onCancel, onSaved }: { activiteId: number; on
     try {
       await api(`/activites/${activiteId}/creneaux`, {
         method: 'POST',
-        body: { jourSemaine: jour, heureDebut, joursAvantLimite: joursAvant, heureLimite },
+        body: { jourSemaine: jour, heureDebut: `${debut}:00`, joursAvantLimite: joursAvant, heureLimite: `${limite}:00` },
       });
       onSaved();
     } catch (failure) {
@@ -705,9 +725,10 @@ function CreneauForm({ activiteId, onCancel, onSaved }: { activiteId: number; on
         Nouveau créneau
       </Text>
       <Choices label="Jour" choices={dayChoices} value={jour} onChange={setJour} error={errors.jour} />
-      <TextField onSubmitEditing={save} label="Heure de début" value={debut} onChangeText={setDebut} placeholder="18h30" error={errors.debut} />
+      <TimeField label="Heure de début" value={debut} onChange={setDebut} onSubmitEditing={save} error={errors.debut} />
       <Choices label="Annulation possible jusqu'à" choices={delayChoices} value={joursAvant} onChange={setJoursAvant} />
-      <TextField onSubmitEditing={save} label="Heure limite" value={limite} onChangeText={setLimite} placeholder="20h00" error={errors.limite} />
+      <TimeField label="Heure limite" value={limite} onChange={setLimite} onSubmitEditing={save} error={errors.limite} />
+      <DeadlinePreview jours={joursAvant} heure={limite} />
       {formError !== undefined && (
         <Text role="alert" style={styles.error}>
           {formError}

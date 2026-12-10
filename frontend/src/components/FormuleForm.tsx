@@ -3,9 +3,12 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { api, ApiError } from '../api/client';
 import { colors, fonts, space } from '../theme';
+import { centsOf, formatAmount } from '../utils/prices';
 import { Button } from './Button';
 import { Choices } from './Choices';
 import { LinkButton } from './LinkButton';
+import { MoneyField } from './MoneyField';
+import { NumberField } from './NumberField';
 import { TextField } from './TextField';
 
 export type ActiviteChoix = { id: number; nom: string; actif: boolean };
@@ -43,38 +46,43 @@ export function FormuleForm({
 }) {
   const [activiteId, setActiviteId] = useState(formule?.activiteId ?? activite?.id);
   const [nom, setNom] = useState(formule?.nom ?? '');
+  // A new pass is named after its sessions and validity until the admin types a name of their own.
+  const [nameTyped, setNameTyped] = useState(formule !== undefined);
   const [illimite, setIllimite] = useState(formule !== undefined && formule.nbSeances === null ? 1 : 0);
   const [nbSeances, setNbSeances] = useState(formule?.nbSeances?.toString() ?? '');
   const [validite, setValidite] = useState(formule?.validiteSemaines.toString() ?? '');
-  const [prix, setPrix] = useState(formule?.prix.toString().replace('.', ',') ?? '');
+  const [prix, setPrix] = useState(formule === undefined ? '' : formatAmount(Math.round(formule.prix * 100)));
   const [essai, setEssai] = useState(formule?.estEssai ? 1 : 0);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [formError, setFormError] = useState<string>();
   const [sending, setSending] = useState(false);
+
+  const suggested = suggestName(illimite === 1 ? null : Number(nbSeances), Number(validite));
 
   const save = async () => {
     if (sending) return;
     const found: Record<string, string> = {};
     const seances = Number(nbSeances);
     const semaines = Number(validite);
-    const euros = Number(prix.trim().replace(',', '.'));
+    const cents = centsOf(prix);
+    const name = nameTyped ? nom.trim() : suggested;
     if (activiteId === undefined) found.activite = "Choisissez l'activité.";
-    if (nom.trim() === '') found.nom = 'Indiquez le nom, par exemple « 10 séances ».';
+    if (name === '') found.nom = 'Indiquez le nom, par exemple « 10 séances · 12 semaines ».';
     if (illimite === 0 && (!Number.isInteger(seances) || seances < 1 || seances > 500))
       found.nbSeances = 'Entre 1 et 500 séances.';
     if (!Number.isInteger(semaines) || semaines < 1 || semaines > 156) found.validite = 'Entre 1 et 156 semaines.';
-    if (prix.trim() === '' || Number.isNaN(euros) || euros < 0.5 || euros > 10000) found.prix = 'Indiquez un prix d\'au moins 0,50 €, par exemple 120 ou 12,50.';
+    if (cents === null || cents < 50 || cents > 1_000_000) found.prix = 'Indiquez un prix de 0,50 à 10 000 €, par exemple 120 ou 12,50.';
     setErrors(found);
     setFormError(undefined);
-    if (Object.keys(found).length > 0 || activiteId === undefined) return;
+    if (Object.keys(found).length > 0 || activiteId === undefined || cents === null) return;
 
     setSending(true);
     const body = {
       activiteId,
-      nom: nom.trim(),
+      nom: name,
       nbSeances: illimite === 1 ? null : seances,
       validiteSemaines: semaines,
-      prix: Math.round(euros * 100) / 100,
+      prix: cents / 100,
       estEssai: essai === 1,
     };
     try {
@@ -103,7 +111,18 @@ export function FormuleForm({
           error={errors.activite}
         />
       )}
-      <TextField onSubmitEditing={save} label="Nom" value={nom} onChangeText={setNom} maxLength={80} placeholder="10 séances" error={errors.nom} />
+      <TextField
+        label="Nom"
+        value={nameTyped ? nom : suggested}
+        onChangeText={(text) => {
+          setNameTyped(true);
+          setNom(text);
+        }}
+        maxLength={80}
+        placeholder="Rempli d'après les séances et la validité"
+        onSubmitEditing={save}
+        error={errors.nom}
+      />
       <Choices
         label="Nombre de séances"
         choices={[
@@ -116,14 +135,33 @@ export function FormuleForm({
       <View style={styles.fields}>
         {illimite === 0 && (
           <View style={styles.cell}>
-            <TextField onSubmitEditing={save} label="Séances" value={nbSeances} onChangeText={setNbSeances} keyboardType="number-pad" error={errors.nbSeances} />
+            <NumberField
+              label="Séances"
+              value={nbSeances}
+              onChange={setNbSeances}
+              min={1}
+              max={500}
+              unit="séances"
+              onSubmitEditing={save}
+              error={errors.nbSeances}
+            />
           </View>
         )}
         <View style={styles.cell}>
-          <TextField onSubmitEditing={save} label="Validité (semaines)" value={validite} onChangeText={setValidite} keyboardType="number-pad" error={errors.validite} />
+          <NumberField
+            label="Validité"
+            value={validite}
+            onChange={setValidite}
+            min={1}
+            max={156}
+            unit="semaines"
+            hint={aboutMonths(Number(validite))}
+            onSubmitEditing={save}
+            error={errors.validite}
+          />
         </View>
         <View style={styles.cell}>
-          <TextField onSubmitEditing={save} label="Prix (€)" value={prix} onChangeText={setPrix} keyboardType="decimal-pad" error={errors.prix} />
+          <MoneyField label="Prix" value={prix} onChange={setPrix} onSubmitEditing={save} error={errors.prix} />
         </View>
       </View>
       <Choices
@@ -150,6 +188,21 @@ export function FormuleForm({
       </View>
     </View>
   );
+}
+
+// "20 séances · 17 semaines": the name says the same validity as the card, '' until both are known.
+function suggestName(seances: number | null, semaines: number): string {
+  if (semaines < 1 || (seances !== null && seances < 1)) return '';
+  const weeks = `${semaines} ${semaines === 1 ? 'semaine' : 'semaines'}`;
+  return seances === null ? `Illimité · ${weeks}` : `${seances} ${seances === 1 ? 'séance' : 'séances'} · ${weeks}`;
+}
+
+// The validity in the unit clients think in, from 4 weeks: 17 weeks is "soit environ 4 mois".
+function aboutMonths(weeks: number): string | undefined {
+  if (weeks < 4) return undefined;
+  const months = Math.round((weeks * 7) / 30.44);
+  if (months % 12 === 0) return `soit environ ${months / 12} ${months === 12 ? 'an' : 'ans'}`;
+  return `soit environ ${months} mois`;
 }
 
 const styles = StyleSheet.create({

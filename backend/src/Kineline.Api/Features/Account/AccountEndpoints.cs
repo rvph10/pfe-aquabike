@@ -85,9 +85,13 @@ public static class AccountEndpoints
                 "Ces informations se modifient à l'accueil.");
         }
 
+        if (!PhoneNumbers.TryNormalize(request.Telephone, out var telephone))
+        {
+            return PhoneNumbers.Invalid();
+        }
         user.Nom = request.Nom.Trim();
         user.Prenom = request.Prenom.Trim();
-        user.PhoneNumber = string.IsNullOrWhiteSpace(request.Telephone) ? null : request.Telephone.Trim();
+        user.PhoneNumber = telephone;
         user.Client = new Client
         {
             DateInscription = today,
@@ -106,8 +110,12 @@ public static class AccountEndpoints
         CancellationToken ct)
     {
         var id = Guid.Parse(users.GetUserId(principal)!);
+        if (!PhoneNumbers.TryNormalize(request.Telephone, out var telephone))
+        {
+            return PhoneNumbers.Invalid();
+        }
         var user = await db.Users.FirstAsync(u => u.Id == id, ct);
-        user.PhoneNumber = string.IsNullOrWhiteSpace(request.Telephone) ? null : request.Telephone.Trim();
+        user.PhoneNumber = telephone;
         await db.SaveChangesAsync(ct);
         return TypedResults.NoContent();
     }

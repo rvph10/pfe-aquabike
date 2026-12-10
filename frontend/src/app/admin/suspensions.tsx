@@ -6,11 +6,11 @@ import { api, ApiError, apiBlob } from '../../api/client';
 import { Button } from '../../components/Button';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { LinkButton } from '../../components/LinkButton';
+import { NumberField } from '../../components/NumberField';
 import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
 import { StaffLayout } from '../../components/StaffLayout';
 import { Tag } from '../../components/Tag';
-import { TextField } from '../../components/TextField';
 import { Title } from '../../components/Title';
 import { colors, fonts, sizes, space } from '../../theme';
 import { Day, dayOf, extendedEnd, formatRange, formatShortDate, formatTime, MAX_EXTENSION_WEEKS, toLongDate } from '../../utils/dates';
@@ -323,15 +323,7 @@ function Review({ demande, onDecided }: { demande: Demande; onDecided: (id: numb
               </Text>
             </View>
           )}
-          <TextField
-            label="Durée accordée (semaines)"
-            value={weeks}
-            onChangeText={setWeeks}
-            keyboardType="number-pad"
-            inputMode="numeric"
-            maxLength={2}
-            error={weeksError}
-          />
+          <NumberField label="Durée accordée" value={weeks} onChange={setWeeks} min={1} max={MAX_EXTENSION_WEEKS} unit="semaines" error={weeksError} />
           <Text style={styles.small}>Le certificat est supprimé dès la décision. Le client est prévenu par email s'il en a un.</Text>
         </View>
       </View>

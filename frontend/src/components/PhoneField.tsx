@@ -1,39 +1,8 @@
-import Ionicons from '@expo/vector-icons/Ionicons';
 import { useState } from 'react';
-import { FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { colors, fonts, radius, space, textSize } from '../theme';
-
-// The centre's clients live in Belgium or just across a border: the list stays short.
-const COUNTRIES = [
-  { code: 'BE', name: 'Belgique', dial: '+32' },
-  { code: 'FR', name: 'France', dial: '+33' },
-  { code: 'NL', name: 'Pays-Bas', dial: '+31' },
-  { code: 'LU', name: 'Luxembourg', dial: '+352' },
-  { code: 'DE', name: 'Allemagne', dial: '+49' },
-  { code: 'GB', name: 'Royaume-Uni', dial: '+44' },
-  { code: 'CH', name: 'Suisse', dial: '+41' },
-  { code: 'ES', name: 'Espagne', dial: '+34' },
-  { code: 'IT', name: 'Italie', dial: '+39' },
-  { code: 'PT', name: 'Portugal', dial: '+351' },
-];
-
-type Country = (typeof COUNTRIES)[number];
-
-// A stored number is "+32 470123456"; an older one typed by hand ("0470 12 34 56") is read as Belgian.
-function split(value: string): { country: Country; national: string } {
-  const compact = value.replace(/[\s./-]/g, '');
-  const country = [...COUNTRIES].sort((a, b) => b.dial.length - a.dial.length).find((c) => compact.startsWith(c.dial));
-  if (country !== undefined) return { country, national: compact.slice(country.dial.length) };
-  return { country: COUNTRIES[0], national: compact.replace(/^0/, '') };
-}
-
-// The number with its country code, "" while empty. The leading 0 of a national number is dropped, as in "+32 470…".
-function join(country: Country, national: string): string {
-  const digits = national.replace(/\D/g, '').replace(/^0/, '');
-  return digits === '' ? '' : `${country.dial} ${digits}`;
-}
+import { colors, fonts, sizes, space, textSize } from '../theme';
+import { COUNTRIES, join, split, typed } from '../utils/phone';
 
 type Props = {
   label: string;
@@ -41,47 +10,69 @@ type Props = {
   onChange: (value: string) => void;
   autoFocus?: boolean;
   error?: string;
+  onSubmitEditing?: () => void;
 };
 
-// The app's phone field: the country code chosen in a list, Belgium first, then the number on the phone pad.
-export function PhoneField({ label, value, onChange, autoFocus, error }: Props) {
+// The website's phone field: the country code in the browser's own list, Belgium first, then the number. It gives
+// the same "+32 470123456" as the app's field.
+export function PhoneField({ label, value, onChange, autoFocus, error, onSubmitEditing }: Props) {
   const initial = split(value);
   const [country, setCountry] = useState(initial.country);
   const [national, setNational] = useState(initial.national);
-  const [picking, setPicking] = useState(false);
   const [focused, setFocused] = useState(false);
-  const { bottom } = useSafeAreaInsets();
 
   return (
     <View style={styles.container}>
       <Text style={styles.label}>{label}</Text>
-      <View style={[styles.field, focused && styles.focused, error !== undefined && styles.invalid]}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Indicatif ${country.name} ${country.dial}, changer de pays`}
-          onPress={() => setPicking(true)}
-          style={({ pressed }) => [styles.country, pressed && styles.pressed]}
+      <View style={[styles.box, focused && styles.focused, error !== undefined && styles.invalid]}>
+        <select
+          aria-label={`${label} : pays`}
+          value={country.code}
+          onChange={(event) => {
+            const chosen = COUNTRIES.find((item) => item.code === event.target.value) ?? COUNTRIES[0];
+            setCountry(chosen);
+            onChange(join(chosen, national));
+          }}
+          onFocus={() => setFocused(true)}
+          onBlur={() => setFocused(false)}
+          style={{
+            height: '100%',
+            padding: `0 ${space.s}px 0 ${space.l}px`,
+            border: 'none',
+            borderRight: `${sizes.border}px solid ${colors.border}`,
+            borderRadius: 0,
+            outline: 'none',
+            backgroundColor: colors.surface,
+            fontFamily: fonts.regular,
+            fontSize: textSize.body,
+            color: colors.text,
+          }}
         >
-          <Text style={styles.code}>{country.code}</Text>
-          <Text style={styles.dial}>{country.dial}</Text>
-          <Ionicons name="chevron-down" size={16} color={colors.muted} />
-        </Pressable>
+          {COUNTRIES.map((item) => (
+            <option key={item.code} value={item.code}>
+              {`${item.code} ${item.dial}`}
+            </option>
+          ))}
+        </select>
         <TextInput
           accessibilityLabel={label}
           value={national}
           onChangeText={(text) => {
-            setNational(text);
-            onChange(join(country, text));
+            const read = typed(country, text);
+            const digits = read.national.replace(/[^\d\s]/g, '');
+            setCountry(read.country);
+            setNational(digits);
+            onChange(join(read.country, digits));
           }}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
+          onSubmitEditing={onSubmitEditing}
           autoFocus={autoFocus}
           keyboardType="phone-pad"
+          inputMode="tel"
           autoComplete="tel-national"
-          textContentType="telephoneNumber"
           placeholder={country.code === 'BE' ? '470 12 34 56' : 'Numéro'}
           placeholderTextColor={colors.muted}
-          selectionColor={colors.primary}
           style={styles.input}
         />
       </View>
@@ -90,39 +81,6 @@ export function PhoneField({ label, value, onChange, autoFocus, error }: Props) 
           {error}
         </Text>
       )}
-
-      <Modal visible={picking} animationType="slide" presentationStyle="pageSheet" onRequestClose={() => setPicking(false)}>
-        <View style={[styles.sheet, { paddingBottom: bottom }]}>
-          <View style={styles.sheetHeader}>
-            <Text role="heading" style={styles.sheetTitle}>
-              Pays
-            </Text>
-            <Pressable accessibilityRole="button" hitSlop={space.m} onPress={() => setPicking(false)}>
-              <Text style={styles.sheetClose}>Fermer</Text>
-            </Pressable>
-          </View>
-          <FlatList
-            data={COUNTRIES}
-            keyExtractor={(item) => item.code}
-            renderItem={({ item }) => (
-              <Pressable
-                accessibilityRole="button"
-                aria-selected={item.code === country.code}
-                onPress={() => {
-                  setCountry(item);
-                  onChange(join(item, national));
-                  setPicking(false);
-                }}
-                style={({ pressed }) => [styles.option, pressed && styles.pressed]}
-              >
-                <Text style={styles.optionName}>{item.name}</Text>
-                <Text style={styles.optionDial}>{item.dial}</Text>
-                {item.code === country.code && <Ionicons name="checkmark" size={22} color={colors.primary} />}
-              </Pressable>
-            )}
-          />
-        </View>
-      </Modal>
     </View>
   );
 }
@@ -133,98 +91,44 @@ const styles = StyleSheet.create({
   },
   label: {
     fontFamily: fonts.semibold,
-    fontSize: 14,
-    color: colors.text,
+    fontSize: textSize.small,
+    color: colors.primary,
   },
-  field: {
-    minHeight: 54,
+  // The border and the focus contour are on the box, around both the country and the number.
+  box: {
+    height: sizes.control,
     flexDirection: 'row',
-    alignItems: 'stretch',
-    borderWidth: 2,
-    borderColor: 'transparent',
-    borderRadius: radius.m,
-    backgroundColor: colors.surfaceAlt,
+    alignItems: 'center',
+    borderWidth: sizes.border,
+    borderColor: colors.muted,
+    backgroundColor: colors.surface,
+    outlineStyle: 'solid',
+    outlineWidth: 0,
   },
   focused: {
     borderColor: colors.primary,
-    backgroundColor: colors.surface,
+    outlineWidth: sizes.focus,
+    outlineColor: colors.primary,
+    outlineOffset: -sizes.focus,
   },
   invalid: {
     borderColor: colors.error,
-  },
-  country: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.xs,
-    paddingHorizontal: space.m,
-    borderRightWidth: StyleSheet.hairlineWidth,
-    borderRightColor: colors.border,
-  },
-  pressed: {
-    opacity: 0.6,
-  },
-  code: {
-    fontFamily: fonts.semibold,
-    fontSize: textSize.small,
-    color: colors.muted,
-  },
-  dial: {
-    fontFamily: fonts.semibold,
-    fontSize: 17,
-    color: colors.text,
+    outlineColor: colors.error,
   },
   input: {
     flex: 1,
-    paddingHorizontal: space.m,
+    minWidth: 0,
+    height: '100%',
+    paddingHorizontal: space.l,
     fontFamily: fonts.regular,
-    fontSize: 17,
+    fontSize: textSize.body,
     color: colors.text,
+    outlineStyle: 'solid',
+    outlineWidth: 0,
   },
   error: {
     fontFamily: fonts.regular,
-    fontSize: 14,
+    fontSize: textSize.small,
     color: colors.error,
-  },
-  sheet: {
-    flex: 1,
-    backgroundColor: colors.surface,
-  },
-  sheetHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    padding: space.l,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-  },
-  sheetTitle: {
-    fontFamily: fonts.bold,
-    fontSize: 18,
-    color: colors.text,
-  },
-  sheetClose: {
-    fontFamily: fonts.semibold,
-    fontSize: 16,
-    color: colors.primary,
-  },
-  option: {
-    minHeight: 56,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.m,
-    paddingHorizontal: space.l,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.border,
-  },
-  optionName: {
-    flex: 1,
-    fontFamily: fonts.regular,
-    fontSize: 17,
-    color: colors.text,
-  },
-  optionDial: {
-    fontFamily: fonts.semibold,
-    fontSize: 16,
-    color: colors.muted,
   },
 });

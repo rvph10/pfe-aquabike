@@ -8,7 +8,7 @@ import { Button } from '../../../components/Button';
 import { CartButtonSpacer } from '../../../components/CartButton';
 import { LinkButton } from '../../../components/LinkButton';
 import { Paragraph } from '../../../components/Paragraph';
-import { TextField } from '../../../components/TextField';
+import { PhoneField } from '../../../components/PhoneField';
 import { Title } from '../../../components/Title';
 import { colors, fonts, sizes, space } from '../../../theme';
 import { toLongDate } from '../../../utils/dates';
@@ -128,17 +128,7 @@ function PhoneRow({ telephone, onSaved }: { telephone: string | null; onSaved: (
 
   return (
     <View style={[styles.row, styles.form]}>
-      <TextField
-        label="Téléphone (facultatif)"
-        onSubmitEditing={save}
-        value={value}
-        onChangeText={setValue}
-        keyboardType="phone-pad"
-        autoComplete="tel"
-        textContentType="telephoneNumber"
-        autoFocus
-        error={error}
-      />
+      <PhoneField label="Téléphone (facultatif)" value={value} onChange={setValue} onSubmitEditing={save} autoFocus error={error} />
       <View style={styles.buttons}>
         <View style={styles.action}>
           <Button label="Enregistrer" onPress={save} loading={saving} />

@@ -16,7 +16,7 @@ import { StaffLayout } from '../../components/StaffLayout';
 import { Tag } from '../../components/Tag';
 import { TextField } from '../../components/TextField';
 import { isActive } from '../../components/isActive';
-import { colors, fonts, sizes, space } from '../../theme';
+import { colors, fonts, sizes, space, textSize } from '../../theme';
 import { addDays, Day, dayOf, formatDeadline, formatLongDay, formatShortDate, formatTime, isNow, today, toLongDate } from '../../utils/dates';
 
 // Four and a half rows of 80 px: the cut row shows that the list scrolls.
@@ -34,6 +34,7 @@ type SeanceDuJour = {
   capacite: number;
   inscrits: number;
   pointes: number;
+  enAttente: number;
   annulee: boolean;
 };
 
@@ -76,6 +77,12 @@ type SeancePresences = {
   inscrits: Inscrit[];
   attente: ClientEnAttente[];
 };
+
+type SeanceMenacee = { id: number; activite: string; debut: string; inscrits: number; requis: number; echeance: string; relancee: boolean };
+
+type PlaceProposee = { seanceId: number; activite: string; debut: string; nom: string; prenom: string; expireLe: string };
+
+type ATraiter = { menacees: SeanceMenacee[]; placesProposees: PlaceProposee[] };
 
 // The session to open first: the one going on, else the next one, else the last one of the day.
 function defaultSeance(seances: SeanceDuJour[]): number | undefined {
@@ -180,8 +187,7 @@ export default function Aujourdhui() {
           <Text style={[styles.seanceTime, done && styles.seanceTimeDone, chosen && styles.onDark]}>
             {formatTime(seance.debut)} – {formatTime(seance.fin)}
           </Text>
-          {current && <Tag label="En cours" />}
-          {seance.annulee && <Tag label="Annulée" tone="neutral" />}
+          <Tag label={statusOf(seance)} tone={current ? 'accent' : 'neutral'} />
         </View>
         <Tag label={seance.activite} tone="soft" />
         {!seance.annulee && (
@@ -197,12 +203,33 @@ export default function Aujourdhui() {
     <StaffLayout active="aujourdhui">
       <PageHeader title={day === today() ? "Aujourd'hui" : formatLongDay(day)}>
         {day === today() && <Paragraph>{formatLongDay(day)}</Paragraph>}
-        <View style={styles.dayNav}>
-          <LinkButton label="Jour précédent" onPress={() => showDay(addDays(day, -1))} />
-          {day !== today() && <LinkButton label="Revenir à aujourd'hui" onPress={() => showDay(today())} />}
-          <LinkButton label="Jour suivant" onPress={() => showDay(addDays(day, 1))} />
+        <View role="group" accessibilityLabel="Choisir le jour" style={styles.daySwitch}>
+          {[
+            { label: '‹ Précédent', target: addDays(day, -1), name: 'Jour précédent' },
+            { label: "Aujourd'hui", target: today(), name: "Aujourd'hui" },
+            { label: 'Suivant ›', target: addDays(day, 1), name: 'Jour suivant' },
+          ].map((item) => {
+            const current = item.target === day;
+            return (
+              <Pressable
+                key={item.label}
+                accessibilityRole="button"
+                accessibilityLabel={item.name}
+                aria-pressed={current}
+                onPress={() => showDay(item.target)}
+                style={(state) => [styles.dayButton, current ? styles.dayButtonOn : isActive(state) && styles.dayButtonHovered]}
+              >
+                <Text style={[styles.dayLabel, current && styles.onDark]}>{item.label}</Text>
+              </Pressable>
+            );
+          })}
         </View>
       </PageHeader>
+
+      <ToDo tick={tick} onOpen={(seanceDay, id) => {
+        if (seanceDay !== day) showDay(seanceDay);
+        setSelected(id);
+      }} />
 
       {jour === undefined ? (
         loadError === undefined ? (
@@ -216,7 +243,7 @@ export default function Aujourdhui() {
         <Paragraph>Aucune séance ce jour-là.</Paragraph>
       ) : (
         <>
-          {day === today() && <NowBanner seances={jour.seances} selected={selected} onOpen={setSelected} />}
+          <DayFigures day={day} seances={jour.seances} />
           <View style={styles.columns}>
             <ScrollView
               ref={listScroll}
@@ -275,26 +302,163 @@ function useRefresh(): number {
   return tick;
 }
 
-// What the desk needs first: the session going on, else the next one of the day. Pressed, it opens its sheet.
-// Hidden while that sheet is open: it would repeat it.
-function NowBanner({ seances, selected, onOpen }: { seances: SeanceDuJour[]; selected: number | undefined; onOpen: (id: number) => void }) {
-  const open = seances.filter((seance) => !seance.annulee);
-  const now = open.find(isNow);
-  const seance = now ?? open.find((item) => new Date(item.debut).getTime() > Date.now());
-  if (seance === undefined || seance.id === selected) return null;
+// "En cours", "Terminée", "Complète · 3 en attente" or "Dans 2 h": where each session of the day stands.
+function statusOf(seance: SeanceDuJour): string {
+  const now = Date.now();
+  if (seance.annulee) return 'Annulée';
+  if (new Date(seance.fin).getTime() <= now) return 'Terminée';
+  if (isNow(seance)) return 'En cours';
+  if (seance.inscrits >= seance.capacite) return seance.enAttente > 0 ? `Complète · ${seance.enAttente} en attente` : 'Complète';
+  const minutes = Math.round((new Date(seance.debut).getTime() - now) / 60_000);
+  if (dayOf(seance.debut) !== today()) return `${seance.capacite - seance.inscrits} places libres`;
+  return minutes < 60 ? `Dans ${minutes} min` : `Dans ${Math.floor(minutes / 60)} h`;
+}
 
-  const summary = `${seance.activite} · ${formatTime(seance.debut)} – ${formatTime(seance.fin)} · ${seance.inscrits} inscrits sur ${seance.capacite} · ${seance.pointes} pointés`;
+function plural(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+// Four figures of the day, above its sessions.
+function DayFigures({ day, seances }: { day: Day; seances: SeanceDuJour[] }) {
+  const now = Date.now();
+  const open = seances.filter((seance) => !seance.annulee);
+  const going = open.filter(isNow).length;
+  const over = open.filter((seance) => new Date(seance.fin).getTime() <= now).length;
+  const coming = open.length - going - over;
+  const inscrits = open.reduce((sum, seance) => sum + seance.inscrits, 0);
+  const places = open.reduce((sum, seance) => sum + seance.capacite, 0);
+  const started = open.filter((seance) => new Date(seance.debut).getTime() <= now && seance.inscrits > seance.pointes);
+  const toMark = started.reduce((sum, seance) => sum + seance.inscrits - seance.pointes, 0);
+  const waiting = open.filter((seance) => seance.enAttente > 0);
+  const waitingCount = waiting.reduce((sum, seance) => sum + seance.enAttente, 0);
+
+  const figures = [
+    {
+      label: 'Séances',
+      value: String(open.length),
+      foot: [going > 0 && `${going} en cours`, coming > 0 && `${coming} à venir`, over > 0 && plural(over, 'terminée', 'terminées')]
+        .filter(Boolean)
+        .join(' · '),
+    },
+    { label: 'Inscrits', value: String(inscrits), foot: `sur ${plural(places, 'place', 'places')}`, fill: places === 0 ? 0 : inscrits / places },
+    {
+      label: 'Présences à noter',
+      value: String(toMark),
+      foot:
+        day > today()
+          ? 'Elles se notent le jour de la séance'
+          : started.length === 1
+            ? `dans la séance de ${formatTime(started[0].debut)}`
+            : started.length > 1
+              ? `dans ${started.length} séances`
+              : 'Tout est noté',
+    },
+    {
+      label: "Liste d'attente",
+      value: String(waitingCount),
+      foot:
+        waiting.length === 1
+          ? `pour la séance de ${formatTime(waiting[0].debut)}${waiting[0].inscrits >= waiting[0].capacite ? ', complète' : ''}`
+          : waiting.length > 1
+            ? `sur ${waiting.length} séances`
+            : "Personne n'attend",
+    },
+  ];
+
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={`${now === undefined ? 'Prochaine séance' : 'Séance en cours'} : ${summary}. Ouvrir la feuille de présence`}
-      onPress={() => onOpen(seance.id)}
-      style={(state) => [styles.banner, isActive(state) && styles.bannerActive]}
-    >
-      <Tag label={now === undefined ? 'Prochaine séance' : 'En cours'} />
-      <Text style={styles.bannerText}>{summary}</Text>
-      <Text style={styles.bannerLink}>Feuille de présence →</Text>
-    </Pressable>
+    <View role="list" style={styles.figures}>
+      {figures.map((figure) => (
+        <View key={figure.label} role="listitem" style={styles.figure}>
+          <Text style={styles.figureLabel}>{figure.label}</Text>
+          <Text style={styles.figureValue}>{figure.value}</Text>
+          {figure.fill !== undefined && (
+            <View style={styles.bar}>
+              <View style={[styles.barFill, { width: `${Math.round(figure.fill * 100)}%` }]} />
+            </View>
+          )}
+          {figure.foot !== '' && <Text style={styles.small}>{figure.foot}</Text>}
+        </View>
+      ))}
+    </View>
+  );
+}
+
+// "à 14h30" today, "mer. 9 déc. à 20h00" another day.
+function when(instant: string): string {
+  return dayOf(instant) === today() ? `à ${formatTime(instant)}` : `le ${formatDeadline(instant)}`;
+}
+
+// What the desk should follow up now, whatever day it shows: requests to check, small sessions about to be
+// cancelled, places offered to the waiting list. Hidden when there is nothing.
+function ToDo({ tick, onOpen }: { tick: number; onOpen: (day: Day, seanceId: number) => void }) {
+  const { roles } = useAuth();
+  const router = useRouter();
+  const [todo, setTodo] = useState<ATraiter>();
+  const [demandes, setDemandes] = useState(0);
+  const reviews = isSecretariat(roles);
+
+  useFocusEffect(
+    useCallback(() => {
+      const controller = new AbortController();
+      // The day's sessions show their own errors: a failed call only leaves this list out.
+      api<ATraiter>('/presences/a-traiter', { signal: controller.signal }).then(setTodo, () => setTodo(undefined));
+      if (reviews) {
+        api<unknown[]>('/suspensions/demandes?traitees=false', { signal: controller.signal }).then(
+          (list) => setDemandes(list.length),
+          () => setDemandes(0),
+        );
+      }
+      return () => controller.abort();
+    }, [reviews, tick]),
+  );
+
+  const count = demandes + (todo?.menacees.length ?? 0) + (todo?.placesProposees.length ?? 0);
+  if (count === 0) return null;
+
+  return (
+    <View style={styles.todo}>
+      <View style={styles.todoHeading}>
+        <Text role="heading" style={styles.todoTitle}>
+          À traiter
+        </Text>
+        <Text style={styles.small}>{plural(count, 'point', 'points')}</Text>
+      </View>
+      {demandes > 0 && (
+        <View style={styles.todoRow}>
+          <Tag label="Demandes" tone="danger" />
+          <Text style={styles.todoWhat}>{plural(demandes, 'demande de suspension à examiner', 'demandes de suspension à examiner')}</Text>
+          <LinkButton label="Voir les demandes" onPress={() => router.navigate('/admin/suspensions')} />
+        </View>
+      )}
+      {todo?.menacees.map((seance) => (
+        <View key={seance.id} style={styles.todoRow}>
+          <Tag label={dayOf(seance.debut) === today() ? "Aujourd'hui" : 'Demain'} tone="warning" />
+          <View style={styles.todoText}>
+            <Text style={styles.todoWhat}>
+              {seance.activite} {formatTime(seance.debut)} : {plural(seance.inscrits, 'inscrit', 'inscrits')}, il en faut {seance.requis}
+            </Text>
+            <Text style={styles.small}>
+              Annulée automatiquement {when(seance.echeance)} s'il en manque encore.
+              {seance.relancee && ' Les clients qui peuvent venir ont reçu un email.'}
+            </Text>
+          </View>
+          <LinkButton label="Voir la séance" onPress={() => onOpen(dayOf(seance.debut), seance.id)} />
+        </View>
+      ))}
+      {todo?.placesProposees.map((place) => (
+        <View key={`${place.seanceId}-${place.nom}-${place.prenom}`} style={styles.todoRow}>
+          <Tag label="Place proposée" tone="success" />
+          <View style={styles.todoText}>
+            <Text style={styles.todoWhat}>
+              {place.prenom} {place.nom}, {place.activite} {dayOf(place.debut) === today() ? '' : `${formatLongDay(dayOf(place.debut))} `}
+              {formatTime(place.debut)}
+            </Text>
+            <Text style={styles.small}>Réponse attendue {when(place.expireLe).replace(/^à/, 'avant')}.</Text>
+          </View>
+          <LinkButton label="Voir la séance" onPress={() => onOpen(dayOf(place.debut), place.seanceId)} />
+        </View>
+      ))}
+    </View>
   );
 }
 
@@ -344,13 +508,29 @@ function Attendance({ seanceId, tick, onChanged }: { seanceId: number; tick: num
     }
   };
 
-  const mark = (inscrit: Inscrit, presence: Presence) =>
-    run(() =>
-      api(`/presences/reservations/${inscrit.reservationId}`, {
-        method: 'PUT',
-        body: { presence: inscrit.presence === presence ? 'non_pointe' : presence },
-      }),
-    );
+  // The choice shows at once and the sheet stays usable while it is saved: the desk marks clients as they come in.
+  // A failed save puts the previous choice back.
+  const mark = async (inscrit: Inscrit, presence: Presence) => {
+    const next = inscrit.presence === presence ? 'non_pointe' : presence;
+    const show = (value: Presence) =>
+      setSeance((current) =>
+        current === undefined
+          ? current
+          : {
+              ...current,
+              inscrits: current.inscrits.map((item) => (item.reservationId === inscrit.reservationId ? { ...item, presence: value } : item)),
+            },
+      );
+    setError(undefined);
+    show(next);
+    try {
+      await api(`/presences/reservations/${inscrit.reservationId}`, { method: 'PUT', body: { presence: next } });
+      onChanged();
+    } catch (failure) {
+      show(inscrit.presence);
+      setError(`${inscrit.prenom} ${inscrit.nom} : ${(failure as ApiError).message}`);
+    }
+  };
 
   if (seance === undefined) {
     return loadError === undefined ? (
@@ -439,18 +619,18 @@ function Attendance({ seanceId, tick, onChanged }: { seanceId: number; tick: num
                         accessibilityRole="radio"
                         accessibilityLabel={label}
                         aria-checked={checked}
-                        disabled={busy || isFuture}
+                        disabled={isFuture}
                         onPress={() => mark(inscrit, presence)}
                         style={(state) => [
                           styles.choice,
-                          checked ? tone.checked : !busy && !isFuture && isActive(state) && tone.hovered,
+                          checked ? tone.checked : !isFuture && isActive(state) && tone.hovered,
                         ]}
                       >
                         {(state) => (
                           <Text
                             style={[
                               styles.choiceLabel,
-                              checked ? styles.choiceLabelChecked : !busy && !isFuture && isActive(state) && tone.label,
+                              checked ? styles.choiceLabelChecked : !isFuture && isActive(state) && tone.label,
                             ]}
                           >
                             {label}
@@ -640,34 +820,99 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: colors.text,
   },
-  banner: {
+  daySwitch: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignSelf: 'flex-start',
+  },
+  dayButton: {
+    minHeight: sizes.touch,
+    justifyContent: 'center',
+    paddingHorizontal: space.l,
+    borderWidth: sizes.border,
+    borderColor: colors.primary,
+    marginLeft: -sizes.border,
+    backgroundColor: colors.surface,
+  },
+  dayButtonOn: {
+    backgroundColor: colors.primary,
+  },
+  dayButtonHovered: {
+    backgroundColor: colors.surfaceAlt,
+  },
+  dayLabel: {
+    fontFamily: fonts.semibold,
+    fontSize: textSize.small,
+    color: colors.primary,
+  },
+  todo: {
+    gap: space.m,
+    padding: space.xl,
+    borderWidth: sizes.border,
+    borderColor: colors.border,
+  },
+  todoHeading: {
+    flexDirection: 'row',
+    alignItems: 'baseline',
+    gap: space.m,
+  },
+  todoTitle: {
+    fontFamily: fonts.extrabold,
+    fontSize: 20,
+    textTransform: 'uppercase',
+    color: colors.primary,
+  },
+  todoRow: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
-    gap: space.l,
-    padding: space.xl,
-    backgroundColor: colors.primary,
+    gap: space.m,
+    paddingTop: space.m,
+    borderTopWidth: sizes.border,
+    borderTopColor: colors.border,
   },
-  bannerActive: {
-    backgroundColor: colors.primaryDark,
-  },
-  bannerText: {
+  todoText: {
     flexGrow: 1,
     flexShrink: 1,
-    fontFamily: fonts.semibold,
-    fontSize: 17,
-    color: colors.surface,
+    flexBasis: 280,
+    gap: space.xs,
   },
-  bannerLink: {
+  todoWhat: {
     fontFamily: fonts.semibold,
-    fontSize: 14,
-    textDecorationLine: 'underline',
-    color: colors.surface,
+    fontSize: textSize.body,
+    color: colors.text,
   },
-  dayNav: {
+  figures: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    columnGap: space.xl,
+    gap: space.l,
+  },
+  figure: {
+    flexGrow: 1,
+    flexBasis: 200,
+    gap: space.xs,
+    padding: space.l,
+    borderWidth: sizes.border,
+    borderColor: colors.border,
+  },
+  figureLabel: {
+    fontFamily: fonts.semibold,
+    fontSize: textSize.small,
+    color: colors.muted,
+  },
+  figureValue: {
+    fontFamily: fonts.extrabold,
+    fontSize: 32,
+    lineHeight: 36,
+    color: colors.primary,
+  },
+  bar: {
+    height: 6,
+    backgroundColor: colors.surfaceAlt,
+  },
+  barFill: {
+    height: '100%',
+    backgroundColor: colors.primary,
   },
   columns: {
     flexDirection: 'row',

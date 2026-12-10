@@ -108,7 +108,7 @@ public class StatistiqueTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task Fill_rate_per_slot_and_absent_clients()
+    public async Task Fill_rate_per_slot()
     {
         var admin = await NewEmployeeAsync(RoleEmploye.Admin);
         var activite = new Activite { Nom = $"Test {Guid.NewGuid():N}", Capacite = 10, Actif = false };
@@ -121,7 +121,6 @@ public class StatistiqueTests(ApiFactory factory)
         }
         var regular = await NewClientAsync(activite, boughtDaysAgo: 60);
         var gone = await NewClientAsync(activite, boughtDaysAgo: 60);
-        var newcomer = await NewClientAsync(activite, boughtDaysAgo: 2);
         var recent = await PastSeanceAsync(creneau, daysAgo: 7);
         await BookAsync(recent, regular, Presence.Present);
         await BookAsync(recent, gone, Presence.Absent);
@@ -132,10 +131,6 @@ public class StatistiqueTests(ApiFactory factory)
 
         var slot = stats.Creneaux.Single(c => c.CreneauId == creneau.Id);
         Assert.Equal((2, 20, 3, 1), (slot.Seances, slot.Places, slot.Inscrits, slot.Presents));
-        var byId = stats.Clients.ToDictionary(c => c.Id);
-        Assert.Equal((2, false), (byId[regular.Id].Venues, byId[regular.Id].Absent));
-        Assert.Equal((0, true), (byId[gone.Id].Venues, byId[gone.Id].Absent));
-        Assert.Equal((0, false, (DateTimeOffset?)null), (byId[newcomer.Id].Venues, byId[newcomer.Id].Absent, byId[newcomer.Id].DerniereVenue));
     }
 
     [Fact]

@@ -1,12 +1,12 @@
 import { useFocusEffect, useLocalSearchParams, useRouter } from 'expo-router';
-import { useCallback, useState } from 'react';
-import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
+import { useCallback, useEffect, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { api, ApiError } from '../../api/client';
 import { isSecretariat, useAuth } from '../../auth/AuthProvider';
 import { Button } from '../../components/Button';
 import { CancelButton } from '../../components/CancelButton';
-import { ClientSearch } from '../../components/ClientSearch';
+import { Chips } from '../../components/Chips';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { DateField } from '../../components/DateField';
 import { LinkButton } from '../../components/LinkButton';
@@ -16,17 +16,22 @@ import { Paragraph } from '../../components/Paragraph';
 import { PhoneField } from '../../components/PhoneField';
 import { SeanceDialog } from '../../components/SeanceDialog';
 import { StaffLayout } from '../../components/StaffLayout';
+import { Tabs } from '../../components/Tabs';
 import { Tag } from '../../components/Tag';
 import { TextField } from '../../components/TextField';
 import { Title } from '../../components/Title';
-import { colors, fonts, sizes, space } from '../../theme';
+import { isActive } from '../../components/isActive';
+import { colors, fonts, sizes, space, textSize } from '../../theme';
 import {
   adultBirthLimit,
+  ageOn,
   Day,
   dayOf,
+  daysBetween,
   extendedEnd,
   formatLongDay,
   formatShortDate,
+  formatShortDay,
   formatTime,
   MAX_EXTENSION_WEEKS,
   toLongDate,
@@ -34,14 +39,43 @@ import {
 } from '../../utils/dates';
 import { formatPrice } from '../../utils/prices';
 
+// From this width the list and the open file sit side by side.
 const WIDE = 1100;
 // Below this width the coming sessions are listed one under the other.
 const TABLE = 640;
+// Below this width the client list drops its columns.
+const LIST_TABLE = 520;
 // Table columns sized to their longest content: "Mercredi 30 décembre", "Aquagym senior", "18h30".
 const COLUMNS = [220, 180, 100].map((width) => ({ flexGrow: 0, flexShrink: 1, flexBasis: width }));
 const LABELS = ['Date', 'Activité', 'Heure', 'Annulation'];
 // Four and a half rows of 61 px: the cut row shows that the list scrolls.
 const BOOKINGS_HEIGHT = 275;
+const SEARCH_DELAY_MS = 250;
+// The coming sessions shown on the overview; the others are under Réservations.
+const OVERVIEW_BOOKINGS = 3;
+
+type Filter = 'tous' | 'carte' | 'fin_proche' | 'absents' | 'sans_email';
+
+type Row = {
+  id: string;
+  nom: string;
+  prenom: string;
+  dateNaissance: Day;
+  sansCompte: boolean;
+  actif: boolean;
+  cartes: { activite: string; seancesRestantes: number | null; dateFin: Day | null }[];
+  derniereVenue: string | null;
+  prochaine: string | null;
+  finProche: boolean;
+  absent: boolean;
+};
+
+type ClientList = {
+  compteurs: { tous: number; carte: number; finProche: number; absents: number; sansEmail: number };
+  total: number;
+  semainesAbsence: number;
+  clients: Row[];
+};
 
 type Payment = { montant: number; moyen: 'en_ligne' | 'virement' | 'qr_code' | 'especes'; payeLe: string | null };
 
@@ -63,6 +97,8 @@ type Card = {
 
 type Booking = { id: number; seanceId: number; activite: string; debut: string; limiteAnnulation: string; seanceAnnulee: boolean };
 
+type Visit = { seanceId: number; activite: string; debut: string; presence: 'present' | 'absent' | 'non_pointe' };
+
 type ClientDetail = {
   id: string;
   nom: string;
@@ -75,7 +111,14 @@ type ClientDetail = {
   actif: boolean;
   abonnements: Card[];
   reservations: Booking[];
+  historique: Visit[];
+  venues: number;
 };
+
+type Section = 'apercu' | 'cartes' | 'reservations' | 'historique';
+
+// Client, card, last visit, next session.
+const listColumns = [3.2, 2.8, 2, 2.2].map((grow) => ({ flexGrow: grow, flexShrink: 1, flexBasis: 0 }));
 
 const paymentMethods: Record<Payment['moyen'], string> = {
   en_ligne: 'en ligne',
@@ -84,7 +127,36 @@ const paymentMethods: Record<Payment['moyen'], string> = {
   especes: 'en espèces',
 };
 
-// B3: find a client, then see their details, passes and coming sessions.
+const presences: Record<Visit['presence'], { label: string; tone: 'accent' | 'neutral' | 'soft' }> = {
+  present: { label: 'Présent', tone: 'soft' },
+  absent: { label: 'Absent', tone: 'neutral' },
+  non_pointe: { label: 'Non noté', tone: 'neutral' },
+};
+
+function plural(count: number, one: string, many: string): string {
+  return `${count} ${count === 1 ? one : many}`;
+}
+
+function cardLabel(card: Row['cartes'][number]): string {
+  return `${card.activite} · ${card.seancesRestantes === null ? 'illimitée' : plural(card.seancesRestantes, 'restante', 'restantes')}`;
+}
+
+// "Aujourd'hui", "Hier", "Mar. 8 déc.", "Il y a 4 semaines", "Il y a 3 mois".
+function lastVisitLabel(instant: string | null): string {
+  if (instant === null) return 'Aucune venue';
+  const days = daysBetween(dayOf(instant), today());
+  if (days === 0) return "Aujourd'hui";
+  if (days === 1) return 'Hier';
+  if (days < 7) return formatShortDay(dayOf(instant));
+  if (days < 60) return `Il y a ${plural(Math.floor(days / 7), 'semaine', 'semaines')}`;
+  return `Il y a ${Math.floor(days / 30)} mois`;
+}
+
+function nextLabel(instant: string | null): string {
+  return instant === null ? 'Aucune' : `${formatShortDay(dayOf(instant))} · ${formatTime(instant)}`;
+}
+
+// B3: the clients, filtered on what to follow up, and the file of the one chosen.
 export default function Clients() {
   const router = useRouter();
   // `chercher` changes on each press of the / key: the search starts again, with the cursor in it.
@@ -94,27 +166,181 @@ export default function Clients() {
 
   return (
     <StaffLayout active="clients">
-      <View style={[styles.layout, wide && styles.layoutWide]}>
-        <View style={[styles.search, wide && styles.searchWide]}>
-          <ClientSearch
-            key={chercher}
-            selectedId={id}
-            autoFocus={chercher !== undefined}
-            onSelect={(client) => router.setParams({ id: client.id })}
-          />
-          <Button label="Créer une fiche client" variant="secondary" onPress={() => router.push('/accueil/nouveau-client')} />
+      {wide || id === undefined ? (
+        <>
+          <PageHeader
+            title="Clients"
+            action={<Button label="Nouveau client" variant="secondary" onPress={() => router.push('/accueil/nouveau-client')} />}
+          >
+            <Paragraph>Cherchez par nom ou date de naissance, ou choisissez qui suivre. Choisissez un client pour ouvrir sa fiche.</Paragraph>
+          </PageHeader>
+          <View style={[styles.layout, wide && styles.layoutWide]}>
+            <View style={styles.listColumn}>
+              <ClientList
+                key={chercher}
+                selectedId={id}
+                autoFocus={chercher !== undefined}
+                onSelect={(client) => router.setParams({ id: client })}
+              />
+            </View>
+            {id !== undefined && (
+              <View style={styles.fileColumn}>
+                <ClientFile key={id} id={id} />
+              </View>
+            )}
+          </View>
+        </>
+      ) : (
+        <View style={styles.section}>
+          <LinkButton label="Tous les clients" onPress={() => router.setParams({ id: undefined })} />
+          <ClientFile key={id} id={id} />
         </View>
-        <View style={styles.file}>
-          {id === undefined ? (
-            <PageHeader title="Clients">
-              <Paragraph>Recherchez un client par son nom ou sa date de naissance pour ouvrir sa fiche.</Paragraph>
-            </PageHeader>
-          ) : (
-            <ClientFile key={id} id={id} />
-          )}
-        </View>
-      </View>
+      )}
     </StaffLayout>
+  );
+}
+
+function ClientList({ selectedId, autoFocus, onSelect }: { selectedId?: string; autoFocus: boolean; onSelect: (id: string) => void }) {
+  const [query, setQuery] = useState('');
+  const [searched, setSearched] = useState('');
+  const [filter, setFilter] = useState<Filter>('tous');
+  const [list, setList] = useState<ClientList>();
+  const [loadError, setLoadError] = useState<string>();
+  const [listWidth, setListWidth] = useState(0);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setSearched(query.trim()), SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  // Reloaded on focus: coming back from a sale shows the new card.
+  useFocusEffect(
+    useCallback(() => {
+      const controller = new AbortController();
+      api<ClientList>(`/clients/liste?filtre=${filter}&q=${encodeURIComponent(searched)}`, { signal: controller.signal }).then(
+        (data) => {
+          setList(data);
+          setLoadError(undefined);
+        },
+        (failure: ApiError) => {
+          if (!controller.signal.aborted) setLoadError(failure.message);
+        },
+      );
+      return () => controller.abort();
+    }, [filter, searched]),
+  );
+
+  const counts = list?.compteurs;
+  const count = (value: number | undefined) => (value === undefined ? '' : ` · ${value}`);
+  const table = listWidth >= LIST_TABLE;
+
+  return (
+    <View style={styles.section}>
+      <Chips
+        label="Afficher"
+        options={[
+          { value: 'tous', label: `Tous${count(counts?.tous)}` },
+          { value: 'carte', label: `Carte en cours${count(counts?.carte)}` },
+          { value: 'fin_proche', label: `Fin de carte proche${count(counts?.finProche)}` },
+          { value: 'absents', label: `Absents depuis ${list?.semainesAbsence ?? 3} semaines${count(counts?.absents)}` },
+          { value: 'sans_email', label: `Sans email${count(counts?.sansEmail)}` },
+        ]}
+        value={filter}
+        onChange={setFilter}
+      />
+      <TextField
+        label="Rechercher un client"
+        value={query}
+        onChangeText={setQuery}
+        placeholder="Nom ou jj/mm/aaaa"
+        autoCorrect={false}
+        autoFocus={autoFocus}
+      />
+      {loadError !== undefined && (
+        <Text role="alert" style={styles.error}>
+          {loadError}
+        </Text>
+      )}
+      {list === undefined ? (
+        loadError === undefined && <Paragraph>Chargement…</Paragraph>
+      ) : list.clients.length === 0 ? (
+        <Paragraph>Aucun client trouvé.</Paragraph>
+      ) : (
+        <View role="table" style={styles.list} onLayout={(event) => setListWidth(event.nativeEvent.layout.width)}>
+          {table && (
+            <View role="row" style={[styles.listRow, styles.listHead]}>
+              {['Client', 'Carte', 'Dernière venue', 'Prochaine'].map((label, index) => (
+                <Text key={label} role="columnheader" style={[styles.headCell, styles.listHeadCell, listColumns[index]]}>
+                  {label}
+                </Text>
+              ))}
+            </View>
+          )}
+          <ScrollView nestedScrollEnabled style={styles.listScroll}>
+            {list.clients.map((row, index) => (
+              <ClientRow key={row.id} row={row} table={table} selected={row.id === selectedId} first={index === 0} onPress={() => onSelect(row.id)} />
+            ))}
+          </ScrollView>
+        </View>
+      )}
+      {list !== undefined && list.total > 0 && (
+        <Text style={styles.small}>
+          {list.total > list.clients.length
+            ? `${list.total} clients · ${list.clients.length} affichés. Cherchez par nom pour trouver les autres.`
+            : plural(list.total, 'client', 'clients')}
+        </Text>
+      )}
+    </View>
+  );
+}
+
+function ClientRow({ row, table, selected, first, onPress }: { row: Row; table: boolean; selected: boolean; first: boolean; onPress: () => void }) {
+  const on = selected && styles.onPrimary;
+  const who = [`${ageOn(row.dateNaissance, today())} ans`, row.sansCompte && 'sans email', !row.actif && 'désactivé'].filter(Boolean).join(' · ');
+  const cards =
+    row.cartes.length === 0 ? (
+      <Text style={[styles.small, on]}>Aucune carte</Text>
+    ) : (
+      row.cartes.map((card) => (
+        <Text key={card.activite} style={[styles.cellText, row.finProche && styles.warning, on]}>
+          {cardLabel(card)}
+        </Text>
+      ))
+    );
+  const lastVisit = <Text style={[styles.cellText, row.absent && styles.warning, on]}>{lastVisitLabel(row.derniereVenue)}</Text>;
+  const next = <Text style={[row.prochaine === null ? styles.small : styles.cellText, on]}>{nextLabel(row.prochaine)}</Text>;
+
+  return (
+    <Pressable
+      role="row"
+      accessibilityLabel={`${row.nom} ${row.prenom}`}
+      aria-selected={selected}
+      onPress={onPress}
+      style={(state) => [
+        table ? styles.listRow : styles.listItem,
+        !first && styles.divider,
+        selected ? styles.rowSelected : isActive(state) && styles.rowHovered,
+      ]}
+    >
+      <View style={[styles.listCell, table && listColumns[0]]}>
+        <Text style={[styles.name, on]}>{`${row.nom} ${row.prenom}`}</Text>
+        <Text style={[styles.small, on]}>{who}</Text>
+      </View>
+      {table ? (
+        <>
+          <View style={[styles.listCell, listColumns[1]]}>{cards}</View>
+          <View style={[styles.listCell, listColumns[2]]}>{lastVisit}</View>
+          <View style={[styles.listCell, listColumns[3]]}>{next}</View>
+        </>
+      ) : (
+        <View style={styles.listCell}>
+          {cards}
+          <Text style={[styles.small, on]}>
+            {`Dernière venue : ${lastVisitLabel(row.derniereVenue)} · Prochaine : ${nextLabel(row.prochaine)}`}
+          </Text>
+        </View>
+      )}
+    </Pressable>
   );
 }
 
@@ -122,6 +348,7 @@ function ClientFile({ id }: { id: string }) {
   const router = useRouter();
   const { roles } = useAuth();
   const [client, setClient] = useState<ClientDetail>();
+  const [section, setSection] = useState<Section>('apercu');
   const [editing, setEditing] = useState(false);
   const [loadError, setLoadError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
@@ -129,7 +356,6 @@ function ClientFile({ id }: { id: string }) {
   const [busy, setBusy] = useState(false);
   const [cancelError, setCancelError] = useState<string>();
   const [bookingsWidth, setBookingsWidth] = useState(0);
-  const [showOthers, setShowOthers] = useState(false);
   const [extended, setExtended] = useState<string>();
 
   // Reloaded on focus: coming back from a sale shows the new pass.
@@ -189,7 +415,6 @@ function ClientFile({ id }: { id: string }) {
         }}
       />
     );
-  // The front desk mostly needs the passes in use; the others stay folded.
   const active = client.abonnements.filter((card) => cardStatus(card) === 'Active');
   const others = client.abonnements.filter((card) => cardStatus(card) !== 'Active');
   const column = (index: number) => (index === LABELS.length - 1 ? styles.colFill : COLUMNS[index]);
@@ -201,19 +426,68 @@ function ClientFile({ id }: { id: string }) {
     : undefined;
 
   const details = [
-    { label: 'Date de naissance', value: toLongDate(client.dateNaissance) },
+    { label: 'Naissance', value: `${toLongDate(client.dateNaissance)} · ${ageOn(client.dateNaissance, today())} ans` },
     { label: 'Téléphone', value: client.telephone ?? 'Non renseigné' },
-    { label: 'Adresse', value: client.adresse },
     { label: 'Email', value: client.email ?? 'Aucun' },
-    { label: 'Client depuis le', value: toLongDate(client.dateInscription) },
+    { label: 'Adresse', value: client.adresse },
   ];
+
+  const bookingList = (bookings: Booking[], scroll: boolean) => {
+    const rows =
+      bookingsWidth >= TABLE ? (
+        bookings.map((booking, index) => (
+          <View key={booking.id} style={[styles.tableRow, index > 0 && styles.divider]}>
+            <View style={[styles.cell, column(0)]}>
+              <Text style={styles.strong}>{formatLongDay(dayOf(booking.debut))}</Text>
+            </View>
+            <View style={[styles.cell, column(1)]}>
+              <Tag label={booking.activite} tone="soft" />
+            </View>
+            <View style={[styles.cell, column(2)]}>
+              <Text style={styles.bookingText}>{formatTime(booking.debut)}</Text>
+            </View>
+            <View style={[styles.cell, column(3)]}>{cancelArea(booking)}</View>
+          </View>
+        ))
+      ) : (
+        bookings.map((booking, index) => (
+          <View key={booking.id} style={[styles.booking, index > 0 && styles.divider]}>
+            <Tag label={booking.activite} tone="soft" />
+            <Text style={styles.strong}>
+              {formatLongDay(dayOf(booking.debut))} · {formatTime(booking.debut)}
+            </Text>
+            {cancelArea(booking)}
+          </View>
+        ))
+      );
+    return (
+      <View style={styles.bookings} onLayout={(event) => setBookingsWidth(event.nativeEvent.layout.width)}>
+        {bookingsWidth >= TABLE && (
+          <View style={[styles.tableRow, styles.tableHead]}>
+            {LABELS.map((label, index) => (
+              <Text key={label} style={[styles.headCell, column(index)]}>
+                {label}
+              </Text>
+            ))}
+          </View>
+        )}
+        {scroll ? (
+          <ScrollView nestedScrollEnabled style={styles.bookingsScroll}>
+            {rows}
+          </ScrollView>
+        ) : (
+          rows
+        )}
+      </View>
+    );
+  };
 
   return (
     <View style={styles.section}>
       <View style={styles.header}>
         <View style={styles.heading}>
-          <Text style={styles.overline}>Fiche client</Text>
           <Title>{`${client.prenom} ${client.nom}`}</Title>
+          <Tag label={`Client depuis ${client.dateInscription.slice(0, 4)}`} tone="soft" />
         </View>
         {client.actif && (
           <View style={styles.headerButtons}>
@@ -263,80 +537,33 @@ function ClientFile({ id }: { id: string }) {
               <Text style={styles.detailValue}>{detail.value}</Text>
             </View>
           ))}
-        </View>
-      )}
-      {!editing && (
-        <RecordActions
-          client={client}
-          canDeactivate={isSecretariat(roles)}
-          onEdit={() => setEditing(true)}
-          onChanged={() => setAttempt((count) => count + 1)}
-        />
-      )}
-
-      <Text role="heading" style={styles.subtitle}>
-        Prochaines séances
-      </Text>
-      {client.reservations.length === 0 ? (
-        <Paragraph>Aucune séance réservée.</Paragraph>
-      ) : (
-        <View style={styles.bookings} onLayout={(event) => setBookingsWidth(event.nativeEvent.layout.width)}>
-          {bookingsWidth >= TABLE ? (
-            <>
-              <View style={[styles.tableRow, styles.tableHead]}>
-                {LABELS.map((label, index) => (
-                  <Text key={label} style={[styles.headCell, column(index)]}>
-                    {label}
-                  </Text>
-                ))}
-              </View>
-              <ScrollView nestedScrollEnabled style={styles.bookingsScroll}>
-                {client.reservations.map((booking, index) => (
-                  <View key={booking.id} style={[styles.tableRow, index > 0 && styles.divider]}>
-                    <View style={[styles.cell, column(0)]}>
-                      <Text style={styles.strong}>{formatLongDay(dayOf(booking.debut))}</Text>
-                    </View>
-                    <View style={[styles.cell, column(1)]}>
-                      <Tag label={booking.activite} tone="soft" />
-                    </View>
-                    <View style={[styles.cell, column(2)]}>
-                      <Text style={styles.bookingText}>{formatTime(booking.debut)}</Text>
-                    </View>
-                    <View style={[styles.cell, column(3)]}>{cancelArea(booking)}</View>
-                  </View>
-                ))}
-              </ScrollView>
-            </>
-          ) : (
-            <ScrollView nestedScrollEnabled style={styles.bookingsScroll}>
-              {client.reservations.map((booking, index) => (
-                <View key={booking.id} style={[styles.booking, index > 0 && styles.divider]}>
-                  <Tag label={booking.activite} tone="soft" />
-                  <Text style={styles.strong}>
-                    {formatLongDay(dayOf(booking.debut))} · {formatTime(booking.debut)}
-                  </Text>
-                  {cancelArea(booking)}
-                </View>
-              ))}
-            </ScrollView>
-          )}
+          <View style={styles.detailLink}>
+            <LinkButton label="Modifier les coordonnées" onPress={() => setEditing(true)} />
+          </View>
         </View>
       )}
 
-      <Text role="heading" style={styles.subtitle}>
-        Abonnements
-      </Text>
+      <Tabs
+        tabs={[
+          { value: 'apercu', label: 'Aperçu' },
+          { value: 'cartes', label: `Cartes · ${client.abonnements.length}` },
+          { value: 'reservations', label: `Réservations · ${client.reservations.length}` },
+          { value: 'historique', label: 'Historique' },
+        ]}
+        value={section}
+        onChange={setSection}
+      />
+
       {extended !== undefined && (
         <Text role="status" style={styles.done}>
           {extended}
         </Text>
       )}
-      {client.abonnements.length === 0 ? (
-        <Paragraph>Aucun abonnement en cours.</Paragraph>
-      ) : (
+
+      {section === 'apercu' && (
         <>
           {active.length === 0 ? (
-            <Paragraph>Aucune formule active.</Paragraph>
+            <Paragraph>Aucune carte en cours.</Paragraph>
           ) : (
             <View style={styles.cards}>
               {active.map((card) => (
@@ -344,29 +571,63 @@ function ClientFile({ id }: { id: string }) {
               ))}
             </View>
           )}
-          {others.length > 0 && (
+          {others.length > 0 && <LinkButton label={`Voir ${othersSummary(others)}`} onPress={() => setSection('cartes')} />}
+          <Text role="heading" style={styles.subtitle}>
+            Prochaines réservations
+          </Text>
+          {client.reservations.length === 0 ? (
+            <Paragraph>Aucune séance réservée.</Paragraph>
+          ) : (
             <>
-              <LinkButton
-                label={showOthers ? 'Masquer les autres formules' : `Voir ${othersSummary(others)}`}
-                onPress={() => setShowOthers(!showOthers)}
-              />
-              {showOthers && (
-                <View style={styles.cards}>
-                  {others.map((card) => (
-                    <CardSummary key={card.id} card={card} onExtended={onExtended} />
-                  ))}
-                </View>
+              {bookingList(client.reservations.slice(0, OVERVIEW_BOOKINGS), false)}
+              {client.reservations.length > OVERVIEW_BOOKINGS && (
+                <LinkButton label={`Voir les ${client.reservations.length} réservations`} onPress={() => setSection('reservations')} />
               )}
             </>
           )}
+          <View style={styles.footer}>
+            <Text style={styles.small}>{`${plural(client.venues, 'venue', 'venues')} ces 3 derniers mois`}</Text>
+            {isSecretariat(roles) && <Deactivation client={client} onChanged={() => setAttempt((count) => count + 1)} />}
+          </View>
         </>
       )}
+
+      {section === 'cartes' &&
+        (client.abonnements.length === 0 ? (
+          <Paragraph>Aucune carte.</Paragraph>
+        ) : (
+          <View style={styles.cards}>
+            {[...active, ...others].map((card) => (
+              <CardSummary key={card.id} card={card} onExtended={onExtended} />
+            ))}
+          </View>
+        ))}
+
+      {section === 'reservations' &&
+        (client.reservations.length === 0 ? <Paragraph>Aucune séance réservée.</Paragraph> : bookingList(client.reservations, true))}
+
+      {section === 'historique' &&
+        (client.historique.length === 0 ? (
+          <Paragraph>Aucune séance passée.</Paragraph>
+        ) : (
+          <View style={styles.bookings}>
+            {client.historique.map((visit, index) => (
+              <View key={visit.seanceId} style={[styles.visit, index > 0 && styles.divider]}>
+                <View style={styles.visitText}>
+                  <Text style={styles.strong}>{`${formatLongDay(dayOf(visit.debut))} · ${formatTime(visit.debut)}`}</Text>
+                  <Text style={styles.small}>{visit.activite}</Text>
+                </View>
+                <Tag label={presences[visit.presence].label} tone={presences[visit.presence].tone} />
+              </View>
+            ))}
+          </View>
+        ))}
 
       {confirming !== undefined && (
         <SeanceDialog
           tone="danger"
           tag="Annulation"
-          title={'Annuler cette réservation ?'}
+          title={'Annuler cette réservation ?'}
           confirmLabel="Oui, annuler"
           activite={confirming.activite}
           debut={confirming.debut}
@@ -385,18 +646,8 @@ function ClientFile({ id }: { id: string }) {
   );
 }
 
-// UC19: every employee changes the details; only the secretary and the admin deactivate the client.
-function RecordActions({
-  client,
-  canDeactivate,
-  onEdit,
-  onChanged,
-}: {
-  client: ClientDetail;
-  canDeactivate: boolean;
-  onEdit: () => void;
-  onChanged: () => void;
-}) {
+// UC19: only the secretary and the admin deactivate the client.
+function Deactivation({ client, onChanged }: { client: ClientDetail; onChanged: () => void }) {
   const [confirming, setConfirming] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string>();
@@ -418,21 +669,17 @@ function RecordActions({
 
   return (
     <View style={styles.recordActions}>
-      <View style={styles.bookingActions}>
-        <LinkButton label="Modifier les coordonnées" onPress={onEdit} />
-        {canDeactivate &&
-          (client.actif ? (
-            <LinkButton
-              label="Désactiver le client"
-              onPress={() => {
-                setError(undefined);
-                setConfirming(true);
-              }}
-            />
-          ) : (
-            <LinkButton label="Réactiver le client" onPress={() => setActif(true)} />
-          ))}
-      </View>
+      {client.actif ? (
+        <LinkButton
+          label="Désactiver le client"
+          onPress={() => {
+            setError(undefined);
+            setConfirming(true);
+          }}
+        />
+      ) : (
+        <LinkButton label="Réactiver le client" onPress={() => setActif(true)} />
+      )}
       {confirming && (
         <ConfirmDialog
           tone="danger"
@@ -775,7 +1022,7 @@ const styles = StyleSheet.create({
   },
   note: {
     fontFamily: fonts.regular,
-    fontSize: 13,
+    fontSize: textSize.small,
     lineHeight: 20,
     color: colors.muted,
   },
@@ -812,15 +1059,89 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'flex-start',
   },
-  search: {
-    gap: space.m,
-  },
-  searchWide: {
-    width: 340,
-  },
-  file: {
+  listColumn: {
     flex: 1,
     minWidth: 0,
+  },
+  fileColumn: {
+    width: 480,
+  },
+  list: {
+    borderWidth: sizes.border,
+    borderColor: colors.border,
+  },
+  // Light, so that the chosen row, in the primary colour, stands apart from it.
+  listHead: {
+    backgroundColor: colors.surfaceAlt,
+    borderBottomWidth: sizes.border,
+    borderBottomColor: colors.border,
+  },
+  listHeadCell: {
+    paddingHorizontal: space.m,
+    color: colors.primary,
+  },
+  listScroll: {
+    maxHeight: 620,
+  },
+  listRow: {
+    flexDirection: 'row',
+    minHeight: sizes.touch,
+  },
+  listItem: {
+    minHeight: sizes.touch,
+  },
+  listCell: {
+    justifyContent: 'center',
+    gap: 2,
+    paddingVertical: space.s,
+    paddingHorizontal: space.m,
+  },
+  rowSelected: {
+    backgroundColor: colors.primary,
+  },
+  rowHovered: {
+    backgroundColor: colors.surfaceAlt,
+  },
+  onPrimary: {
+    color: colors.surface,
+  },
+  name: {
+    fontFamily: fonts.bold,
+    fontSize: textSize.body,
+    color: colors.text,
+  },
+  cellText: {
+    fontFamily: fonts.regular,
+    fontSize: textSize.small,
+    color: colors.text,
+  },
+  warning: {
+    fontFamily: fonts.semibold,
+    color: colors.warning,
+  },
+  detailLink: {
+    flexBasis: '100%',
+  },
+  footer: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.m,
+    paddingTop: space.l,
+    borderTopWidth: sizes.border,
+    borderTopColor: colors.border,
+  },
+  visit: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.m,
+    paddingVertical: space.m,
+    paddingHorizontal: space.l,
+  },
+  visitText: {
+    flex: 1,
+    gap: 2,
   },
   section: {
     gap: space.xl,
@@ -834,23 +1155,20 @@ const styles = StyleSheet.create({
   },
   heading: {
     flexShrink: 1,
+    alignItems: 'flex-start',
     gap: space.s,
   },
-  overline: {
-    fontFamily: fonts.bold,
-    fontSize: 13,
-    letterSpacing: 0.8,
-    textTransform: 'uppercase',
-    color: colors.muted,
-  },
   headerButtons: {
+    flexGrow: 1,
+    flexShrink: 1,
+    flexBasis: 300,
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: space.m,
   },
   headerButton: {
-    width: 260,
-    maxWidth: '100%',
+    flexGrow: 1,
+    flexBasis: 220,
   },
   notice: {
     flexDirection: 'row',
@@ -881,7 +1199,7 @@ const styles = StyleSheet.create({
   },
   detailLabel: {
     fontFamily: fonts.regular,
-    fontSize: 13,
+    fontSize: textSize.small,
     color: colors.muted,
   },
   detailValue: {
@@ -971,12 +1289,6 @@ const styles = StyleSheet.create({
     gap: space.xs,
     paddingVertical: space.m,
     paddingHorizontal: space.l,
-  },
-  bookingActions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: space.l,
   },
   bookingText: {
     fontFamily: fonts.regular,

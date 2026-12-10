@@ -1,9 +1,8 @@
 import { useFocusEffect, useRouter } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { ReactNode, useCallback, useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 
 import { api, ApiError } from '../../api/client';
-import { ActivityTabs } from '../../components/ActivityTabs';
 import { Button } from '../../components/Button';
 import { Choices } from '../../components/Choices';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
@@ -75,8 +74,13 @@ function DeadlinePreview({ jours, heure }: { jours: number; heure: string }) {
   return <Text style={styles.small}>{`Les clients pourront annuler gratuitement jusqu'à ${dayBefore(jours)} à ${showTime(heure)}.`}</Text>;
 }
 
+// From this width the activities are listed beside the one open.
+const LIST_BESIDE = 1100;
+
 // B6 (UC20): the admin manages activities and their weekly slots.
 export default function Activites() {
+  const { width } = useWindowDimensions();
+  const beside = width >= LIST_BESIDE;
   const [activites, setActivites] = useState<Activite[]>();
   const [loadError, setLoadError] = useState<string>();
   const [creating, setCreating] = useState(false);
@@ -146,20 +150,51 @@ export default function Activites() {
       ) : shown === undefined ? (
         <Paragraph>Aucune activité.</Paragraph>
       ) : (
-        <>
-          <ActivityTabs
-            activities={sorted.map((activite) => activite.nom)}
-            value={shown.nom}
-            onChange={(nom) => setChosenId(sorted.find((activite) => activite.nom === nom)?.id)}
-          />
-          <ActiviteCard key={shown.id} activite={shown} onChanged={reload} />
-        </>
+        <View style={[styles.layout, beside && styles.layoutBeside]}>
+          <View role="group" accessibilityLabel="Activités" style={[styles.list, beside && styles.listBeside]}>
+            {sorted.map((activite, index) => {
+              const current = activite.id === shown.id;
+              const slots = activite.creneaux.filter((creneau) => creneau.actif).length;
+              return (
+                <Pressable
+                  key={activite.id}
+                  accessibilityRole="button"
+                  aria-pressed={current}
+                  onPress={() => setChosenId(activite.id)}
+                  style={(state) => [styles.item, index > 0 && styles.itemDivider, current ? styles.itemCurrent : isActive(state) && styles.itemHovered]}
+                >
+                  <View style={styles.itemText}>
+                    <Text style={[styles.itemName, current && styles.onPrimary]}>{activite.nom}</Text>
+                    <Text style={[styles.small, current && styles.onPrimary]}>
+                      {`${slots} ${slots === 1 ? 'créneau' : 'créneaux'} · ${activite.capacite} places`}
+                    </Text>
+                  </View>
+                  <Tag label={activite.actif ? 'En ligne' : 'Hors ligne'} tone={activite.actif ? 'accent' : 'neutral'} />
+                </Pressable>
+              );
+            })}
+          </View>
+          <View style={styles.detail}>
+            <ActiviteCard key={shown.id} activite={shown} onChanged={reload} />
+          </View>
+        </View>
       )}
     </StaffLayout>
   );
 }
 
+function Fact({ label, value, children }: { label: string; value: string; children?: ReactNode }) {
+  return (
+    <View style={styles.fact}>
+      <Text style={styles.small}>{label}</Text>
+      <Text style={styles.factValue}>{value}</Text>
+      {children}
+    </View>
+  );
+}
+
 function ActiviteCard({ activite, onChanged }: { activite: Activite; onChanged: () => void }) {
+  const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [adding, setAdding] = useState(false);
   const [addingFormule, setAddingFormule] = useState(false);
@@ -169,6 +204,14 @@ function ActiviteCard({ activite, onChanged }: { activite: Activite; onChanged: 
   const ready = activite.formulesEnVente > 0 && activite.creneaux.some((creneau) => creneau.actif);
 
   const toggle = async () => {
+    if (!activite.actif && !ready) {
+      setError(
+        activite.formulesEnVente === 0
+          ? 'Ajoutez au moins une formule en vente avant de mettre l\'activité en ligne.'
+          : 'Ajoutez au moins un créneau avant de mettre l\'activité en ligne.',
+      );
+      return;
+    }
     setError(undefined);
     setBusy(true);
     try {
@@ -200,10 +243,18 @@ function ActiviteCard({ activite, onChanged }: { activite: Activite; onChanged: 
           <Text role="heading" style={styles.cardTitle}>
             {activite.nom}
           </Text>
-          <Text style={styles.small}>
-            {activite.capacite} places · {activite.dureeMinutes} min
-            {activite.description !== null && ` · ${activite.description}`}
-          </Text>
+          {activite.description !== null && <Text style={styles.small}>{activite.description}</Text>}
+          <View style={styles.facts}>
+            <Fact label="Places par séance" value={String(activite.capacite)} />
+            <Fact label="Durée" value={`${activite.dureeMinutes} minutes`} />
+            <Fact label="Formules en vente" value={String(activite.formulesEnVente)}>
+              <LinkButton label="Voir les formules" onPress={() => router.navigate('/admin/formules')} />
+            </Fact>
+            <Fact
+              label="Pour avoir lieu"
+              value="7 inscrits au moins. Contrôle 4 h avant les cours du soir, la veille à 20h00 pour les autres."
+            />
+          </View>
           <View style={styles.actions}>
             <LinkButton label="Modifier l'activité" onPress={() => setEditing(true)} />
             {activite.actif && (
@@ -276,7 +327,7 @@ function ActiviteCard({ activite, onChanged }: { activite: Activite; onChanged: 
               : 'Pour mettre l\'activité en ligne, il faut au moins une formule en vente et un créneau.'}
           </Paragraph>
           <View style={styles.online}>
-            <Button label="Mettre en ligne" disabled={!ready} loading={busy} onPress={toggle} />
+            <Button label="Mettre en ligne" loading={busy} onPress={toggle} />
           </View>
           {error !== undefined && (
             <Text role="alert" style={styles.error}>
@@ -749,6 +800,71 @@ function CreneauForm({ activiteId, onCancel, onSaved }: { activiteId: number; on
 }
 
 const styles = StyleSheet.create({
+  layout: {
+    gap: space.xl,
+  },
+  layoutBeside: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+  },
+  list: {
+    borderWidth: sizes.border,
+    borderColor: colors.border,
+  },
+  listBeside: {
+    width: 300,
+  },
+  item: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: space.s,
+    minHeight: sizes.touch,
+    paddingVertical: space.m,
+    paddingHorizontal: space.l,
+  },
+  itemDivider: {
+    borderTopWidth: sizes.border,
+    borderTopColor: colors.border,
+  },
+  itemCurrent: {
+    backgroundColor: colors.primary,
+  },
+  itemHovered: {
+    backgroundColor: colors.surfaceAlt,
+  },
+  itemText: {
+    flex: 1,
+    gap: 2,
+  },
+  itemName: {
+    fontFamily: fonts.bold,
+    fontSize: 16,
+    color: colors.text,
+  },
+  onPrimary: {
+    color: colors.surface,
+  },
+  detail: {
+    flex: 1,
+    minWidth: 0,
+  },
+  facts: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.l,
+    marginTop: space.s,
+  },
+  fact: {
+    flexGrow: 1,
+    flexBasis: 180,
+    alignItems: 'flex-start',
+    gap: space.xs,
+  },
+  factValue: {
+    fontFamily: fonts.semibold,
+    fontSize: 15,
+    color: colors.text,
+  },
   creating: {
     maxWidth: 720,
     gap: space.l,

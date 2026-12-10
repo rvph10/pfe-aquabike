@@ -20,10 +20,6 @@ public record SemaineInscrits(DateOnly Debut, int Places, int Inscrits);
 
 public record ActiviteStatistiques(long Id, string Nom);
 
-// `Venues`: sessions attended over the period. `DepuisLe`: last session attended or, for a client who never came,
-// the purchase of the card. `Absent` once it is `SemainesAbsence` weeks old.
-public record FrequentationClient(Guid Id, string Nom, string Prenom, int Venues, DateTimeOffset? DerniereVenue, DateTimeOffset DepuisLe, bool Absent);
-
 // Past sessions of the period whose clients were asked to fill them (see SeanceRescue): `Sauvees` took place,
 // `Annulees` were cancelled for too few clients anyway. A session cancelled for another reason (teacher ill) counts
 // in neither.
@@ -39,15 +35,12 @@ public record StatistiquesResponse(
     Bilan Precedente,
     SemaineInscrits[] ParSemaine,
     RemplissageCreneau[] Creneaux,
-    int SemainesAbsence,
-    FrequentationClient[] Clients,
     RelancesSeances Relances);
 
 public static class StatistiqueEndpoints
 {
     // 4 weeks, 3 months, 12 months.
     private static readonly int[] Periodes = [4, 13, 52];
-    private const int SemainesAbsence = 3;
 
     private record SeanceStat(
         long? CreneauId, DateTimeOffset Debut, int Capacite, bool Tenue, bool FauteInscrits, int Inscrits, int Presents, int Absents, int EnAttente);
@@ -136,35 +129,6 @@ public static class StatistiqueEndpoints
             .Select(a => new ActiviteStatistiques(a.Id, a.Nom))
             .ToArrayAsync(ct);
 
-        var cards = await db.Abonnements
-            .Where(a => a.Statut == StatutAbonnement.Actif && (a.DateFin == null || a.DateFin >= today))
-            .GroupBy(a => a.ClientId)
-            .Select(g => new { ClientId = g.Key, Achat = g.Min(a => a.AcheteLe) })
-            .ToListAsync(ct);
-        var ids = cards.Select(c => c.ClientId).ToList();
-        var visits = await db.Reservations
-            .Where(r => ids.Contains(r.ClientId) && r.Statut == StatutReservation.Confirmee && r.Presence != Presence.Absent
-                && r.Seance.Statut == StatutSeance.Planifiee && r.Seance.Debut < now)
-            .GroupBy(r => r.ClientId)
-            .Select(g => new { ClientId = g.Key, Venues = g.Count(r => r.Seance.Debut >= from), Derniere = g.Max(r => r.Seance.Debut) })
-            .ToDictionaryAsync(v => v.ClientId, ct);
-        var names = await db.Users
-            .Where(u => ids.Contains(u.Id))
-            .Select(u => new { u.Id, u.Nom, u.Prenom })
-            .ToDictionaryAsync(u => u.Id, ct);
-        var absentBefore = now.AddDays(-7 * SemainesAbsence);
-        var clients = cards
-            .Where(c => names.ContainsKey(c.ClientId))
-            .Select(c =>
-            {
-                var visit = visits.GetValueOrDefault(c.ClientId);
-                var depuis = visit?.Derniere ?? c.Achat;
-                var user = names[c.ClientId];
-                return new FrequentationClient(c.ClientId, user.Nom ?? "", user.Prenom ?? "", visit?.Venues ?? 0, visit?.Derniere, depuis, depuis < absentBefore);
-            })
-            .OrderBy(c => c.DepuisLe)
-            .ToArray();
-
         var relancees = db.Seances.Where(s => s.RelanceLe != null && s.Debut >= from && s.Debut < now
             && (activiteId == null || s.ActiviteId == activiteId));
         var relances = new RelancesSeances(
@@ -172,6 +136,6 @@ public static class StatistiqueEndpoints
             await relancees.CountAsync(s => s.Statut == StatutSeance.Annulee && s.MotifAnnulation == SeanceAutoCancellation.Motif, ct));
 
         return TypedResults.Ok(new StatistiquesResponse(weeks, du, today, activites, periode, precedente, parSemaine, [.. remplissage],
-            SemainesAbsence, clients, relances));
+            relances));
     }
 }

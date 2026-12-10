@@ -9,6 +9,7 @@ import { LinkButton } from '../../components/LinkButton';
 import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
 import { StaffLayout } from '../../components/StaffLayout';
+import { Tabs } from '../../components/Tabs';
 import { Tag } from '../../components/Tag';
 import { isActive } from '../../components/isActive';
 import { Title } from '../../components/Title';
@@ -106,25 +107,14 @@ export default function Suspensions() {
 
       <View style={[styles.columns, wide && styles.columnsWide]}>
         <View style={[styles.side, wide && styles.sideWide]}>
-          <View role="tablist" style={styles.tabs}>
-            {[
+          <Tabs
+            tabs={[
               { value: false, label: `À traiter${pending === undefined ? '' : ` · ${pending}`}` },
               { value: true, label: 'Traitées' },
-            ].map((tab) => {
-              const current = tab.value === treated;
-              return (
-                <Pressable
-                  key={tab.label}
-                  role="tab"
-                  aria-selected={current}
-                  onPress={() => current || showTreated(tab.value)}
-                  style={(state) => [styles.tab, current ? styles.tabActive : isActive(state) && styles.tabHovered]}
-                >
-                  <Text style={[styles.tabLabel, current && styles.tabLabelActive]}>{tab.label}</Text>
-                </Pressable>
-              );
-            })}
-          </View>
+            ]}
+            value={treated}
+            onChange={showTreated}
+          />
           {demandes === undefined ? (
             loadError === undefined ? (
               <Paragraph>Chargement…</Paragraph>
@@ -580,33 +570,6 @@ const styles = StyleSheet.create({
     gap: space.xs,
     padding: space.l,
     backgroundColor: colors.surfaceAlt,
-  },
-  tabs: {
-    flexDirection: 'row',
-    gap: space.xl,
-    borderBottomWidth: sizes.border,
-    borderBottomColor: colors.border,
-  },
-  tab: {
-    minHeight: 48,
-    justifyContent: 'center',
-    borderBottomWidth: 3,
-    borderBottomColor: 'transparent',
-    marginBottom: -sizes.border,
-  },
-  tabActive: {
-    borderBottomColor: colors.primary,
-  },
-  tabHovered: {
-    borderBottomColor: colors.border,
-  },
-  tabLabel: {
-    fontFamily: fonts.semibold,
-    fontSize: textSize.body,
-    color: colors.muted,
-  },
-  tabLabelActive: {
-    color: colors.primary,
   },
   stepper: {
     flexDirection: 'row',

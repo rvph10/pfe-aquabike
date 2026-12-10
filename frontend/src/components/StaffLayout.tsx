@@ -19,9 +19,10 @@ type Link = { key: string; label: string; href: Href; shownTo: (roles: Role[]) =
 
 const isAdmin = (roles: Role[]) => roles.includes('admin');
 
-// One flat menu: the front desk sees the first two links, the secretariat the requests and the settings it may change.
+// One flat menu: the front desk sees the first three links, the secretariat the requests and the settings it may change.
 const links = [
   { key: 'aujourdhui', label: "Aujourd'hui", href: '/accueil/aujourdhui', shownTo: () => true },
+  { key: 'planning', label: 'Planning', href: '/accueil/planning', shownTo: () => true },
   { key: 'clients', label: 'Clients', href: '/accueil/clients', shownTo: () => true },
   { key: 'demandes', label: 'Demandes', href: '/admin/suspensions', shownTo: isSecretariat },
   { key: 'statistiques', label: 'Statistiques', href: '/admin/statistiques', shownTo: isAdmin },

@@ -113,6 +113,11 @@ export default function Aujourdhui() {
   const [loadError, setLoadError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
   const reload = () => setAttempt((count) => count + 1);
+  // Opened again from the planning, on another session.
+  useEffect(() => {
+    if (params.jour !== undefined) setDay(params.jour);
+    if (params.seance !== undefined) setSelected(Number(params.seance));
+  }, [params.jour, params.seance]);
   const tick = useRefresh();
   const listScroll = useRef<ScrollViewInstance>(null);
   // Rows are placed within their list: the finished sessions' list starts lower in the scroll.

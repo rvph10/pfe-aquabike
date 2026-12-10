@@ -9,6 +9,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  useWindowDimensions,
   View,
 } from 'react-native';
 
@@ -53,6 +54,10 @@ type Reservation = {
 type Card = { activite: string; statut: string };
 
 const FEW_PLACES = 3;
+// The last day shows only half: it tells the strip scrolls, as there is no scroll bar.
+const DAYS_IN_VIEW = 5.5;
+// Holds "10h45" on one line; grows with the phone's text size so the rows stay aligned.
+const TIME_WIDTH = 64;
 // How close to the end of the days the next week starts loading.
 const LOAD_AHEAD = 120;
 
@@ -60,6 +65,8 @@ const LOAD_AHEAD = 120;
 // of days that loads the following weeks as it scrolls, then the sessions of the chosen day.
 export default function PlanningScreen() {
   const router = useRouter();
+  const { width } = useWindowDimensions();
+  const dayWidth = (width - space.xl - Math.floor(DAYS_IN_VIEW) * space.s) / DAYS_IN_VIEW;
   const { status, roles } = useAuth();
   const signedIn = status === 'signedIn';
   const client = signedIn && roles.includes('client');
@@ -152,7 +159,7 @@ export default function PlanningScreen() {
           style={(state) => [styles.next, isActive(state) && styles.nextActive]}
         >
           <Text style={styles.nextLabel}>Votre prochaine séance</Text>
-          <Text style={styles.nextWhat} numberOfLines={1}>
+          <Text style={styles.nextWhat} numberOfLines={2}>
             {next.activite}
           </Text>
           <Text style={styles.nextWhen}>
@@ -215,7 +222,7 @@ export default function PlanningScreen() {
                     accessibilityLabel={`${formatLongDay(date)}${isClosed ? ', fermé' : ''}`}
                     disabled={isClosed}
                     onPress={() => setDay(date)}
-                    style={(state) => [styles.day, isSelected ? styles.daySelected : !isClosed && isActive(state) && styles.dayActive]}
+                    style={(state) => [styles.day, { width: dayWidth }, isSelected ? styles.daySelected : !isClosed && isActive(state) && styles.dayActive]}
                   >
                     <Text style={[styles.dayName, isClosed && styles.dayClosed, isSelected && styles.dayTextSelected]}>
                       {formatWeekday(date)}
@@ -258,6 +265,7 @@ function daysBetween(from: Day, to: Day): Day[] {
 // One session: start and end times, the activity, then its places in words. A booking gets a tag, and so does a small
 // class that still needs clients.
 function SeanceRow({ seance, onPress }: { seance: PlanningSeance; onPress: () => void }) {
+  const { fontScale } = useWindowDimensions();
   const open = !seance.annulee && new Date(seance.debut) > new Date();
   const minutes = Math.round((new Date(seance.fin).getTime() - new Date(seance.debut).getTime()) / 60000);
   const few = open && seance.placesLibres > 0 && seance.placesLibres <= FEW_PLACES;
@@ -279,15 +287,15 @@ function SeanceRow({ seance, onPress }: { seance: PlanningSeance; onPress: () =>
       onPress={onPress}
       style={(state) => [styles.row, open && isActive(state) && styles.rowActive]}
     >
-      <View style={styles.times}>
+      <View style={{ width: TIME_WIDTH * fontScale }}>
         <Text style={[styles.time, !open && styles.muted]}>{formatTime(seance.debut)}</Text>
         <Text style={styles.end}>{formatTime(seance.fin)}</Text>
       </View>
       <View style={styles.rowText}>
-        <Text style={[styles.activity, !open && styles.muted]} numberOfLines={1}>
+        <Text style={[styles.activity, !open && styles.muted]} numberOfLines={2}>
           {seance.activite}
         </Text>
-        <Text style={[styles.detail, few && styles.detailFew]} numberOfLines={1}>
+        <Text style={[styles.detail, few && styles.detailFew]} numberOfLines={2}>
           {minutes} min · {places}
         </Text>
         {open && seance.manquants !== null && <Text style={[styles.detail, styles.detailFew]}>{missingLabel(seance.manquants)}</Text>}
@@ -356,7 +364,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: space.xl,
   },
   chip: {
-    height: 40,
+    minHeight: 40,
     justifyContent: 'center',
     paddingHorizontal: space.l,
     borderRadius: 20,
@@ -377,8 +385,8 @@ const styles = StyleSheet.create({
     color: colors.surface,
   },
   day: {
-    width: 52,
-    height: 64,
+    minHeight: 64,
+    paddingVertical: space.xs,
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
@@ -432,9 +440,6 @@ const styles = StyleSheet.create({
   },
   rowActive: {
     backgroundColor: colors.surfaceAlt,
-  },
-  times: {
-    width: 56,
   },
   time: {
     fontFamily: fonts.extrabold,

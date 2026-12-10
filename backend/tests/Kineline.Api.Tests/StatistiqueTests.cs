@@ -160,7 +160,10 @@ public class StatistiqueTests(ApiFactory factory)
         Assert.Equal(new Bilan(1, 10, 1, 1, 0, 1, 0, 2), stats.Precedente);
         Assert.Equal(4, stats.ParSemaine.Length);
         Assert.Equal(3, stats.ParSemaine.Sum(s => s.Inscrits));
-        Assert.Equal(1, stats.Creneaux.Single(c => c.CreneauId == creneau.Id).Annulees);
+        Assert.Equal(1, stats.ParSemaine.Sum(s => s.Absents));
+        var slot = stats.Creneaux.Single(c => c.CreneauId == creneau.Id);
+        Assert.Equal(1, slot.Absents);
+        Assert.Equal(1, slot.Annulees);
         Assert.All(stats.Creneaux, c => Assert.Equal(activite.Nom, c.Activite));
     }
 

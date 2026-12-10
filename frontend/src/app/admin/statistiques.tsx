@@ -8,9 +8,8 @@ import { Chips } from '../../components/Chips';
 import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
 import { StaffLayout } from '../../components/StaffLayout';
-import { isActive } from '../../components/isActive';
 import { colors, fonts, sizes, space, textSize } from '../../theme';
-import { Day, formatShortDate, toLongDate } from '../../utils/dates';
+import { addDays, Day, formatDayMonth, formatRange, toLongDate } from '../../utils/dates';
 
 type Creneau = {
   creneauId: number;
@@ -20,7 +19,7 @@ type Creneau = {
   seances: number;
   places: number;
   inscrits: number;
-  presents: number;
+  absents: number;
   annulees: number;
   enAttente: number;
 };
@@ -36,6 +35,8 @@ type Bilan = {
   clientsActifs: number;
 };
 
+type Semaine = { debut: Day; places: number; inscrits: number; absents: number };
+
 type Statistiques = {
   semaines: number;
   du: Day;
@@ -43,7 +44,7 @@ type Statistiques = {
   activites: { id: number; nom: string }[];
   periode: Bilan;
   precedente: Bilan;
-  parSemaine: { debut: Day; places: number; inscrits: number }[];
+  parSemaine: Semaine[];
   creneaux: Creneau[];
   relances: { sauvees: number; annulees: number };
 };
@@ -59,13 +60,17 @@ const WATCHED = 3;
 
 const days = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
 
-// One hue from light to dark, the rate always written out: the colour only helps to scan the week.
-const levels = [
-  { label: 'Moins de 40 %', from: 0, background: colors.surfaceAlt, text: colors.primary },
-  { label: '40 à 69 %', from: 40, background: colors.primarySoft, text: colors.primaryDark },
-  { label: '70 à 89 %', from: 70, background: colors.primary, text: colors.surface },
-  { label: '90 % et plus', from: 90, background: colors.primaryDark, text: colors.surface },
+// Both charts split the places the same way, from the baseline up.
+const parts = [
+  { label: 'Venus', color: colors.primary },
+  { label: 'Absents', color: colors.primarySoft },
+  { label: 'Places libres', color: colors.surfaceAlt },
 ];
+
+// The width a column needs to carry its rate, then its date.
+const RATE_WIDTH = 46;
+const DATE_WIDTH = 64;
+const SCALE_WIDTH = 44;
 
 function plural(count: number, one: string, many: string): string {
   return `${count.toLocaleString('fr-BE')} ${count === 1 ? one : many}`;
@@ -73,10 +78,6 @@ function plural(count: number, one: string, many: string): string {
 
 function rateOf(part: number, whole: number): number | null {
   return whole === 0 ? null : Math.round((part / whole) * 100);
-}
-
-function levelOf(rate: number) {
-  return levels.filter((level) => rate >= level.from).at(-1) ?? levels[0];
 }
 
 // "+6 points", "−2 points", "Comme avant".
@@ -197,16 +198,23 @@ export default function StatistiquesScreen() {
       </View>
 
       <View style={styles.section}>
-        <SectionHeading title="Inscrits par semaine" hint="Barre foncée : inscrits. Barre claire : places proposées." />
-        <WeekBars weeks={stats.parSemaine} />
+        <SectionHeading
+          title="Remplissage par semaine"
+          hint="Part des places réservées. Un inscrit sans présence notée compte comme venu."
+        />
+        <Legend />
+        <WeekColumns key={`${weeks}-${activiteId}`} weeks={stats.parSemaine} />
       </View>
 
       <View style={styles.section}>
-        <SectionHeading title="Remplissage par créneau" hint="Inscrits sur places, en moyenne sur la période." />
+        <SectionHeading title="Remplissage par créneau" hint="La semaine type du centre, en moyenne sur la période." />
         {stats.creneaux.length === 0 ? (
           <Paragraph>Aucun créneau pour cette activité.</Paragraph>
         ) : (
-          <WeekGrid key={`${weeks}-${activiteId}`} creneaux={stats.creneaux} />
+          <>
+            <Legend />
+            <WeekSlots creneaux={stats.creneaux} />
+          </>
         )}
       </View>
 
@@ -285,137 +293,125 @@ function Figure({ label, value, change, foot }: { label: string; value: string; 
   );
 }
 
-// Places offered behind, bookings in front, on one scale. A bar pressed or hovered writes its week out below.
-function WeekBars({ weeks }: { weeks: Statistiques['parSemaine'] }) {
-  const [chosen, setChosen] = useState<Day>();
-  const top = Math.max(1, ...weeks.map((week) => week.places));
-  const shown = weeks.find((week) => week.debut === chosen) ?? weeks.at(-1);
-  const describe = (week: Statistiques['parSemaine'][number]) =>
-    `Semaine du ${formatShortDate(week.debut)} : ${plural(week.inscrits, 'inscrit', 'inscrits')} pour ${plural(week.places, 'place', 'places')}`;
-
+function Legend() {
   return (
-    <View style={styles.chart}>
-      <View style={styles.bars}>
-        {weeks.map((week) => (
-          <Pressable
-            key={week.debut}
-            accessibilityRole="button"
-            accessibilityLabel={describe(week)}
-            aria-selected={week.debut === shown?.debut}
-            onPress={() => setChosen(week.debut)}
-            onHoverIn={() => setChosen(week.debut)}
-            style={styles.barSlot}
-          >
-            <View style={[styles.barPlaces, { height: `${(week.places / top) * 100}%` }, week.debut === shown?.debut && styles.barChosen]}>
-              <View style={[styles.barInscrits, { height: week.places === 0 ? 0 : `${(week.inscrits / week.places) * 100}%` }]} />
-            </View>
-          </Pressable>
-        ))}
-      </View>
-      <View style={styles.axis}>
-        <Text style={styles.small}>{weeks.length > 0 && formatShortDate(weeks[0].debut)}</Text>
-        <Text style={styles.small}>{weeks.length > 0 && formatShortDate(weeks[weeks.length - 1].debut)}</Text>
-      </View>
-      <View style={styles.legend}>
-        <View style={styles.legendItem}>
-          <View style={[styles.swatch, { backgroundColor: colors.primary }]} />
-          <Text style={styles.small}>Inscrits</Text>
+    <View style={styles.legend}>
+      {parts.map((part) => (
+        <View key={part.label} style={styles.legendItem}>
+          <View style={[styles.swatch, { backgroundColor: part.color }]} />
+          <Text style={styles.small}>{part.label}</Text>
         </View>
-        <View style={styles.legendItem}>
-          <View style={[styles.swatch, { backgroundColor: colors.primarySoft }]} />
-          <Text style={styles.small}>Places</Text>
-        </View>
-      </View>
-      {shown !== undefined && <Text style={styles.detail}>{describe(shown)}</Text>}
+      ))}
     </View>
   );
 }
 
-// The weekly slots: days across, start times down. With every activity shown, slots at the same time add up.
-function WeekGrid({ creneaux }: { creneaux: Creneau[] }) {
-  const columns = creneaux.some((creneau) => creneau.jourSemaine === 7) ? [1, 2, 3, 4, 5, 6, 7] : [1, 2, 3, 4, 5, 6];
-  const times = [...new Set(creneaux.map((creneau) => creneau.heureDebut))].sort();
-  const [selected, setSelected] = useState<string>();
-  const cellOf = (day: number, start: string) => {
-    const mine = creneaux.filter((item) => item.jourSemaine === day && item.heureDebut === start);
-    if (mine.length === 0) return undefined;
-    const sum = (pick: (item: Creneau) => number) => mine.reduce((total, item) => total + pick(item), 0);
-    return {
-      key: `${day}-${start}`,
-      name: `${days[day - 1]} ${time({ heureDebut: start })} · ${mine.map((item) => item.activite).join(', ')}`,
-      seances: sum((item) => item.seances),
-      places: sum((item) => item.places),
-      inscrits: sum((item) => item.inscrits),
-      presents: sum((item) => item.presents),
-    };
-  };
-  const chosen = times.flatMap((start) => columns.map((day) => cellOf(day, start))).find((cell) => cell?.key === selected);
+// One column a week, its full height being the places offered. A column pressed or hovered writes its week out below.
+function WeekColumns({ weeks }: { weeks: Semaine[] }) {
+  const [chosen, setChosen] = useState<Day>();
+  const [width, setWidth] = useState(0);
+  const shown = weeks.find((week) => week.debut === chosen) ?? weeks[weeks.length - 1];
+  const slot = width / weeks.length;
+  const dateStep = slot === 0 ? weeks.length : Math.ceil(DATE_WIDTH / slot);
+  const describe = (week: Semaine) =>
+    week.places === 0
+      ? `${formatRange(week.debut, addDays(week.debut, 6))} : aucune séance.`
+      : `${formatRange(week.debut, addDays(week.debut, 6))} : ${plural(week.inscrits, 'inscrit', 'inscrits')} pour ${plural(week.places, 'place', 'places')} (${rateOf(week.inscrits, week.places)} %), dont ${plural(week.absents, 'absent', 'absents')}.`;
 
   return (
-    <View style={styles.gridBlock}>
-      <View role="table" style={styles.grid}>
-        <View role="row" style={styles.gridRow}>
-          <View style={styles.timeCell} />
-          {columns.map((day) => (
-            <Text key={day} role="columnheader" style={styles.dayHeader}>
-              {days[day - 1].slice(0, 3)}
-            </Text>
+    <View style={styles.chart}>
+      <View style={styles.plot}>
+        <View style={styles.scale}>
+          <Text style={styles.small}>100 %</Text>
+          <Text style={styles.small}>50 %</Text>
+          <Text style={styles.small}>0 %</Text>
+        </View>
+        <View style={styles.weeks} onLayout={(event) => setWidth(event.nativeEvent.layout.width)}>
+          <View style={[styles.line, { top: 0 }]} />
+          <View style={[styles.line, { top: '50%' }]} />
+          {weeks.map((week) => (
+            <Pressable
+              key={week.debut}
+              accessibilityRole="button"
+              accessibilityLabel={describe(week)}
+              aria-selected={week.debut === shown.debut}
+              onPress={() => setChosen(week.debut)}
+              onHoverIn={() => setChosen(week.debut)}
+              style={styles.week}
+            >
+              {week.places > 0 && (
+                <View style={[styles.weekPlaces, week.debut === shown.debut && styles.weekChosen]}>
+                  {slot >= RATE_WIDTH && <Text style={styles.weekRate}>{`${rateOf(week.inscrits, week.places)} %`}</Text>}
+                  {week.absents > 0 && (
+                    <View style={[styles.absents, styles.weekPart, { height: `${(week.absents / week.places) * 100}%` }]} />
+                  )}
+                  <View style={[styles.venus, { height: `${((week.inscrits - week.absents) / week.places) * 100}%` }]} />
+                </View>
+              )}
+            </Pressable>
           ))}
         </View>
-        {times.map((start) => (
-          <View key={start} role="row" style={styles.gridRow}>
-            <Text role="rowheader" style={[styles.timeCell, styles.timeLabel]}>
-              {time({ heureDebut: start })}
-            </Text>
-            {columns.map((day) => {
-              const cell = cellOf(day, start);
-              if (cell === undefined) return <View key={day} role="cell" style={styles.cell} />;
-              const rate = cell.seances === 0 ? null : rateOf(cell.inscrits, cell.places);
-              const level = rate === null ? undefined : levelOf(rate);
-              const isChosen = cell.key === selected;
-              return (
-                <Pressable
-                  key={day}
-                  role="cell"
-                  accessibilityRole="button"
-                  accessibilityLabel={`${cell.name} : ${rate === null ? 'pas de séance' : `${rate} %`}`}
-                  aria-selected={isChosen}
-                  onPress={() => setSelected(isChosen ? undefined : cell.key)}
-                  style={(state) => [
-                    styles.cell,
-                    styles.slot,
-                    level !== undefined && { borderColor: level.background, backgroundColor: level.background },
-                    (isChosen || isActive(state)) && styles.slotActive,
-                  ]}
-                >
-                  <Text style={[styles.rate, level !== undefined && { color: level.text }]}>{rate === null ? '–' : `${rate} %`}</Text>
-                </Pressable>
-              );
-            })}
+      </View>
+      <View style={styles.dates}>
+        {weeks.map((week, index) => (
+          <View key={week.debut} style={styles.dateSlot}>
+            {(weeks.length - 1 - index) % dateStep === 0 && (
+              <Text numberOfLines={1} style={[styles.small, styles.date, week.debut === shown.debut && styles.dateChosen]}>
+                {formatDayMonth(week.debut)}
+              </Text>
+            )}
           </View>
         ))}
       </View>
+      <Text style={styles.detail}>{describe(shown)}</Text>
+    </View>
+  );
+}
 
-      <View style={styles.legend}>
-        {levels.map((level) => (
-          <View key={level.label} style={styles.legendItem}>
-            <View style={[styles.swatch, { backgroundColor: level.background }]} />
-            <Text style={styles.small}>{level.label}</Text>
-          </View>
-        ))}
-        <Text style={styles.small}>– : pas de séance sur la période</Text>
-      </View>
+// The weekly slots under their day, in the order of the day.
+function WeekSlots({ creneaux }: { creneaux: Creneau[] }) {
+  const open = days
+    .map((name, index) => ({
+      name,
+      slots: creneaux
+        .filter((creneau) => creneau.jourSemaine === index + 1)
+        .sort((a, b) => a.heureDebut.localeCompare(b.heureDebut)),
+    }))
+    .filter((day) => day.slots.length > 0);
 
-      {chosen === undefined ? (
-        <Text style={styles.small}>Choisissez un créneau pour voir ses séances, ses inscrits et ses présents.</Text>
-      ) : (
-        <Text style={styles.detail}>
-          {chosen.name} :{' '}
-          {chosen.seances === 0
-            ? 'aucune séance sur la période.'
-            : `${plural(chosen.seances, 'séance', 'séances')}, ${plural(chosen.inscrits, 'inscrit', 'inscrits')} pour ${plural(chosen.places, 'place', 'places')}, ${plural(chosen.presents, 'présent', 'présents')}.`}
-        </Text>
-      )}
+  return (
+    <View style={styles.days}>
+      {open.map((day) => (
+        <View key={day.name} style={styles.day}>
+          <Text role="heading" style={styles.dayName}>
+            {day.name}
+          </Text>
+          {day.slots.map((creneau) => (
+            <View key={creneau.creneauId} style={styles.slot}>
+              <View style={styles.slotLine}>
+                <Text style={styles.slotTime}>{time(creneau)}</Text>
+                <Text style={styles.slotRate}>
+                  {creneau.seances === 0 ? '–' : `${rateOf(creneau.inscrits, creneau.places)} %`}
+                </Text>
+              </View>
+              <View style={styles.meter}>
+                {creneau.places > 0 && (
+                  <>
+                    <View style={[styles.venus, { width: `${((creneau.inscrits - creneau.absents) / creneau.places) * 100}%` }]} />
+                    {creneau.absents > 0 && (
+                      <View style={[styles.absents, styles.meterPart, { width: `${(creneau.absents / creneau.places) * 100}%` }]} />
+                    )}
+                  </>
+                )}
+              </View>
+              <Text style={styles.small}>{creneau.activite}</Text>
+              <Text style={styles.small}>
+                {creneau.seances === 0 ? 'Aucune séance' : plural(creneau.absents, 'absent', 'absents')}
+              </Text>
+            </View>
+          ))}
+        </View>
+      ))}
     </View>
   );
 }
@@ -502,34 +498,81 @@ const styles = StyleSheet.create({
   chart: {
     gap: space.s,
   },
-  bars: {
-    height: 180,
+  plot: {
     flexDirection: 'row',
-    alignItems: 'flex-end',
-    gap: 2,
-    borderBottomWidth: sizes.border,
-    borderBottomColor: colors.border,
+    gap: space.m,
   },
-  barSlot: {
+  scale: {
+    width: SCALE_WIDTH,
+    height: 220,
+    marginVertical: -10,
+    justifyContent: 'space-between',
+    alignItems: 'flex-end',
+  },
+  weeks: {
     flex: 1,
+    height: 200,
+    flexDirection: 'row',
+    borderBottomWidth: sizes.border,
+    borderBottomColor: colors.muted,
+  },
+  line: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    borderTopWidth: 1,
+    borderTopColor: colors.border,
+  },
+  week: {
+    flex: 1,
+    alignItems: 'center',
+    paddingHorizontal: 2,
+  },
+  weekPlaces: {
+    width: '100%',
+    maxWidth: 56,
     height: '100%',
     justifyContent: 'flex-end',
+    backgroundColor: colors.surfaceAlt,
   },
-  barPlaces: {
-    justifyContent: 'flex-end',
-    backgroundColor: colors.primarySoft,
-  },
-  barChosen: {
+  weekChosen: {
     outlineStyle: 'solid',
     outlineWidth: sizes.focus,
-    outlineColor: colors.text,
+    outlineColor: colors.primary,
   },
-  barInscrits: {
+  weekRate: {
+    textAlign: 'center',
+    fontFamily: fonts.bold,
+    fontSize: textSize.small,
+    color: colors.primary,
+  },
+  venus: {
     backgroundColor: colors.primary,
   },
-  axis: {
+  absents: {
+    backgroundColor: colors.primarySoft,
+  },
+  weekPart: {
+    borderBottomWidth: 2,
+    borderBottomColor: colors.surface,
+  },
+  dates: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
+    marginLeft: SCALE_WIDTH + space.m,
+  },
+  dateSlot: {
+    flex: 1,
+    height: 22,
+    alignItems: 'center',
+  },
+  date: {
+    width: DATE_WIDTH,
+    maxWidth: DATE_WIDTH,
+    textAlign: 'center',
+  },
+  dateChosen: {
+    fontFamily: fonts.semibold,
+    color: colors.primary,
   },
   detail: {
     padding: space.l,
@@ -538,52 +581,53 @@ const styles = StyleSheet.create({
     fontSize: textSize.small,
     color: colors.text,
   },
-  gridBlock: {
-    gap: space.m,
-  },
-  grid: {
-    gap: space.xs,
-  },
-  gridRow: {
+  days: {
     flexDirection: 'row',
-    gap: space.xs,
+    flexWrap: 'wrap',
+    columnGap: space.l,
+    rowGap: space.xxl,
   },
-  timeCell: {
-    width: 64,
+  day: {
+    flexGrow: 1,
+    flexBasis: 140,
   },
-  timeLabel: {
-    alignSelf: 'center',
-    fontFamily: fonts.semibold,
-    fontSize: textSize.small,
-    color: colors.text,
-  },
-  dayHeader: {
-    flex: 1,
-    textAlign: 'center',
+  dayName: {
+    paddingBottom: space.s,
+    borderBottomWidth: sizes.focus,
+    borderBottomColor: colors.primary,
     fontFamily: fonts.bold,
-    fontSize: textSize.tag,
-    letterSpacing: 1,
-    textTransform: 'uppercase',
+    fontSize: textSize.small,
     color: colors.primary,
   },
-  cell: {
-    flex: 1,
-    minHeight: sizes.touch,
-  },
   slot: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 2,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
+    gap: space.xs,
+    paddingVertical: space.m,
+    borderBottomWidth: sizes.border,
+    borderBottomColor: colors.border,
   },
-  slotActive: {
-    borderColor: colors.text,
+  slotLine: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'baseline',
   },
-  rate: {
+  slotTime: {
+    fontFamily: fonts.semibold,
+    fontSize: textSize.body,
+    color: colors.text,
+  },
+  slotRate: {
     fontFamily: fonts.extrabold,
-    fontSize: textSize.small,
-    color: colors.muted,
+    fontSize: textSize.body,
+    color: colors.primary,
+  },
+  meter: {
+    height: 10,
+    flexDirection: 'row',
+    overflow: 'hidden',
+    backgroundColor: colors.surfaceAlt,
+  },
+  meterPart: {
+    marginLeft: 2,
   },
   legend: {
     flexDirection: 'row',

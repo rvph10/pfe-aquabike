@@ -6,17 +6,17 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kineline.Api.Features.Statistiques;
 
-// Over the period. `Inscrits` counts the bookings, `Presents` the clients marked present, `Annulees` the sessions
-// cancelled for too few clients, `EnAttente` everyone who joined a waiting list.
+// Over the period. `Inscrits` counts the bookings, `Presents` and `Absents` the clients marked so, `Annulees` the
+// sessions cancelled for too few clients, `EnAttente` everyone who joined a waiting list.
 public record RemplissageCreneau(
     long CreneauId, string Activite, short JourSemaine, TimeOnly HeureDebut, int Seances, int Places, int Inscrits, int Presents,
-    int Annulees, int EnAttente);
+    int Absents, int Annulees, int EnAttente);
 
 // The sessions that took place over a period, then `Prevues` (every session planned, cancelled ones included),
 // `AnnuleesFauteInscrits` and `ClientsActifs` (clients with a card running on the period's last day).
 public record Bilan(int Seances, int Places, int Inscrits, int Presents, int Absents, int Prevues, int AnnuleesFauteInscrits, int ClientsActifs);
 
-public record SemaineInscrits(DateOnly Debut, int Places, int Inscrits);
+public record SemaineInscrits(DateOnly Debut, int Places, int Inscrits, int Absents);
 
 public record ActiviteStatistiques(long Id, string Nom);
 
@@ -103,7 +103,7 @@ public static class StatistiqueEndpoints
             {
                 var start = du.AddDays(7 * week);
                 var held = current.Where(s => s.Tenue && Brussels.DateOf(s.Debut) >= start && Brussels.DateOf(s.Debut) < start.AddDays(7)).ToList();
-                return new SemaineInscrits(start, held.Sum(s => s.Capacite), held.Sum(s => s.Inscrits));
+                return new SemaineInscrits(start, held.Sum(s => s.Capacite), held.Sum(s => s.Inscrits), held.Sum(s => s.Absents));
             })
             .ToArray();
 
@@ -120,7 +120,7 @@ public static class StatistiqueEndpoints
             var mine = current.Where(s => s.CreneauId == c.Id).ToList();
             var held = mine.Where(s => s.Tenue).ToList();
             return new RemplissageCreneau(c.Id, c.Activite, c.JourSemaine, c.HeureDebut, held.Count, held.Sum(s => s.Capacite),
-                held.Sum(s => s.Inscrits), held.Sum(s => s.Presents), mine.Count(s => s.FauteInscrits), held.Sum(s => s.EnAttente));
+                held.Sum(s => s.Inscrits), held.Sum(s => s.Presents), held.Sum(s => s.Absents), mine.Count(s => s.FauteInscrits), held.Sum(s => s.EnAttente));
         });
 
         var activites = await db.Activites

@@ -59,7 +59,7 @@ Les valeurs vivent dans un seul fichier, `frontend/src/theme.ts`. Jamais de coul
 - Titres : 800, MAJUSCULES, couleur `primary`, interligne 1.0 (38 px sur téléphone, 54 px sur ordinateur).
 - Texte : 16–17 px, interligne 1.55, couleur `muted`. Petits textes : 13–14 px.
 - Bouton principal : fond `accent`, texte `primary` 800 en majuscules, hauteur 54–56 px, angles droits. Au survol ou à l'appui, les couleurs s'inversent (fond `primary`, texte `accent`).
-- Champ : bordure 1.5 px `border`, angles droits, hauteur 54–56 px, label au-dessus (14 px, 600, `primary`). Focus : contour 2 px `primary`. Erreur : bordure et message `error` sous le champ.
+- Champ : bordure 1.5 px `muted`, angles droits, hauteur 54–56 px, label au-dessus (14 px, 600, `primary`). Focus : contour 2 px `primary`. Erreur : bordure et message `error` sous le champ.
 - Lien secondaire : 14 px, 600, `primary`, souligné.
 - Étiquette : fond `accent`, texte `primary` 11–12 px, 700, majuscules, espacement 0.08em.
 - Espacements : 4, 8, 14, 16, 22, 28, 44, 56. Zones tactiles d'au moins 44 px. Contraste d'au moins 4.5:1.

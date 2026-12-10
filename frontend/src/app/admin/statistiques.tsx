@@ -4,6 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { api, ApiError } from '../../api/client';
 import { ActivityTabs } from '../../components/ActivityTabs';
+import { Chips } from '../../components/Chips';
 import { LinkButton } from '../../components/LinkButton';
 import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
@@ -168,22 +169,12 @@ export default function StatistiquesScreen() {
       </PageHeader>
 
       <View style={styles.filters}>
-        <View role="radiogroup" accessibilityLabel="Période" style={styles.chips}>
-          {PERIODS.map((item) => {
-            const checked = item.weeks === weeks;
-            return (
-              <Pressable
-                key={item.weeks}
-                accessibilityRole="radio"
-                aria-checked={checked}
-                onPress={() => setWeeks(item.weeks)}
-                style={(state) => [styles.chip, checked ? styles.chipChecked : isActive(state) && styles.chipHovered]}
-              >
-                <Text style={[styles.chipLabel, checked && styles.chipLabelChecked]}>{item.label}</Text>
-              </Pressable>
-            );
-          })}
-        </View>
+        <Chips
+          label="Période"
+          options={PERIODS.map((item) => ({ value: item.weeks, label: item.label }))}
+          value={weeks}
+          onChange={setWeeks}
+        />
         <ActivityTabs
           all
           activities={stats.activites.map((activite) => activite.nom)}
@@ -488,35 +479,6 @@ function ClientRow({ client }: { client: Client }) {
 const styles = StyleSheet.create({
   filters: {
     gap: space.m,
-  },
-  chips: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: space.s,
-  },
-  chip: {
-    minHeight: sizes.touch,
-    justifyContent: 'center',
-    paddingHorizontal: space.l,
-    borderWidth: sizes.border,
-    borderColor: colors.border,
-    backgroundColor: colors.surface,
-  },
-  chipChecked: {
-    borderColor: colors.primary,
-    backgroundColor: colors.primary,
-  },
-  chipHovered: {
-    borderColor: colors.primary,
-    backgroundColor: colors.surfaceAlt,
-  },
-  chipLabel: {
-    fontFamily: fonts.semibold,
-    fontSize: textSize.small,
-    color: colors.primary,
-  },
-  chipLabelChecked: {
-    color: colors.surface,
   },
   figures: {
     flexDirection: 'row',

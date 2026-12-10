@@ -3,6 +3,7 @@ using Kineline.Api.Common;
 using Kineline.Api.Data;
 using Kineline.Api.Features.Auth;
 using Kineline.Api.Features.Reservations;
+using Kineline.Api.Features.Seances;
 using Kineline.Api.Infrastructure.Email;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -10,7 +11,8 @@ using Microsoft.Extensions.Options;
 
 namespace Kineline.Api.Features.Presences;
 
-public record SeanceDuJour(long Id, string Activite, DateTimeOffset Debut, DateTimeOffset Fin, int Capacite, int Inscrits, int Pointes, bool Annulee);
+// `EnAttente`: clients on the waiting list, those offered a freed place included.
+public record SeanceDuJour(long Id, string Activite, DateTimeOffset Debut, DateTimeOffset Fin, int Capacite, int Inscrits, int Pointes, int EnAttente, bool Annulee);
 
 public record JourResponse(DateOnly Jour, SeanceDuJour[] Seances);
 
@@ -47,6 +49,16 @@ public record SeancePresences(
     Inscrit[] Inscrits,
     ClientEnAttente[] Attente);
 
+// A session that will be cancelled at `Echeance` unless `Requis` clients are booked; `Relancee` once the clients who
+// could come were asked by email (see SeanceRescue).
+public record SeanceMenacee(long Id, string Activite, DateTimeOffset Debut, int Inscrits, int Requis, DateTimeOffset Echeance, bool Relancee);
+
+// A freed place held for a waiting client until `ExpireLe`.
+public record PlaceProposee(long SeanceId, string Activite, DateTimeOffset Debut, string Nom, string Prenom, DateTimeOffset ExpireLe);
+
+// What the desk should follow up now, whatever day the screen shows.
+public record ATraiterResponse(SeanceMenacee[] Menacees, PlaceProposee[] PlacesProposees);
+
 public record PresenceRequest(string Presence);
 
 public record WalkInRequest(Guid ClientId);
@@ -60,6 +72,7 @@ public static class PresenceEndpoints
     {
         var presences = app.MapGroup("/presences").RequireAuthorization(Policies.Staff);
         presences.MapGet("/", GetDay);
+        presences.MapGet("/a-traiter", GetToDo);
         presences.MapGet("/seances/{id:long}", GetSeance);
         presences.MapPut("/reservations/{id:long}", Mark);
         presences.MapPost("/seances/{id:long}/tous-presents", MarkAllPresent);
@@ -83,9 +96,40 @@ public static class PresenceEndpoints
                 s.Capacite,
                 db.Reservations.Count(r => r.SeanceId == s.Id && r.Statut == StatutReservation.Confirmee),
                 db.Reservations.Count(r => r.SeanceId == s.Id && r.Statut == StatutReservation.Confirmee && r.Presence != Presence.NonPointe),
+                db.InscriptionsAttente.Count(i => i.SeanceId == s.Id && (i.Statut == StatutAttente.EnAttente || i.Statut == StatutAttente.Notifiee)),
                 s.Statut == StatutSeance.Annulee))
             .ToArrayAsync(ct);
         return TypedResults.Ok(new JourResponse(day, seances));
+    }
+
+    private static async Task<IResult> GetToDo(AppDbContext db, TimeProvider time, CancellationToken ct)
+    {
+        var now = time.GetUtcNow();
+        // Shown from the day before the deadline, when the clients who could come are asked to book (SeanceRescue).
+        var menacees = (await db.Seances
+                .Where(s => s.Statut == StatutSeance.Planifiee && s.Debut > now && s.Debut <= now.AddDays(2))
+                .Select(s => new
+                {
+                    s.Id,
+                    Activite = s.Activite.Nom,
+                    s.Debut,
+                    Inscrits = db.Reservations.Count(r => r.SeanceId == s.Id && r.Statut == StatutReservation.Confirmee),
+                    Relancee = s.RelanceLe != null,
+                })
+                .ToListAsync(ct))
+            .Where(s => s.Inscrits <= SeanceAutoCancellation.MaxInscrits)
+            .Select(s => new SeanceMenacee(s.Id, s.Activite, s.Debut, s.Inscrits, SeanceAutoCancellation.MaxInscrits + 1,
+                SeanceAutoCancellation.DeadlineOf(s.Debut), s.Relancee))
+            .Where(s => s.Echeance > now && s.Echeance - now <= TimeSpan.FromDays(1))
+            .OrderBy(s => s.Debut)
+            .ToArray();
+        var places = await db.InscriptionsAttente
+            .Where(i => i.Statut == StatutAttente.Notifiee && i.ExpireLe > now)
+            .OrderBy(i => i.ExpireLe)
+            .Join(db.Users, i => i.ClientId, u => u.Id, (i, u) => new PlaceProposee(
+                i.SeanceId, i.Seance.Activite.Nom, i.Seance.Debut, u.Nom ?? "", u.Prenom ?? "", i.ExpireLe!.Value))
+            .ToArrayAsync(ct);
+        return TypedResults.Ok(new ATraiterResponse(menacees, places));
     }
 
     private static async Task<IResult> GetSeance(long id, AppDbContext db, TimeProvider time, CancellationToken ct)

@@ -6,6 +6,7 @@ using Kineline.Api.Common;
 using Kineline.Api.Data;
 using Kineline.Api.Features.Auth;
 using Kineline.Api.Features.Presences;
+using Kineline.Api.Features.Seances;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -156,6 +157,54 @@ public class PresenceTests(ApiFactory factory)
         var listed = day.Seances.Single(s => s.Id == seance.Id);
         Assert.Equal(2, listed.Inscrits);
         Assert.Equal(1, listed.Pointes);
+    }
+
+    [Fact]
+    public async Task Day_counts_the_waiting_list_of_each_session()
+    {
+        var (desk, _) = await NewEmployeeAsync(RoleEmploye.Accueil);
+        var seance = await NewSeanceAsync(startedMinutesAgo: -60, capacite: 1);
+        await NewClientAsync(seance, "Dupont");
+        var (waiting, _) = await NewClientAsync(seance, "Martin", book: false);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.InscriptionsAttente.Add(new InscriptionAttente { ClientId = waiting, SeanceId = seance.Id, InscritLe = factory.Clock.GetUtcNow(), Statut = StatutAttente.EnAttente });
+            await db.SaveChangesAsync();
+        }
+
+        var day = (await desk.GetFromJsonAsync<JourResponse>($"/presences?jour={Brussels.DateOf(seance.Debut):yyyy-MM-dd}"))!;
+
+        Assert.Equal(1, day.Seances.Single(s => s.Id == seance.Id).EnAttente);
+    }
+
+    [Fact]
+    public async Task To_do_lists_small_sessions_before_their_deadline_and_places_offered()
+    {
+        var (desk, _) = await NewEmployeeAsync(RoleEmploye.Accueil);
+        var now = factory.Clock.GetUtcNow();
+        // A start whose cancellation deadline is less than a day away.
+        var minutes = Enumerable.Range(1, 48).Select(h => h * 60)
+            .First(m => SeanceAutoCancellation.DeadlineOf(now.AddMinutes(m)) is var deadline && deadline > now && deadline - now <= TimeSpan.FromDays(1));
+        var small = await NewSeanceAsync(startedMinutesAgo: -minutes);
+        await NewClientAsync(small, "Dupont");
+        var full = await NewSeanceAsync(startedMinutesAgo: -minutes, capacite: 1);
+        await NewClientAsync(full, "Peeters");
+        var (offered, _) = await NewClientAsync(full, "Maes", book: false);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.InscriptionsAttente.Add(new InscriptionAttente { ClientId = offered, SeanceId = full.Id, InscritLe = now, Statut = StatutAttente.Notifiee, ExpireLe = now.AddHours(2) });
+            await db.SaveChangesAsync();
+        }
+
+        var todo = (await desk.GetFromJsonAsync<ATraiterResponse>("/presences/a-traiter"))!;
+
+        var menacee = todo.Menacees.Single(s => s.Id == small.Id);
+        Assert.Equal(1, menacee.Inscrits);
+        Assert.Equal(SeanceAutoCancellation.MaxInscrits + 1, menacee.Requis);
+        Assert.Equal(SeanceAutoCancellation.DeadlineOf(small.Debut), menacee.Echeance, TimeSpan.FromMilliseconds(1));
+        Assert.Equal("Maes", todo.PlacesProposees.Single(p => p.SeanceId == full.Id).Nom);
     }
 
     [Fact]

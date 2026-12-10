@@ -1,98 +1,77 @@
-import { useFocusEffect, useRouter } from 'expo-router';
+import { Href, useFocusEffect, useRouter } from 'expo-router';
 import { ReactNode, useCallback, useEffect, useState } from 'react';
 import { Platform, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { api } from '../api/client';
 import { isSecretariat, Role, useAuth } from '../auth/AuthProvider';
+import { Button } from './Button';
 import { CartButtonSpacer } from './CartButton';
 import { isActive } from './isActive';
-import { colors, fonts, sizes, space } from '../theme';
-import { isNow, today } from '../utils/dates';
+import { colors, fonts, sizes, space, textSize } from '../theme';
 import { LinkButton } from './LinkButton';
 import { Logo } from './Logo';
 import { Tag } from './Tag';
 
 const WIDE = 900;
 
-const groups = [
-  {
-    label: 'Accueil',
-    shownTo: () => true,
-    links: [
-      { key: 'aujourdhui', label: "Aujourd'hui", href: '/accueil/aujourdhui' },
-      { key: 'clients', label: 'Clients', href: '/accueil/clients' },
-      { key: 'vente', label: 'Vente', href: '/accueil/vente' },
-    ],
-  },
-  {
-    label: 'Secrétariat',
-    shownTo: isSecretariat,
-    links: [
-      { key: 'fermetures', label: 'Fermetures', href: '/admin/fermetures' },
-      { key: 'suspensions', label: 'Suspensions', href: '/admin/suspensions' },
-    ],
-  },
-  {
-    label: 'Admin',
-    shownTo: (roles: Role[]) => roles.includes('admin'),
-    links: [
-      { key: 'activites', label: 'Activités', href: '/admin/activites' },
-      { key: 'formules', label: 'Formules', href: '/admin/formules' },
-      { key: 'employes', label: 'Employés', href: '/admin/employes' },
-      { key: 'statistiques', label: 'Statistiques', href: '/admin/statistiques' },
-    ],
-  },
-] as const;
+type Link = { key: string; label: string; href: Href; shownTo: (roles: Role[]) => boolean };
 
-type Section = (typeof groups)[number]['links'][number]['key'];
+const isAdmin = (roles: Role[]) => roles.includes('admin');
 
-type MenuTag = { label: string; description: string };
+// One flat menu: the front desk sees the first two links, the secretariat the requests and the settings it may change.
+const links = [
+  { key: 'aujourdhui', label: "Aujourd'hui", href: '/accueil/aujourdhui', shownTo: () => true },
+  { key: 'clients', label: 'Clients', href: '/accueil/clients', shownTo: () => true },
+  { key: 'demandes', label: 'Demandes', href: '/admin/suspensions', shownTo: isSecretariat },
+  { key: 'statistiques', label: 'Statistiques', href: '/admin/statistiques', shownTo: isAdmin },
+  { key: 'reglages', label: 'Réglages', href: '/admin/activites', shownTo: isSecretariat },
+] as const satisfies readonly Link[];
 
-// Tags on the menu point to what needs the staff now: a session going on, illness declarations to check.
-// Without them the menu still works, so a failed count only hides its tag: the screen shows its own errors.
-function useMenuTags(reviewsSuspensions: boolean, pendingSuspensions: number | undefined): Partial<Record<Section, MenuTag>> {
-  const [sessionNow, setSessionNow] = useState(false);
+export type Section = (typeof links)[number]['key'];
+
+const roleLabels: [Role, string][] = [
+  ['admin', 'Administration'],
+  ['secretaire', 'Secrétariat'],
+  ['accueil', 'Accueil'],
+];
+
+// The requests to check and who is signed in. Without them the menu still works: a failed call only hides them.
+function useMenuInfo(reviewsRequests: boolean, pendingRequests: number | undefined) {
   const [pending, setPending] = useState<number>();
+  const [name, setName] = useState<string>();
 
   useFocusEffect(
     useCallback(() => {
       const controller = new AbortController();
-      api<{ seances: { debut: string; fin: string; annulee: boolean }[] }>(`/presences?jour=${today()}`, {
-        signal: controller.signal,
-      }).then(
-        (jour) => setSessionNow(jour.seances.some((seance) => !seance.annulee && isNow(seance))),
-        () => setSessionNow(false),
+      api<{ prenom: string; nom: string }>('/me', { signal: controller.signal }).then(
+        (me) => setName(`${me.prenom} ${me.nom}`),
+        () => setName(undefined),
       );
-      if (reviewsSuspensions) {
+      if (reviewsRequests) {
         api<unknown[]>('/suspensions/demandes?traitees=false', { signal: controller.signal }).then(
           (demandes) => setPending(demandes.length),
           () => setPending(undefined),
         );
       }
       return () => controller.abort();
-    }, [reviewsSuspensions]),
+    }, [reviewsRequests]),
   );
 
-  const suspensions = pendingSuspensions ?? pending;
-  return {
-    aujourdhui: sessionNow ? { label: 'En cours', description: 'une séance en cours' } : undefined,
-    suspensions:
-      suspensions !== undefined && suspensions > 0
-        ? { label: String(suspensions), description: `${suspensions} à traiter` }
-        : undefined,
-  };
+  return { name, pending: pendingRequests ?? pending };
 }
 
-// Staff screens: menu on the left on a computer, on top on a phone. Each group only shows to the roles it is for.
-// The suspensions screen gives its own count of declarations to check, so the menu follows its decisions.
+// Staff screens: menu on the left on a computer, on top on a phone, and above each screen the client search and
+// a new sale, the two things the desk does from anywhere. The requests screen gives its own count to check, so the
+// menu follows its decisions.
 export function StaffLayout({
   active,
-  pendingSuspensions,
+  pendingRequests,
   children,
 }: {
-  active: Section;
-  pendingSuspensions?: number;
+  // Vente has no link: "Nouvelle vente" opens it, and is hidden there.
+  active?: Section | 'vente';
+  pendingRequests?: number;
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -100,7 +79,9 @@ export function StaffLayout({
   const { width } = useWindowDimensions();
   const { top } = useSafeAreaInsets();
   const wide = width >= WIDE;
-  const tags = useMenuTags(isSecretariat(roles), pendingSuspensions);
+  const { name, pending } = useMenuInfo(isSecretariat(roles), pendingRequests);
+  const role = roleLabels.find(([key]) => roles.includes(key))?.[1];
+  const searchClient = () => router.navigate({ pathname: '/accueil/clients', params: { chercher: String(Date.now()) } });
 
   // On a computer at the desk, / opens the client search from any screen, unless the employee is typing.
   useEffect(() => {
@@ -110,11 +91,11 @@ export function StaffLayout({
       const typing = target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
       if (event.key !== '/' || typing || event.ctrlKey || event.metaKey || event.altKey) return;
       event.preventDefault();
-      router.navigate({ pathname: '/accueil/clients', params: { chercher: String(Date.now()) } });
+      searchClient();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [router]);
+  });
 
   return (
     <View style={[styles.root, wide && styles.rootWide, { paddingTop: top }]}>
@@ -122,42 +103,56 @@ export function StaffLayout({
         <Pressable accessibilityRole="link" accessibilityLabel="Site Kineline" onPress={() => router.navigate('/')} style={styles.logo}>
           <Logo height={28} />
         </Pressable>
-        {groups
-          .filter((group) => group.shownTo(roles))
-          .map((group) => (
-            <View key={group.label} style={styles.group}>
-              {wide && <Text style={styles.section}>{group.label}</Text>}
-              <View style={wide ? styles.linksWide : styles.links}>
-                {group.links.map((link) => {
-                  const current = link.key === active;
-                  const tag = tags[link.key];
-                  return (
-                    <Pressable
-                      key={link.key}
-                      accessibilityRole="link"
-                      accessibilityLabel={tag === undefined ? link.label : `${link.label}, ${tag.description}`}
-                      aria-selected={current}
-                      onPress={() => router.navigate(link.href)}
-                      style={(state) => [styles.link, current ? styles.linkActive : isActive(state) && styles.linkHovered]}
-                    >
-                      <Text style={[styles.linkLabel, current && styles.linkLabelActive]}>{link.label}</Text>
-                      {tag !== undefined && (
-                        <View>
-                          <Tag label={tag.label} />
-                        </View>
-                      )}
-                    </Pressable>
-                  );
-                })}
-              </View>
-            </View>
-          ))}
+        <View style={wide ? styles.linksWide : styles.links}>
+          {links
+            .filter((link) => link.shownTo(roles))
+            .map((link) => {
+              const current = link.key === active;
+              const count = link.key === 'demandes' && pending !== undefined && pending > 0 ? pending : undefined;
+              return (
+                <Pressable
+                  key={link.key}
+                  accessibilityRole="link"
+                  accessibilityLabel={count === undefined ? link.label : `${link.label}, ${count} à traiter`}
+                  aria-selected={current}
+                  onPress={() => router.navigate(link.key === 'reglages' && !isAdmin(roles) ? '/admin/fermetures' : link.href)}
+                  style={(state) => [styles.link, current ? styles.linkActive : isActive(state) && styles.linkHovered]}
+                >
+                  <Text style={[styles.linkLabel, current && styles.linkLabelActive]}>{link.label}</Text>
+                  {count !== undefined && (
+                    <View>
+                      <Tag label={String(count)} tone="danger" />
+                    </View>
+                  )}
+                </Pressable>
+              );
+            })}
+        </View>
         <View style={wide ? styles.footer : styles.footerNarrow}>
-          {wide && Platform.OS === 'web' && <Text style={styles.hint}>Touche / : chercher un client</Text>}
+          {wide && name !== undefined && <Text style={styles.name}>{name}</Text>}
+          {wide && role !== undefined && <Text style={styles.role}>{role}</Text>}
           <LinkButton label="Se déconnecter" onPress={signOut} />
         </View>
       </View>
       <ScrollView automaticallyAdjustKeyboardInsets style={styles.scroll} contentContainerStyle={styles.content}>
+        <View style={[styles.tools, wide && styles.toolsWide]}>
+          {active !== 'clients' && (
+            <Pressable
+              accessibilityRole="search"
+              accessibilityLabel="Chercher un client"
+              onPress={searchClient}
+              style={(state) => [styles.search, isActive(state) && styles.searchHovered]}
+            >
+              <Text style={styles.searchLabel}>Chercher un client</Text>
+              {wide && Platform.OS === 'web' && <Text style={styles.key}>/</Text>}
+            </Pressable>
+          )}
+          {active !== 'vente' && (
+            <View style={wide && styles.saleWide}>
+              <Button label="Nouvelle vente" onPress={() => router.navigate('/accueil/vente')} />
+            </View>
+          )}
+        </View>
         {children}
         <CartButtonSpacer />
       </ScrollView>
@@ -200,25 +195,14 @@ const styles = StyleSheet.create({
     alignSelf: 'flex-start',
     paddingHorizontal: space.l,
   },
-  section: {
-    marginTop: space.xl,
-    paddingHorizontal: space.l,
-    paddingBottom: space.s,
-    fontFamily: fonts.bold,
-    fontSize: 11,
-    letterSpacing: 0.9,
-    textTransform: 'uppercase',
-    color: colors.muted,
-  },
-  // On a phone a group's links wrap instead of running off the screen.
-  group: {
-    maxWidth: '100%',
-  },
+  // On a phone the links wrap instead of running off the screen.
   links: {
+    maxWidth: '100%',
     flexDirection: 'row',
     flexWrap: 'wrap',
   },
   linksWide: {
+    marginTop: space.xl,
     gap: space.xs,
   },
   link: {
@@ -251,14 +235,60 @@ const styles = StyleSheet.create({
     borderTopWidth: sizes.border,
     borderTopColor: colors.border,
   },
-  hint: {
+  name: {
+    fontFamily: fonts.semibold,
+    fontSize: textSize.small,
+    color: colors.text,
+  },
+  role: {
     paddingBottom: space.s,
     fontFamily: fonts.regular,
-    fontSize: 13,
+    fontSize: textSize.small,
     color: colors.muted,
   },
   footerNarrow: {
     marginLeft: 'auto',
+  },
+  tools: {
+    gap: space.m,
+  },
+  toolsWide: {
+    flexDirection: 'row',
+    justifyContent: 'flex-end',
+    alignItems: 'center',
+  },
+  search: {
+    height: sizes.control,
+    minWidth: 280,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.m,
+    paddingHorizontal: space.l,
+    borderWidth: sizes.border,
+    borderColor: colors.muted,
+    backgroundColor: colors.surface,
+  },
+  searchHovered: {
+    borderColor: colors.primary,
+  },
+  searchLabel: {
+    fontFamily: fonts.regular,
+    fontSize: textSize.body,
+    color: colors.muted,
+  },
+  key: {
+    minWidth: 24,
+    paddingHorizontal: space.xs,
+    borderWidth: sizes.border,
+    borderColor: colors.border,
+    textAlign: 'center',
+    fontFamily: fonts.semibold,
+    fontSize: textSize.small,
+    color: colors.muted,
+  },
+  saleWide: {
+    minWidth: 220,
   },
   scroll: {
     flex: 1,

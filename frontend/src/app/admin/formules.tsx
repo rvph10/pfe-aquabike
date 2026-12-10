@@ -11,6 +11,7 @@ import { LinkButton } from '../../components/LinkButton';
 import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
 import { SectionTitle } from '../../components/SectionTitle';
+import { SettingsTabs } from '../../components/SettingsTabs';
 import { StaffLayout } from '../../components/StaffLayout';
 import { Column, Table, TableRow } from '../../components/Table';
 import { Tag } from '../../components/Tag';
@@ -67,7 +68,8 @@ export default function Formules() {
   const shown = tarifs?.activites.find((activite) => activite.id === chosenId) ?? tarifs?.activites[0];
 
   return (
-    <StaffLayout active="formules">
+    <StaffLayout active="reglages">
+      <SettingsTabs active="formules" />
       <PageHeader
         title="Formules"
         action={tarifs === undefined ? undefined : <Button label="Nouvelle formule" onPress={() => setCreating(true)} />}

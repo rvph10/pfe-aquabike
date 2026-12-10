@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { api, ApiError } from '../api/client';
 import { isActive } from './isActive';
-import { colors, fonts, sizes, space } from '../theme';
+import { colors, fonts, sizes, space, textSize } from '../theme';
 import { toLongDate } from '../utils/dates';
 import { TextField } from './TextField';
 
@@ -34,7 +34,11 @@ export function ClientSearch({
 }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<ClientSummary[]>();
+  // What `results` answers: Enter pressed before the next ones arrive must not open a client of the previous search.
+  const [searched, setSearched] = useState('');
   const [error, setError] = useState<string>();
+  // The row Enter opens, moved with the arrow keys: the desk finds a client without the mouse.
+  const [highlight, setHighlight] = useState(0);
 
   useEffect(() => {
     if (query.trim().length < 2) {
@@ -47,6 +51,8 @@ export function ClientSearch({
       api<ClientSummary[]>(`/clients?q=${encodeURIComponent(query.trim())}`, { signal: controller.signal }).then(
         (found) => {
           setResults(found);
+          setSearched(query);
+          setHighlight(0);
           setError(undefined);
         },
         (failure: ApiError) => {
@@ -70,23 +76,37 @@ export function ClientSearch({
         autoCorrect={false}
         autoFocus={autoFocus}
         error={error}
+        onKeyPress={(event) => {
+          const key = event.nativeEvent.key;
+          if (results === undefined || results.length === 0 || (key !== 'ArrowDown' && key !== 'ArrowUp')) return;
+          event.preventDefault();
+          setHighlight((index) => (index + (key === 'ArrowDown' ? 1 : results.length - 1)) % results.length);
+        }}
+        blurOnSubmit={false}
+        onSubmitEditing={() => {
+          const client = searched === query ? results?.[highlight] : undefined;
+          if (client !== undefined) onSelect(client);
+        }}
       />
       {results !== undefined && (
         <>
           <Text style={styles.count}>
-            {results.length === 0 ? 'Aucun client trouvé.' : results.length === 1 ? '1 client trouvé' : `${results.length} clients trouvés`}
+            {results.length === 0
+              ? 'Aucun client trouvé.'
+              : `${results.length === 1 ? '1 client trouvé' : `${results.length} clients trouvés`}${Platform.OS === 'web' ? ' · flèches puis Entrée pour ouvrir' : ''}`}
           </Text>
           {results.length > 0 && (
             <View style={styles.list}>
-              {results.map((client) => {
+              {results.map((client, index) => {
                 const selected = client.id === selectedId;
+                const highlighted = Platform.OS === 'web' && index === highlight;
                 return (
                   <Pressable
                     key={client.id}
                     accessibilityRole="button"
                     aria-selected={selected}
                     onPress={() => onSelect(client)}
-                    style={(state) => [styles.item, selected ? styles.itemSelected : isActive(state) && styles.itemHovered]}
+                    style={(state) => [styles.item, selected ? styles.itemSelected : (highlighted || isActive(state)) && styles.itemHovered]}
                   >
                     <Text style={[styles.name, selected && styles.selectedText]}>
                       {client.prenom} {client.nom}
@@ -109,7 +129,7 @@ const styles = StyleSheet.create({
   },
   count: {
     fontFamily: fonts.regular,
-    fontSize: 13,
+    fontSize: textSize.small,
     color: colors.muted,
   },
   list: {
@@ -137,7 +157,7 @@ const styles = StyleSheet.create({
   },
   detail: {
     fontFamily: fonts.regular,
-    fontSize: 13,
+    fontSize: textSize.small,
     color: colors.muted,
   },
   selectedText: {

@@ -970,7 +970,7 @@ function ExtendForm({
         error={errors.weeks}
       />
       <TextField onSubmitEditing={extend} label="Motif" value={motif} onChangeText={setMotif} maxLength={200} error={errors.motif} />
-      <Text style={styles.note}>Le client est prévenu par email s'il en a un.</Text>
+      <Text style={styles.note}>Le client est prévenu par email et par SMS, selon ses coordonnées.</Text>
       {error !== undefined && (
         <Text role="alert" style={styles.error}>
           {error}

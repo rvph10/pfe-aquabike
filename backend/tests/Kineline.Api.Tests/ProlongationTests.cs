@@ -7,6 +7,7 @@ using Kineline.Api.Data;
 using Kineline.Api.Features.Auth;
 using Kineline.Api.Features.Clients;
 using Kineline.Api.Features.Prolongations;
+using Kineline.Api.Infrastructure.Sms;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -134,6 +135,26 @@ public class ProlongationTests(ApiFactory factory)
         Assert.Equal(3, history.Semaines);
         Assert.Equal("Bassin fermé pour panne", history.Motif);
         Assert.Equal("Valérie Martin", history.Par);
+    }
+
+    [Fact]
+    public async Task Client_with_a_phone_number_gets_a_text_message()
+    {
+        var (_, admin) = await NewEmployeeAsync(RoleEmploye.Admin);
+        var (clientId, _) = await NewClientAsync();
+        var telephone = $"04{Random.Shared.Next(10_000_000, 99_999_999)}";
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            await scope.ServiceProvider.GetRequiredService<AppDbContext>().Users
+                .Where(u => u.Id == clientId)
+                .ExecuteUpdateAsync(u => u.SetProperty(x => x.PhoneNumber, telephone));
+        }
+        var card = await AddCardAsync(clientId, Today.AddDays(10));
+
+        await admin.PostAsJsonAsync($"/abonnements/{card.Id}/prolongations", new { semaines = 1, motif = "Geste commercial" });
+
+        var sms = await factory.Emails.NextAsync($"{telephone}@{Sms.Domain}");
+        Assert.Contains("est prolongée de 1 semaine, jusqu'au", sms.TextBody);
     }
 
     [Fact]

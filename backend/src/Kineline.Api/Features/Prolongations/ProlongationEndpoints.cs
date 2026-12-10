@@ -74,10 +74,14 @@ public static class ProlongationEndpoints
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
 
-        var client = await db.Users.Where(u => u.Id == card.ClientId).Select(u => new { u.Email, u.Prenom }).FirstAsync(ct);
+        var client = await db.Users.Where(u => u.Id == card.ClientId).Select(u => new { u.Email, u.Prenom, u.PhoneNumber }).FirstAsync(ct);
         if (!string.IsNullOrEmpty(client.Email))
         {
             emails.Enqueue(ProlongationEmail.Create(client.Email, client.Prenom, card.Formule.Activite.Nom, weeks, card.DateFin.Value));
+        }
+        if (!string.IsNullOrEmpty(client.PhoneNumber))
+        {
+            emails.Enqueue(ProlongationSms.Create(client.PhoneNumber, card.Formule.Activite.Nom, weeks, card.DateFin.Value));
         }
         return TypedResults.Ok(new ProlongationResponse(card.DateFin.Value));
     }

@@ -6,14 +6,14 @@ import { api, ApiError, apiBlob } from '../../api/client';
 import { Button } from '../../components/Button';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { LinkButton } from '../../components/LinkButton';
-import { NumberField } from '../../components/NumberField';
 import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
 import { StaffLayout } from '../../components/StaffLayout';
 import { Tag } from '../../components/Tag';
+import { isActive } from '../../components/isActive';
 import { Title } from '../../components/Title';
-import { colors, fonts, sizes, space } from '../../theme';
-import { Day, dayOf, extendedEnd, formatRange, formatShortDate, formatTime, MAX_EXTENSION_WEEKS, toLongDate } from '../../utils/dates';
+import { colors, fonts, sizes, space, textSize } from '../../theme';
+import { addDays, Day, dayOf, extendedEnd, formatRange, formatShortDate, formatTime, MAX_EXTENSION_WEEKS, toLongDate, today } from '../../utils/dates';
 
 type Demande = {
   id: number;
@@ -106,9 +106,25 @@ export default function Suspensions() {
 
       <View style={[styles.columns, wide && styles.columnsWide]}>
         <View style={[styles.side, wide && styles.sideWide]}>
-          <Text role="heading" style={styles.listTitle}>
-            {treated ? 'Demandes traitées' : `À traiter${demandes === undefined ? '' : ` · ${demandes.length}`}`}
-          </Text>
+          <View role="tablist" style={styles.tabs}>
+            {[
+              { value: false, label: `À traiter${pending === undefined ? '' : ` · ${pending}`}` },
+              { value: true, label: 'Traitées' },
+            ].map((tab) => {
+              const current = tab.value === treated;
+              return (
+                <Pressable
+                  key={tab.label}
+                  role="tab"
+                  aria-selected={current}
+                  onPress={() => current || showTreated(tab.value)}
+                  style={(state) => [styles.tab, current ? styles.tabActive : isActive(state) && styles.tabHovered]}
+                >
+                  <Text style={[styles.tabLabel, current && styles.tabLabelActive]}>{tab.label}</Text>
+                </Pressable>
+              );
+            })}
+          </View>
           {demandes === undefined ? (
             loadError === undefined ? (
               <Paragraph>Chargement…</Paragraph>
@@ -134,17 +150,16 @@ export default function Suspensions() {
                     onPress={() => setSelectedId(demande.id)}
                     style={[styles.item, current && styles.itemCurrent]}
                   >
-                    <Text style={[styles.itemName, current && styles.onPrimary]}>{demande.client}</Text>
+                    <View style={styles.itemTop}>
+                      <Text style={[styles.itemName, current && styles.onPrimary]}>{demande.client}</Text>
+                      {demande.statut === 'a_traiter' && <Tag label="À traiter" />}
+                    </View>
                     <Text style={[styles.itemDetail, current && styles.onPrimary]}>{summary(demande)}</Text>
                   </Pressable>
                 );
               })}
             </View>
           )}
-          <LinkButton
-            label={treated ? 'Voir les demandes à traiter' : 'Voir les demandes traitées'}
-            onPress={() => showTreated(!treated)}
-          />
         </View>
 
         {selected !== undefined && (
@@ -161,10 +176,18 @@ export default function Suspensions() {
   );
 }
 
+// "aujourd'hui à 9h12", "hier à 14h12", "le 3 déc. 2026".
+function receivedLabel(value: string): string {
+  const day = dayOf(value);
+  if (day === today()) return `aujourd'hui à ${formatTime(value)}`;
+  if (day === addDays(today(), -1)) return `hier à ${formatTime(value)}`;
+  return `le ${formatShortDate(day)}`;
+}
+
 function summary(demande: Demande): string {
   if (demande.statut === 'a_traiter') {
-    const received = demande.recueLe === null ? '' : ` · reçue le ${formatShortDate(dayOf(demande.recueLe))}`;
-    return `${demande.activite} · ${plural(demande.semaines, 'semaine', 'semaines')}${received}`;
+    const received = demande.recueLe === null ? '' : ` · reçue ${receivedLabel(demande.recueLe)}`;
+    return `Suspension · ${demande.activite}${received}`;
   }
   return `${demande.activite} · ${demande.statut === 'acceptee' ? `acceptée, ${plural(demande.semaines, 'semaine', 'semaines')}` : 'refusée'}`;
 }
@@ -178,8 +201,12 @@ function Header({ demande }: { demande: Demande }) {
         {demande.recueLe !== null && <Paragraph>{`Reçue le ${instant(demande.recueLe)}`}</Paragraph>}
       </View>
       <View style={styles.facts}>
-        <Fact label="Carte" value={`${demande.activite} · ${demande.formule}`} />
-        <Fact label="Absence" value={formatRange(demande.dateDebut, demande.dateFin)} />
+        <Fact label="Carte concernée" value={`${demande.activite} · ${demande.formule}`} />
+        {demande.statut === 'a_traiter' && demande.finCarte !== null && <Fact label="Fin actuelle" value={toLongDate(demande.finCarte)} />}
+        <Fact
+          label="Période d'arrêt"
+          value={`${formatRange(demande.dateDebut, demande.dateFin)} · ${plural(demande.semaines, 'semaine', 'semaines')}`}
+        />
         {demande.consentementLe !== null && (
           <Fact label="Consentement RGPD" value={`Donné le ${formatShortDate(dayOf(demande.consentementLe))}`} />
         )}
@@ -232,14 +259,11 @@ function CertificatePhoto({ demandeId }: { demandeId: number }) {
 }
 
 function Review({ demande, onDecided }: { demande: Demande; onDecided: (id: number, message: string) => void }) {
-  const [weeks, setWeeks] = useState(String(demande.semaines));
-  const [weeksError, setWeeksError] = useState<string>();
+  const [granted, setGranted] = useState(Math.min(Math.max(demande.semaines, 1), MAX_EXTENSION_WEEKS));
   const [confirmRefusal, setConfirmRefusal] = useState(false);
   const [sending, setSending] = useState<'accept' | 'refuse'>();
   const [error, setError] = useState<string>();
   const [fileError, setFileError] = useState<string>();
-
-  const granted = /^\d+$/.test(weeks) ? Number(weeks) : null;
 
   async function openCertificate() {
     setFileError(undefined);
@@ -259,11 +283,6 @@ function Review({ demande, onDecided }: { demande: Demande; onDecided: (id: numb
   }
 
   async function decide(accepter: boolean) {
-    if (accepter && (granted === null || granted < 1 || granted > MAX_EXTENSION_WEEKS)) {
-      setWeeksError(`Indiquez une durée de 1 à ${MAX_EXTENSION_WEEKS} semaines.`);
-      return;
-    }
-    setWeeksError(undefined);
     setError(undefined);
     setSending(accepter ? 'accept' : 'refuse');
     try {
@@ -313,17 +332,40 @@ function Review({ demande, onDecided }: { demande: Demande; onDecided: (id: numb
 
         <View style={styles.decision}>
           <Text role="heading" style={styles.listTitle}>
-            Si vous acceptez
+            Prolongation accordée
           </Text>
+          <View role="group" accessibilityLabel="Prolongation accordée" style={styles.stepper}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Une semaine de moins"
+              disabled={granted <= 1}
+              onPress={() => setGranted(granted - 1)}
+              style={(state) => [styles.step, granted <= 1 ? styles.stepOff : isActive(state) && styles.stepHovered]}
+            >
+              <Text style={[styles.stepLabel, granted <= 1 && styles.stepLabelOff]}>−</Text>
+            </Pressable>
+            <Text aria-live="polite" style={styles.stepValue}>
+              {plural(granted, 'semaine', 'semaines')}
+            </Text>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Une semaine de plus"
+              disabled={granted >= MAX_EXTENSION_WEEKS}
+              onPress={() => setGranted(granted + 1)}
+              style={(state) => [styles.step, granted >= MAX_EXTENSION_WEEKS ? styles.stepOff : isActive(state) && styles.stepHovered]}
+            >
+              <Text style={[styles.stepLabel, granted >= MAX_EXTENSION_WEEKS && styles.stepLabelOff]}>+</Text>
+            </Pressable>
+          </View>
+          {granted !== demande.semaines && (
+            <Text style={styles.small}>{`Le client a demandé ${plural(demande.semaines, 'semaine', 'semaines')}.`}</Text>
+          )}
           {demande.finCarte !== null && (
             <View style={styles.preview}>
-              <Text style={styles.factLabel}>Fin de la carte</Text>
-              <Text style={styles.factValue}>
-                {`${toLongDate(demande.finCarte)} → ${granted === null ? '…' : toLongDate(extendedEnd(demande.finCarte, granted))}`}
-              </Text>
+              <Text style={styles.factLabel}>Nouvelle fin de carte</Text>
+              <Text style={styles.factValue}>{`${toLongDate(demande.finCarte)} → ${toLongDate(extendedEnd(demande.finCarte, granted))}`}</Text>
             </View>
           )}
-          <NumberField label="Durée accordée" value={weeks} onChange={setWeeks} min={1} max={MAX_EXTENSION_WEEKS} unit="semaines" error={weeksError} />
           <Text style={styles.small}>Le certificat est supprimé dès la décision. Le client est prévenu par email s'il en a un.</Text>
         </View>
       </View>
@@ -403,7 +445,7 @@ const styles = StyleSheet.create({
   },
   overline: {
     fontFamily: fonts.bold,
-    fontSize: 13,
+    fontSize: textSize.small,
     letterSpacing: 0.8,
     textTransform: 'uppercase',
     color: colors.muted,
@@ -420,7 +462,7 @@ const styles = StyleSheet.create({
   },
   small: {
     fontFamily: fonts.regular,
-    fontSize: 13,
+    fontSize: textSize.small,
     lineHeight: 20,
     color: colors.muted,
   },
@@ -461,17 +503,24 @@ const styles = StyleSheet.create({
     borderBottomWidth: sizes.border,
     borderBottomColor: colors.border,
   },
+  itemTop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: space.s,
+  },
   itemCurrent: {
     backgroundColor: colors.primary,
   },
   itemName: {
+    flexShrink: 1,
     fontFamily: fonts.bold,
-    fontSize: 15,
+    fontSize: textSize.body,
     color: colors.text,
   },
   itemDetail: {
     fontFamily: fonts.regular,
-    fontSize: 13,
+    fontSize: textSize.small,
     color: colors.muted,
   },
   onPrimary: {
@@ -492,7 +541,7 @@ const styles = StyleSheet.create({
   },
   factLabel: {
     fontFamily: fonts.regular,
-    fontSize: 13,
+    fontSize: textSize.small,
     color: colors.muted,
   },
   factValue: {
@@ -531,6 +580,67 @@ const styles = StyleSheet.create({
     gap: space.xs,
     padding: space.l,
     backgroundColor: colors.surfaceAlt,
+  },
+  tabs: {
+    flexDirection: 'row',
+    gap: space.xl,
+    borderBottomWidth: sizes.border,
+    borderBottomColor: colors.border,
+  },
+  tab: {
+    minHeight: 48,
+    justifyContent: 'center',
+    borderBottomWidth: 3,
+    borderBottomColor: 'transparent',
+    marginBottom: -sizes.border,
+  },
+  tabActive: {
+    borderBottomColor: colors.primary,
+  },
+  tabHovered: {
+    borderBottomColor: colors.border,
+  },
+  tabLabel: {
+    fontFamily: fonts.semibold,
+    fontSize: textSize.body,
+    color: colors.muted,
+  },
+  tabLabelActive: {
+    color: colors.primary,
+  },
+  stepper: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    borderWidth: sizes.border,
+    borderColor: colors.muted,
+  },
+  step: {
+    width: sizes.control,
+    height: sizes.control,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: colors.surface,
+  },
+  stepHovered: {
+    backgroundColor: colors.surfaceAlt,
+  },
+  stepOff: {
+    backgroundColor: colors.surfaceAlt,
+  },
+  stepLabel: {
+    fontFamily: fonts.extrabold,
+    fontSize: 22,
+    color: colors.primary,
+  },
+  stepLabelOff: {
+    color: colors.muted,
+  },
+  stepValue: {
+    minWidth: 140,
+    textAlign: 'center',
+    fontFamily: fonts.semibold,
+    fontSize: textSize.body,
+    color: colors.text,
   },
   actions: {
     flexDirection: 'row',

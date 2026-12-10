@@ -208,6 +208,31 @@ public class PresenceTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Week_shows_the_sessions_to_fill_and_why_others_were_cancelled()
+    {
+        var (desk, _) = await NewEmployeeAsync(RoleEmploye.Accueil);
+        var small = await NewSeanceAsync(startedMinutesAgo: -3 * 24 * 60);
+        await NewClientAsync(small, "Dupont");
+        var cancelled = await NewSeanceAsync(startedMinutesAgo: -3 * 24 * 60);
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.Seances.Attach(cancelled);
+            cancelled.Statut = StatutSeance.Annulee;
+            cancelled.MotifAnnulation = "Chlore";
+            await db.SaveChangesAsync();
+        }
+
+        var day = Brussels.DateOf(small.Debut);
+        var week = (await desk.GetFromJsonAsync<SemaineResponse>($"/presences/semaine?jour={day:yyyy-MM-dd}"))!;
+
+        Assert.Equal(DayOfWeek.Monday, week.Du.DayOfWeek);
+        Assert.InRange(day, week.Du, week.Au);
+        Assert.Equal((1, (int?)SeanceAutoCancellation.MaxInscrits + 1), week.Seances.Where(s => s.Id == small.Id).Select(s => (s.Inscrits, s.Requis)).Single());
+        Assert.Equal((true, "Chlore", (int?)null), week.Seances.Where(s => s.Id == cancelled.Id).Select(s => (s.Annulee, s.Motif, s.Requis)).Single());
+    }
+
+    [Fact]
     public async Task Marking_records_the_employee_and_the_time()
     {
         var (desk, employeId) = await NewEmployeeAsync(RoleEmploye.Accueil);

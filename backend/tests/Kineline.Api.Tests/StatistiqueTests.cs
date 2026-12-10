@@ -172,6 +172,44 @@ public class StatistiqueTests(ApiFactory factory)
     }
 
     [Fact]
+    public async Task Period_figures_compare_with_the_weeks_before()
+    {
+        var admin = await NewEmployeeAsync(RoleEmploye.Admin);
+        var activite = new Activite { Nom = $"Test {Guid.NewGuid():N}", Capacite = 10 };
+        var creneau = new Creneau { Activite = activite, JourSemaine = 2, HeureDebut = new TimeOnly(18, 30), JoursAvantLimite = 1, HeureLimite = new TimeOnly(20, 0) };
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.Creneaux.Add(creneau);
+            await db.SaveChangesAsync();
+        }
+        var regular = await NewClientAsync(activite, boughtDaysAgo: 60);
+        var gone = await NewClientAsync(activite, boughtDaysAgo: 60);
+        var recent = await PastSeanceAsync(creneau, daysAgo: 7);
+        await BookAsync(recent, regular, Presence.Present);
+        await BookAsync(recent, gone, Presence.Absent);
+        await BookAsync(await PastSeanceAsync(creneau, daysAgo: 14), regular);
+        await PastSeanceAsync(creneau, daysAgo: 3, cancelledForTooFew: true);
+        await BookAsync(await PastSeanceAsync(creneau, daysAgo: 40), gone, Presence.Present);
+
+        var stats = (await admin.GetFromJsonAsync<StatistiquesResponse>($"/statistiques?activiteId={activite.Id}"))!;
+
+        Assert.Equal(new Bilan(2, 20, 3, 1, 1, 3, 1, 2), stats.Periode);
+        Assert.Equal(new Bilan(1, 10, 1, 1, 0, 1, 0, 2), stats.Precedente);
+        Assert.Equal(4, stats.ParSemaine.Length);
+        Assert.Equal(3, stats.ParSemaine.Sum(s => s.Inscrits));
+        Assert.Equal(1, stats.Creneaux.Single(c => c.CreneauId == creneau.Id).Annulees);
+        Assert.All(stats.Creneaux, c => Assert.Equal(activite.Nom, c.Activite));
+    }
+
+    [Fact]
+    public async Task Unknown_period_is_refused()
+    {
+        var admin = await NewEmployeeAsync(RoleEmploye.Admin);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync("/statistiques?semaines=5")).StatusCode);
+    }
+
+    [Fact]
     public async Task Only_admins_see_statistics()
     {
         var desk = await NewEmployeeAsync(RoleEmploye.Accueil);

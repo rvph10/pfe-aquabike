@@ -420,31 +420,21 @@ function when(instant: string): string {
   return dayOf(instant) === today() ? `à ${formatTime(instant)}` : `le ${formatDeadline(instant)}`;
 }
 
-// What the desk should follow up now, whatever day it shows: requests to check, small sessions about to be
-// cancelled, places offered to the waiting list. Hidden when there is nothing.
+// What the desk should follow up now, whatever day it shows: small sessions about to be cancelled, places offered
+// to the waiting list. Hidden when there is nothing.
 function ToDo({ tick, onOpen }: { tick: number; onOpen: (day: Day, seanceId: number) => void }) {
-  const { roles } = useAuth();
-  const router = useRouter();
   const [todo, setTodo] = useState<ATraiter>();
-  const [demandes, setDemandes] = useState(0);
-  const reviews = isSecretariat(roles);
 
   useFocusEffect(
     useCallback(() => {
       const controller = new AbortController();
       // The day's sessions show their own errors: a failed call only leaves this list out.
       api<ATraiter>('/presences/a-traiter', { signal: controller.signal }).then(setTodo, () => setTodo(undefined));
-      if (reviews) {
-        api<unknown[]>('/suspensions/demandes?traitees=false', { signal: controller.signal }).then(
-          (list) => setDemandes(list.length),
-          () => setDemandes(0),
-        );
-      }
       return () => controller.abort();
-    }, [reviews, tick]),
+    }, [tick]),
   );
 
-  const count = demandes + (todo?.menacees.length ?? 0) + (todo?.placesProposees.length ?? 0);
+  const count = (todo?.menacees.length ?? 0) + (todo?.placesProposees.length ?? 0);
   if (count === 0) return null;
 
   return (
@@ -455,13 +445,6 @@ function ToDo({ tick, onOpen }: { tick: number; onOpen: (day: Day, seanceId: num
         </Text>
         <Text style={styles.small}>{plural(count, 'point', 'points')}</Text>
       </View>
-      {demandes > 0 && (
-        <View style={styles.todoRow}>
-          <Tag label="Demandes" tone="danger" />
-          <Text style={styles.todoWhat}>{plural(demandes, 'demande de suspension à examiner', 'demandes de suspension à examiner')}</Text>
-          <LinkButton label="Voir les demandes" onPress={() => router.navigate('/admin/suspensions')} />
-        </View>
-      )}
       {todo?.menacees.map((seance) => (
         <View key={seance.id} style={styles.todoRow}>
           <Tag label={dayOf(seance.debut) === today() ? "Aujourd'hui" : 'Demain'} tone="warning" />

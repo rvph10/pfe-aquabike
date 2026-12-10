@@ -18,8 +18,9 @@ public class Suspension
     public DateOnly DateFin { get; set; }
     public string? Motif { get; set; }
     public StatutSuspension Statut { get; set; } = StatutSuspension.Demandee;
-    // Weeks asked for while `Demandee`, then the weeks the admin accepted and added to the card (0 if refused).
+    // Weeks added to the card, taken back if the secretariat refuses the certificate (then 0).
     public int Semaines { get; set; }
+    // Who refused; null for a declaration accepted on receipt.
     public Guid? DecideePar { get; set; }
     public DateTimeOffset? DecideeLe { get; set; }
     public JustificatifMedical? Justificatif { get; set; }

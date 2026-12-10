@@ -9,12 +9,10 @@ import { LinkButton } from '../../components/LinkButton';
 import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
 import { StaffLayout } from '../../components/StaffLayout';
-import { Tabs } from '../../components/Tabs';
 import { Tag } from '../../components/Tag';
-import { isActive } from '../../components/isActive';
 import { Title } from '../../components/Title';
 import { colors, fonts, sizes, space, textSize } from '../../theme';
-import { addDays, Day, dayOf, extendedEnd, formatRange, formatShortDate, formatTime, MAX_EXTENSION_WEEKS, toLongDate, today } from '../../utils/dates';
+import { addDays, Day, dayOf, formatRange, formatShortDate, formatTime, toLongDate, today } from '../../utils/dates';
 
 type Demande = {
   id: number;
@@ -25,7 +23,7 @@ type Demande = {
   dateFin: Day;
   semaines: number;
   finCarte: Day | null;
-  statut: 'a_traiter' | 'acceptee' | 'refusee';
+  statut: 'acceptee' | 'refusee';
   recueLe: string | null;
   consentementLe: string | null;
   certificat: string | null;
@@ -43,59 +41,46 @@ function instant(value: string): string {
   return `${formatShortDate(dayOf(value))} à ${formatTime(value)}`;
 }
 
-// B8 (UC24): the admin checks the certificate of each illness declaration, then accepts the weeks asked for or
-// other weeks, which extend the card, or refuses, which leaves it unchanged.
+// B8 (UC24): the illness declarations and their certificates. The cards are already extended: refusing one takes the
+// weeks back.
 export default function Suspensions() {
   const { width } = useWindowDimensions();
   const wide = width >= WIDE;
-  const [treated, setTreated] = useState(false);
   const [demandes, setDemandes] = useState<Demande[]>();
   const [loadError, setLoadError] = useState<string>();
   const [attempt, setAttempt] = useState(0);
   const [selectedId, setSelectedId] = useState<number>();
   const [done, setDone] = useState<string>();
-  const [pending, setPending] = useState<number>();
 
   useFocusEffect(
     useCallback(() => {
       const controller = new AbortController();
-      api<Demande[]>(`/suspensions/demandes?traitees=${treated}`, { signal: controller.signal }).then(
+      api<Demande[]>('/suspensions/demandes', { signal: controller.signal }).then(
         (data) => {
           setDemandes(data);
           setLoadError(undefined);
-          if (!treated) setPending(data.length);
         },
         (failure: ApiError) => {
           if (!controller.signal.aborted) setLoadError(failure.message);
         },
       );
       return () => controller.abort();
-    }, [treated, attempt]),
+    }, [attempt]),
   );
 
   const selected = demandes?.find((demande) => demande.id === selectedId) ?? demandes?.[0];
 
-  function showTreated(value: boolean) {
-    setTreated(value);
-    setDemandes(undefined);
-    setSelectedId(undefined);
-    setDone(undefined);
-  }
-
-  // The request leaves the list at once, so that it cannot be decided twice while the list reloads.
-  function decided(id: number, message: string) {
+  function refused(message: string) {
     setDone(message);
-    setDemandes((list) => list?.filter((demande) => demande.id !== id));
-    setSelectedId(undefined);
     setAttempt((count) => count + 1);
   }
 
   return (
-    <StaffLayout active="demandes" pendingRequests={pending}>
+    <StaffLayout active="demandes">
       <PageHeader title="Demandes">
         <Paragraph>
-          Vérifiez le certificat, puis acceptez la durée demandée ou corrigez-la. La carte n'est prolongée qu'à l'acceptation : si elle
-          a expiré entre-temps, la prolongation part du jour de l'acceptation.
+          La carte d'un client malade est prolongée dès qu'il envoie son certificat. Si le certificat n'est pas valable, refusez-le : la
+          prolongation est annulée.
         </Paragraph>
       </PageHeader>
 
@@ -107,14 +92,6 @@ export default function Suspensions() {
 
       <View style={[styles.columns, wide && styles.columnsWide]}>
         <View style={[styles.side, wide && styles.sideWide]}>
-          <Tabs
-            tabs={[
-              { value: false, label: `À traiter${pending === undefined ? '' : ` · ${pending}`}` },
-              { value: true, label: 'Traitées' },
-            ]}
-            value={treated}
-            onChange={showTreated}
-          />
           {demandes === undefined ? (
             loadError === undefined ? (
               <Paragraph>Chargement…</Paragraph>
@@ -127,7 +104,7 @@ export default function Suspensions() {
               </View>
             )
           ) : demandes.length === 0 ? (
-            <Paragraph>{treated ? "Aucune demande traitée pour l'instant." : 'Aucune demande à traiter.'}</Paragraph>
+            <Paragraph>Aucune demande pour l'instant.</Paragraph>
           ) : (
             <View style={styles.list}>
               {demandes.map((demande) => {
@@ -142,7 +119,7 @@ export default function Suspensions() {
                   >
                     <View style={styles.itemTop}>
                       <Text style={[styles.itemName, current && styles.onPrimary]}>{demande.client}</Text>
-                      {demande.statut === 'a_traiter' && <Tag label="À traiter" />}
+                      {demande.statut === 'refusee' && <Tag label="Refusée" tone="neutral" />}
                     </View>
                     <Text style={[styles.itemDetail, current && styles.onPrimary]}>{summary(demande)}</Text>
                   </Pressable>
@@ -154,11 +131,7 @@ export default function Suspensions() {
 
         {selected !== undefined && (
           <View style={styles.main}>
-            {selected.statut === 'a_traiter' ? (
-              <Review key={selected.id} demande={selected} onDecided={decided} />
-            ) : (
-              <Decision demande={selected} />
-            )}
+            <Detail key={selected.id} demande={selected} onRefused={refused} />
           </View>
         )}
       </View>
@@ -175,27 +148,24 @@ function receivedLabel(value: string): string {
 }
 
 function summary(demande: Demande): string {
-  if (demande.statut === 'a_traiter') {
-    const received = demande.recueLe === null ? '' : ` · reçue ${receivedLabel(demande.recueLe)}`;
-    return `Suspension · ${demande.activite}${received}`;
-  }
-  return `${demande.activite} · ${demande.statut === 'acceptee' ? `acceptée, ${plural(demande.semaines, 'semaine', 'semaines')}` : 'refusée'}`;
+  return `${demande.activite}${demande.recueLe === null ? '' : ` · reçue ${receivedLabel(demande.recueLe)}`}`;
 }
 
 function Header({ demande }: { demande: Demande }) {
   return (
     <>
       <View style={styles.heading}>
-        <Text style={styles.overline}>Demande de suspension</Text>
+        <Text style={styles.overline}>Déclaration de maladie</Text>
         <Title>{demande.client}</Title>
         {demande.recueLe !== null && <Paragraph>{`Reçue le ${instant(demande.recueLe)}`}</Paragraph>}
       </View>
       <View style={styles.facts}>
         <Fact label="Carte concernée" value={`${demande.activite} · ${demande.formule}`} />
-        {demande.statut === 'a_traiter' && demande.finCarte !== null && <Fact label="Fin actuelle" value={toLongDate(demande.finCarte)} />}
+        {demande.finCarte !== null && <Fact label="Fin de la carte" value={toLongDate(demande.finCarte)} />}
+        <Fact label="Période d'arrêt" value={formatRange(demande.dateDebut, demande.dateFin)} />
         <Fact
-          label="Période d'arrêt"
-          value={`${formatRange(demande.dateDebut, demande.dateFin)} · ${plural(demande.semaines, 'semaine', 'semaines')}`}
+          label="Prolongation"
+          value={demande.statut === 'refusee' ? 'Annulée' : plural(demande.semaines, 'semaine', 'semaines')}
         />
         {demande.consentementLe !== null && (
           <Fact label="Consentement RGPD" value={`Donné le ${formatShortDate(dayOf(demande.consentementLe))}`} />
@@ -214,7 +184,7 @@ function Fact({ label, value }: { label: string; value: string }) {
   );
 }
 
-// A photo shows in the page, so the admin reads it next to the decision. A PDF still opens in a tab.
+// A photo shows in the page, so it is read next to the declaration. A PDF still opens in a tab.
 function CertificatePhoto({ demandeId }: { demandeId: number }) {
   const [uri, setUri] = useState<string>();
   const [error, setError] = useState<string>();
@@ -248,10 +218,9 @@ function CertificatePhoto({ demandeId }: { demandeId: number }) {
   return <Image source={{ uri }} resizeMode="contain" accessibilityLabel="Photo du certificat médical" style={styles.photo} />;
 }
 
-function Review({ demande, onDecided }: { demande: Demande; onDecided: (id: number, message: string) => void }) {
-  const [granted, setGranted] = useState(Math.min(Math.max(demande.semaines, 1), MAX_EXTENSION_WEEKS));
-  const [confirmRefusal, setConfirmRefusal] = useState(false);
-  const [sending, setSending] = useState<'accept' | 'refuse'>();
+function Detail({ demande, onRefused }: { demande: Demande; onRefused: (message: string) => void }) {
+  const [confirming, setConfirming] = useState(false);
+  const [sending, setSending] = useState(false);
   const [error, setError] = useState<string>();
   const [fileError, setFileError] = useState<string>();
 
@@ -272,158 +241,94 @@ function Review({ demande, onDecided }: { demande: Demande; onDecided: (id: numb
     }
   }
 
-  async function decide(accepter: boolean) {
+  async function refuse() {
     setError(undefined);
-    setSending(accepter ? 'accept' : 'refuse');
+    setSending(true);
     try {
-      const result = await api<{ finCarte: Day | null }>(`/suspensions/${demande.id}/decision`, {
-        method: 'POST',
-        body: accepter ? { accepter, semaines: granted } : { accepter },
-      });
-      const end = result.finCarte === null ? '' : ` La carte de ${demande.client} finit le ${toLongDate(result.finCarte)}.`;
-      onDecided(demande.id, `${accepter ? 'Suspension acceptée.' : 'Suspension refusée.'}${end}`);
+      const result = await api<{ finCarte: Day }>(`/suspensions/${demande.id}/refus`, { method: 'POST' });
+      onRefused(`Certificat refusé. La carte de ${demande.client} finit le ${toLongDate(result.finCarte)}.`);
     } catch (failure) {
       const problem = failure as ApiError;
-      // Another admin was quicker: the request leaves the list, with the reason.
+      // Someone else was quicker: the list reloads and shows the refusal.
       if (problem.code === 'suspension_decided') {
-        onDecided(demande.id, problem.message);
+        onRefused(problem.message);
         return;
       }
       setError(problem.message);
-      setSending(undefined);
+      setSending(false);
     }
+  }
+
+  if (demande.statut === 'refusee') {
+    return (
+      <>
+        <Header demande={demande} />
+        <View style={styles.refusal}>
+          <Tag label="Refusée" tone="neutral" />
+          {demande.decideeLe !== null && (
+            <Paragraph>{`Le ${instant(demande.decideeLe)}${demande.decideePar === null ? '' : `, par ${demande.decideePar}`}`}</Paragraph>
+          )}
+        </View>
+      </>
+    );
   }
 
   return (
     <>
       <Header demande={demande} />
 
-      <View style={[styles.columns, styles.reviewColumns]}>
-        <View style={styles.certificate}>
-          {demande.certificat === null ? (
-            <Text style={styles.small}>Le certificat a été supprimé : il n'est gardé que 3 mois.</Text>
-          ) : (
-            <>
-              <Text style={styles.factValue}>{demande.certificat === 'application/pdf' ? 'Certificat PDF' : 'Certificat (photo)'}</Text>
-              {Platform.OS === 'web' && demande.certificat !== 'application/pdf' && <CertificatePhoto demandeId={demande.id} />}
-              {Platform.OS === 'web' ? (
-                <LinkButton label="Ouvrir le certificat" onPress={openCertificate} />
-              ) : (
-                <Text style={styles.small}>Ouvrez le certificat depuis un ordinateur.</Text>
-              )}
-            </>
-          )}
-          {fileError !== undefined && (
-            <Text role="alert" style={styles.error}>
-              {fileError}
-            </Text>
-          )}
-        </View>
-
-        <View style={styles.decision}>
-          <Text role="heading" style={styles.listTitle}>
-            Prolongation accordée
+      <View style={styles.certificate}>
+        {demande.certificat === null ? (
+          <Text style={styles.small}>Le certificat a été supprimé : il n'est gardé que 3 mois.</Text>
+        ) : (
+          <>
+            <Text style={styles.factValue}>{demande.certificat === 'application/pdf' ? 'Certificat PDF' : 'Certificat (photo)'}</Text>
+            {Platform.OS === 'web' && demande.certificat !== 'application/pdf' && <CertificatePhoto demandeId={demande.id} />}
+            {Platform.OS === 'web' ? (
+              <LinkButton label="Ouvrir le certificat" onPress={openCertificate} />
+            ) : (
+              <Text style={styles.small}>Ouvrez le certificat depuis un ordinateur.</Text>
+            )}
+          </>
+        )}
+        {fileError !== undefined && (
+          <Text role="alert" style={styles.error}>
+            {fileError}
           </Text>
-          <View role="group" accessibilityLabel="Prolongation accordée" style={styles.stepper}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Une semaine de moins"
-              disabled={granted <= 1}
-              onPress={() => setGranted(granted - 1)}
-              style={(state) => [styles.step, granted <= 1 ? styles.stepOff : isActive(state) && styles.stepHovered]}
-            >
-              <Text style={[styles.stepLabel, granted <= 1 && styles.stepLabelOff]}>−</Text>
-            </Pressable>
-            <Text aria-live="polite" style={styles.stepValue}>
-              {plural(granted, 'semaine', 'semaines')}
-            </Text>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Une semaine de plus"
-              disabled={granted >= MAX_EXTENSION_WEEKS}
-              onPress={() => setGranted(granted + 1)}
-              style={(state) => [styles.step, granted >= MAX_EXTENSION_WEEKS ? styles.stepOff : isActive(state) && styles.stepHovered]}
-            >
-              <Text style={[styles.stepLabel, granted >= MAX_EXTENSION_WEEKS && styles.stepLabelOff]}>+</Text>
-            </Pressable>
-          </View>
-          {granted !== demande.semaines && (
-            <Text style={styles.small}>{`Le client a demandé ${plural(demande.semaines, 'semaine', 'semaines')}.`}</Text>
-          )}
-          {demande.finCarte !== null && (
-            <View style={styles.preview}>
-              <Text style={styles.factLabel}>Nouvelle fin de carte</Text>
-              <Text style={styles.factValue}>{`${toLongDate(demande.finCarte)} → ${toLongDate(extendedEnd(demande.finCarte, granted))}`}</Text>
-            </View>
-          )}
-          <Text style={styles.small}>Le certificat est supprimé dès la décision. Le client est prévenu par email s'il en a un.</Text>
-        </View>
+        )}
       </View>
 
-      {error !== undefined && !confirmRefusal && (
-        <Text role="alert" style={styles.error}>
-          {error}
-        </Text>
-      )}
-      <View style={styles.actions}>
-        <View style={styles.action}>
-          <Button
-            label="Accepter la suspension"
-            loading={sending === 'accept'}
-            disabled={sending !== undefined}
-            onPress={() => decide(true)}
-          />
-        </View>
-        <View style={styles.action}>
-          <Button
-            label="Refuser"
-            variant="secondary"
-            disabled={sending !== undefined}
-            onPress={() => {
-              setError(undefined);
-              setConfirmRefusal(true);
-            }}
-          />
-        </View>
+      <View style={styles.refuse}>
+        <Button
+          label="Refuser le certificat"
+          variant="secondary"
+          onPress={() => {
+            setError(undefined);
+            setConfirming(true);
+          }}
+        />
       </View>
-      {confirmRefusal && (
+      {confirming && (
         <ConfirmDialog
           tone="danger"
           tag="Refus"
-          title="Refuser la suspension ?"
-          confirmLabel="Refuser la suspension"
-          keepLabel="Garder la demande"
-          busy={sending === 'refuse'}
+          title="Refuser ce certificat ?"
+          confirmLabel="Refuser le certificat"
+          keepLabel="Garder la prolongation"
+          busy={sending}
           error={error}
-          onConfirm={() => decide(false)}
+          onConfirm={refuse}
           onClose={() => {
-            setConfirmRefusal(false);
+            setConfirming(false);
             setError(undefined);
           }}
         >
           <Paragraph>{`${demande.client} · ${demande.activite}`}</Paragraph>
-          <Paragraph>La carte n'est pas prolongée. Le client est prévenu par email s'il en a un.</Paragraph>
+          <Paragraph>
+            {`La carte perd ${demande.semaines === 1 ? 'la semaine ajoutée' : `les ${demande.semaines} semaines ajoutées`}. Les séances réservées après sa nouvelle date de fin sont annulées, et le certificat est supprimé. Le client est prévenu par email.`}
+          </Paragraph>
         </ConfirmDialog>
       )}
-    </>
-  );
-}
-
-function Decision({ demande }: { demande: Demande }) {
-  const accepted = demande.statut === 'acceptee';
-  return (
-    <>
-      <Header demande={demande} />
-      <View style={styles.decision}>
-        <Tag label={accepted ? 'Acceptée' : 'Refusée'} tone={accepted ? 'accent' : 'neutral'} />
-        <View style={styles.facts}>
-          {accepted && <Fact label="Durée accordée" value={plural(demande.semaines, 'semaine', 'semaines')} />}
-          {demande.finCarte !== null && <Fact label="Fin de la carte" value={toLongDate(demande.finCarte)} />}
-          {demande.decideeLe !== null && (
-            <Fact label="Décision" value={`Le ${instant(demande.decideeLe)}${demande.decideePar === null ? '' : `, par ${demande.decideePar}`}`} />
-          )}
-        </View>
-      </View>
     </>
   );
 }
@@ -473,12 +378,6 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     gap: space.xl,
-  },
-  listTitle: {
-    fontFamily: fonts.extrabold,
-    fontSize: 17,
-    textTransform: 'uppercase',
-    color: colors.primary,
   },
   list: {
     borderWidth: sizes.border,
@@ -539,13 +438,7 @@ const styles = StyleSheet.create({
     fontSize: 15,
     color: colors.text,
   },
-  reviewColumns: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-  },
   certificate: {
-    flexGrow: 1,
-    flexBasis: 260,
     minHeight: 200,
     alignItems: 'center',
     justifyContent: 'center',
@@ -555,64 +448,16 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     backgroundColor: colors.surfaceAlt,
   },
-  photo: {
-    width: '100%',
-    height: 420,
-  },
-  decision: {
-    flexGrow: 1,
-    flexBasis: 260,
+  refusal: {
     alignItems: 'flex-start',
     gap: space.m,
   },
-  preview: {
-    alignSelf: 'stretch',
-    gap: space.xs,
-    padding: space.l,
-    backgroundColor: colors.surfaceAlt,
-  },
-  stepper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: sizes.border,
-    borderColor: colors.muted,
-  },
-  step: {
-    width: sizes.control,
-    height: sizes.control,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: colors.surface,
-  },
-  stepHovered: {
-    backgroundColor: colors.surfaceAlt,
-  },
-  stepOff: {
-    backgroundColor: colors.surfaceAlt,
-  },
-  stepLabel: {
-    fontFamily: fonts.extrabold,
-    fontSize: 22,
-    color: colors.primary,
-  },
-  stepLabelOff: {
-    color: colors.muted,
-  },
-  stepValue: {
-    minWidth: 140,
-    textAlign: 'center',
-    fontFamily: fonts.semibold,
-    fontSize: textSize.body,
-    color: colors.text,
-  },
-  actions: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    alignItems: 'center',
-    gap: space.m,
-  },
-  action: {
+  refuse: {
     width: 260,
     maxWidth: '100%',
+  },
+  photo: {
+    width: '100%',
+    height: 420,
   },
 });

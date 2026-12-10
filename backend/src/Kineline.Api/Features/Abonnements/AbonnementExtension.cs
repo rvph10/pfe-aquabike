@@ -3,7 +3,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Kineline.Api.Features.Abonnements;
 
-// A started card given more time: an illness suspension accepted (UC24), an admin's extension, a session the centre
+// A started card given more time: an illness declared by the client (UC14), an admin's extension, a session the centre
 // cancels or a closure. The time given counts only the days the centre is open for the card's activity
 // (client meeting of 7/12: ill until 23/12, then the centre closes for a week, and the card goes on from 4/01).
 public static class AbonnementExtension
@@ -27,6 +27,21 @@ public static class AbonnementExtension
             {
                 days--;
             }
+        }
+        return day;
+    }
+
+    // The reverse of AddOpenDays. Closed days just before the days removed stay: the card may have ended in the closure.
+    public static DateOnly RemoveOpenDays(DateOnly from, int days, IReadOnlyCollection<Fermeture> closures)
+    {
+        var day = from;
+        while (days > 0)
+        {
+            if (!IsClosed(closures, day))
+            {
+                days--;
+            }
+            day = day.AddDays(-1);
         }
         return day;
     }

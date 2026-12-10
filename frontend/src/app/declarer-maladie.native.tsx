@@ -119,9 +119,9 @@ export default function DeclareIllness() {
           <View style={styles.done} accessibilityLiveRegion="polite">
             <SuccessMark />
             <Text role="heading" style={styles.doneTitle}>
-              Demande envoyée
+              {declared.length > 1 ? 'Cartes prolongées' : 'Carte prolongée'}
             </Text>
-            <Text style={styles.doneText}>Kineline vérifie votre certificat. Vous recevez un email dès que la demande est acceptée.</Text>
+            <Text style={styles.doneText}>Vos réservations pendant votre absence sont annulées et vous sont rendues. Vous recevez un email de confirmation.</Text>
           </View>
           <Group>
             {declared.map((card, index) => (
@@ -129,7 +129,7 @@ export default function DeclareIllness() {
                 key={card.abonnementId}
                 last={index === declared.length - 1}
                 title={card.activite}
-                detail={`${card.semaines} ${card.semaines > 1 ? 'semaines demandées' : 'semaine demandée'}${
+                detail={`${card.semaines} ${card.semaines > 1 ? 'semaines ajoutées' : 'semaine ajoutée'}${
                   card.dateFin === null ? '' : ` · jusqu'au ${toLongDate(card.dateFin)}`
                 }`}
               />
@@ -167,7 +167,7 @@ export default function DeclareIllness() {
     <View style={styles.root}>
       <ScrollView contentContainerStyle={styles.page} contentInsetAdjustmentBehavior="automatic">
         <Text style={styles.intro}>
-          Envoyez votre certificat médical. Une fois la demande acceptée, chaque carte cochée est prolongée du nombre de semaines d'absence.
+          Envoyez votre certificat médical. Chaque carte cochée est prolongée tout de suite du nombre de semaines d'absence.
         </Text>
 
         <Group title={cards.length > 1 ? 'Cartes concernées' : 'Carte concernée'}>
@@ -205,7 +205,7 @@ export default function DeclareIllness() {
 
         <Group
           title="Certificat médical"
-          footer="JPG, PNG ou PDF, 10 Mo maximum. Il est supprimé au plus tard 3 mois après la vérification."
+          footer="JPG, PNG ou PDF, 10 Mo maximum. Il est supprimé au plus tard 3 mois après l'envoi."
         >
           <Pressable
             accessibilityRole="button"

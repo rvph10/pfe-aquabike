@@ -24,8 +24,8 @@ const FILE_TYPES = ['image/jpeg', 'image/png', 'application/pdf'];
 
 const steps = [
   'Vous envoyez le certificat.',
-  'Kineline vérifie le certificat, puis vous confirme la durée par email.',
-  'La date de fin de vos cartes est reculée une fois la demande acceptée. Le certificat est ensuite supprimé, au plus tard après 3 mois.',
+  'La date de fin de vos cartes est reculée tout de suite, et vous recevez un email.',
+  "Kineline peut consulter le certificat. S'il n'est pas valable, la prolongation est annulée. Il est supprimé au plus tard après 3 mois.",
 ];
 
 type Card = { id: number; activite: string; formule: string; seancesRestantes: number | null; dateFin: string | null };
@@ -124,19 +124,19 @@ export default function DeclareIllness() {
         {declared !== undefined ? (
           <View style={styles.form}>
             <Tag label="Suspension" tone="plain" />
-            <Title>Demande envoyée</Title>
+            <Title>{declared.length > 1 ? 'Cartes prolongées' : 'Carte prolongée'}</Title>
             <View>
               {declared.map((card) => (
                 <View key={card.abonnementId} style={styles.declared}>
                   <Text style={styles.declaredTitle}>{card.activite}</Text>
                   <Text style={styles.declaredText}>
-                    {card.semaines} {card.semaines > 1 ? 'semaines demandées' : 'semaine demandée'}
-                    {card.dateFin !== null && `. Valable jusqu'au ${toLongDate(card.dateFin)} en attendant la vérification.`}
+                    {card.semaines} {card.semaines > 1 ? 'semaines ajoutées' : 'semaine ajoutée'}
+                    {card.dateFin !== null && `. Valable jusqu'au ${toLongDate(card.dateFin)}.`}
                   </Text>
                 </View>
               ))}
             </View>
-            <Paragraph>Kineline vérifie votre certificat. Votre carte est prolongée dès que la demande est acceptée, et vous recevez un email.</Paragraph>
+            <Paragraph>Vos réservations pendant votre absence sont annulées et vous sont rendues. Vous recevez un email de confirmation.</Paragraph>
             <View style={styles.inlineButton}>
               <Button label="Voir mes cartes" onPress={() => router.replace('/mes-cartes')} />
             </View>
@@ -160,8 +160,8 @@ export default function DeclareIllness() {
               <Tag label="Suspension" tone="plain" />
               <Title>Déclarer une maladie</Title>
               <Paragraph style={wide && styles.lead}>
-                Envoyez votre certificat médical. Une fois la demande acceptée, la date de fin de chaque carte cochée est reculée du nombre
-                de semaines d'absence.
+                Envoyez votre certificat médical. La date de fin de chaque carte cochée est reculée tout de suite du nombre de semaines
+                d'absence.
               </Paragraph>
 
               <View role="group" accessibilityLabel={cards.length > 1 ? 'Cartes concernées' : 'Carte concernée'} style={styles.field}>
@@ -252,7 +252,7 @@ export default function DeclareIllness() {
                   {formError}
                 </Text>
               )}
-              {wide ? <View style={styles.inlineButton}>{submitButton}</View> : <Text style={styles.small}>Vos cartes sont prolongées une fois le certificat vérifié.</Text>}
+              {wide ? <View style={styles.inlineButton}>{submitButton}</View> : <Text style={styles.small}>Vos cartes sont prolongées dès l'envoi.</Text>}
             </View>
 
             {wide && (

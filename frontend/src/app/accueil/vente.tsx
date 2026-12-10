@@ -97,10 +97,27 @@ export default function SaleScreen() {
   const unreadableCash = method === 'especes' && received.trim() !== '' && receivedCents === null;
   const missingCash = method === 'especes' && change !== null && change < 0;
 
+  // What was missing at the last press is no longer true once the employee changes something.
+  useEffect(() => setFormError(undefined), [client, formule, method, received]);
+
   async function cashIn() {
-    if (client === null || formule === null || missingCash || unreadableCash || busy) return;
+    if (busy) return;
+    // The button stays active: a press says what is still missing, next to it.
+    const missing =
+      client === null && formule === null
+        ? 'Choisissez le client et la formule.'
+        : client === null
+          ? 'Choisissez le client.'
+          : formule === null
+            ? 'Choisissez une formule.'
+            : unreadableCash
+              ? 'Corrigez le montant reçu.'
+              : missingCash
+                ? 'Le montant reçu ne couvre pas le total.'
+                : undefined;
+    setFormError(missing);
+    if (missing !== undefined || client === null || formule === null) return;
     setBusy(true);
-    setFormError(undefined);
     try {
       setSale(await api<Sale>('/ventes', { method: 'POST', body: { clientId: client.id, formuleId: formule.id, moyen: method } }));
     } catch (e) {
@@ -123,7 +140,7 @@ export default function SaleScreen() {
     return (
       <StaffLayout active="vente">
         <View style={styles.done}>
-          {sale.statut === 'en_file' ? <Tag label="En attente" tone="neutral" /> : <Tag label="Formule active" />}
+          {sale.statut === 'en_file' ? <Tag label="Prochaine carte" tone="neutral" /> : <Tag label="Carte en cours" />}
           <Title>Vente enregistrée</Title>
           <Paragraph>
             {formule.activite} · {formule.nom} pour {client.prenom} {client.nom}.{' '}
@@ -295,7 +312,6 @@ export default function SaleScreen() {
             label={method === 'qr_code' ? 'Paiement reçu' : formule === null ? 'Encaisser' : `Encaisser ${formatPrice(formule.prix)}`}
             onPress={cashIn}
             loading={busy}
-            disabled={client === null || formule === null || missingCash || unreadableCash}
           />
           <Text style={styles.small}>La formule apparaît sur la fiche client. Si le client a déjà une carte de cette activité, elle démarre après celle-ci.</Text>
         </View>

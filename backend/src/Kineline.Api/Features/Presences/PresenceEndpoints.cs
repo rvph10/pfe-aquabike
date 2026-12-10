@@ -59,6 +59,21 @@ public record PlaceProposee(long SeanceId, string Activite, DateTimeOffset Debut
 // What the desk should follow up now, whatever day the screen shows.
 public record ATraiterResponse(SeanceMenacee[] Menacees, PlaceProposee[] PlacesProposees);
 
+// `Requis`: the clients needed for a coming session that would be cancelled for too few clients, else null.
+public record SeanceSemaine(
+    long Id,
+    string Activite,
+    DateTimeOffset Debut,
+    int Capacite,
+    int Inscrits,
+    int EnAttente,
+    bool Annulee,
+    string? Motif,
+    int? Requis);
+
+// From Monday `Du` to Sunday `Au`.
+public record SemaineResponse(DateOnly Du, DateOnly Au, string[] Activites, SeanceSemaine[] Seances);
+
 public record PresenceRequest(string Presence);
 
 public record WalkInRequest(Guid ClientId);
@@ -73,6 +88,7 @@ public static class PresenceEndpoints
         var presences = app.MapGroup("/presences").RequireAuthorization(Policies.Staff);
         presences.MapGet("/", GetDay);
         presences.MapGet("/a-traiter", GetToDo);
+        presences.MapGet("/semaine", GetWeek);
         presences.MapGet("/seances/{id:long}", GetSeance);
         presences.MapPut("/reservations/{id:long}", Mark);
         presences.MapPost("/seances/{id:long}/tous-presents", MarkAllPresent);
@@ -100,6 +116,41 @@ public static class PresenceEndpoints
                 s.Statut == StatutSeance.Annulee))
             .ToArrayAsync(ct);
         return TypedResults.Ok(new JourResponse(day, seances));
+    }
+
+    // The week holding `jour` (today by default), past days included, for the staff planning.
+    private static async Task<IResult> GetWeek(DateOnly? jour, AppDbContext db, TimeProvider time, CancellationToken ct)
+    {
+        var day = jour ?? Brussels.Today(time);
+        var monday = day.AddDays(-(((int)day.DayOfWeek + 6) % 7));
+        var from = Brussels.StartOf(monday);
+        var to = Brussels.StartOf(monday.AddDays(7));
+        var now = time.GetUtcNow();
+        var seances = (await db.Seances
+                .Where(s => s.Debut >= from && s.Debut < to)
+                .OrderBy(s => s.Debut)
+                .ThenBy(s => s.Activite.Nom)
+                .Select(s => new
+                {
+                    s.Id,
+                    Activite = s.Activite.Nom,
+                    s.Debut,
+                    s.Capacite,
+                    Inscrits = db.Reservations.Count(r => r.SeanceId == s.Id && r.Statut == StatutReservation.Confirmee),
+                    EnAttente = db.InscriptionsAttente.Count(i => i.SeanceId == s.Id
+                        && (i.Statut == StatutAttente.EnAttente || i.Statut == StatutAttente.Notifiee)),
+                    Annulee = s.Statut == StatutSeance.Annulee,
+                    s.MotifAnnulation,
+                })
+                .ToListAsync(ct))
+            .Select(s => new SeanceSemaine(s.Id, s.Activite, s.Debut, s.Capacite, s.Inscrits, s.EnAttente, s.Annulee,
+                s.Annulee ? s.MotifAnnulation : null,
+                !s.Annulee && s.Inscrits <= SeanceAutoCancellation.MaxInscrits && SeanceAutoCancellation.DeadlineOf(s.Debut) > now
+                    ? SeanceAutoCancellation.MaxInscrits + 1
+                    : null))
+            .ToArray();
+        var activites = await db.Activites.Where(a => a.Actif).OrderBy(a => a.Nom).Select(a => a.Nom).ToArrayAsync(ct);
+        return TypedResults.Ok(new SemaineResponse(monday, monday.AddDays(6), activites, seances));
     }
 
     private static async Task<IResult> GetToDo(AppDbContext db, TimeProvider time, CancellationToken ct)

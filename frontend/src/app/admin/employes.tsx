@@ -8,6 +8,7 @@ import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { LinkButton } from '../../components/LinkButton';
 import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
+import { SettingsTabs } from '../../components/SettingsTabs';
 import { StaffLayout } from '../../components/StaffLayout';
 import { Column, Table, TableRow } from '../../components/Table';
 import { Tag } from '../../components/Tag';
@@ -79,7 +80,8 @@ export default function Employes() {
   );
 
   return (
-    <StaffLayout active="employes">
+    <StaffLayout active="reglages">
+      <SettingsTabs active="employes" />
       <PageHeader title="Employés">
         {employes !== undefined && <Paragraph>{summary(employes)}</Paragraph>}
       </PageHeader>

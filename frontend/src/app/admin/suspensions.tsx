@@ -90,8 +90,8 @@ export default function Suspensions() {
   }
 
   return (
-    <StaffLayout active="suspensions" pendingSuspensions={pending}>
-      <PageHeader title="Suspensions">
+    <StaffLayout active="demandes" pendingRequests={pending}>
+      <PageHeader title="Demandes">
         <Paragraph>
           Vérifiez le certificat, puis acceptez la durée demandée ou corrigez-la. La carte n'est prolongée qu'à l'acceptation : si elle
           a expiré entre-temps, la prolongation part du jour de l'acceptation.

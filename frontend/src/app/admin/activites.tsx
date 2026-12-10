@@ -12,6 +12,7 @@ import { LinkButton } from '../../components/LinkButton';
 import { NumberField } from '../../components/NumberField';
 import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
+import { SettingsTabs } from '../../components/SettingsTabs';
 import { StaffLayout } from '../../components/StaffLayout';
 import { Tag } from '../../components/Tag';
 import { TextField } from '../../components/TextField';
@@ -104,7 +105,8 @@ export default function Activites() {
   const shown = sorted.find((activite) => activite.id === chosenId) ?? sorted[0];
 
   return (
-    <StaffLayout active="activites">
+    <StaffLayout active="reglages">
+      <SettingsTabs active="activites" />
       <PageHeader
         title="Activités"
         action={creating ? undefined : <Button label="Nouvelle activité" onPress={() => setCreating(true)} />}

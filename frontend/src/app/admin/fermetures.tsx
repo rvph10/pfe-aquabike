@@ -10,6 +10,7 @@ import { DateField } from '../../components/DateField';
 import { LinkButton } from '../../components/LinkButton';
 import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
+import { SettingsTabs } from '../../components/SettingsTabs';
 import { StaffLayout } from '../../components/StaffLayout';
 import { TextField } from '../../components/TextField';
 import { colors, fonts, sizes, space } from '../../theme';
@@ -124,7 +125,8 @@ export default function Fermetures() {
   }
 
   return (
-    <StaffLayout active="fermetures">
+    <StaffLayout active="reglages">
+      <SettingsTabs active="fermetures" />
       <PageHeader title="Fermetures">
         <Paragraph>
           Aucune séance n'est prévue pendant une fermeture. Les séances déjà planifiées sur la période sont annulées et les inscrits

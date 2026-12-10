@@ -10,7 +10,7 @@ import { LinkButton } from '../components/LinkButton';
 import { Paragraph } from '../components/Paragraph';
 import { TextField } from '../components/TextField';
 import { Title } from '../components/Title';
-import { colors, fonts, space } from '../theme';
+import { colors, fonts, space, textSize } from '../theme';
 import { adultBirthLimit, Day, today } from '../utils/dates';
 
 export default function CompleteProfile() {
@@ -94,7 +94,7 @@ const styles = StyleSheet.create({
   },
   error: {
     fontFamily: fonts.regular,
-    fontSize: 14,
+    fontSize: textSize.small,
     color: colors.error,
   },
 });

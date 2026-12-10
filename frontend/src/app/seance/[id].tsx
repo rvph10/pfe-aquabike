@@ -389,7 +389,7 @@ const styles = StyleSheet.create({
   },
   why: {
     fontFamily: fonts.regular,
-    fontSize: 14,
+    fontSize: textSize.small,
     color: colors.muted,
   },
   photo: {
@@ -452,7 +452,7 @@ const styles = StyleSheet.create({
   },
   error: {
     fontFamily: fonts.regular,
-    fontSize: 14,
+    fontSize: textSize.small,
     color: colors.error,
   },
   bottomBar: {

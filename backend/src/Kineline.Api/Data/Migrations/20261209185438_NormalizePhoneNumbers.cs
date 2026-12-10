@@ -17,7 +17,7 @@ namespace Kineline.Api.Data.Migrations
                     FROM utilisateur
                     WHERE telephone IS NOT NULL
                 ), split AS (
-                    SELECT id,
+                    SELECT id, compact,
                         CASE WHEN compact ~ '^\+(352|351|32|33|31|49|44|41|34|39)\d+$'
                             THEN substring(compact FROM '^\+(352|351|32|33|31|49|44|41|34|39)')
                             WHEN compact ~ '^\d+$' THEN '32' END AS country,
@@ -25,9 +25,16 @@ namespace Kineline.Api.Data.Migrations
                     FROM typed
                 )
                 UPDATE utilisateur u
-                SET telephone = '+' || s.country || ' ' || s.national
+                SET telephone = CASE
+                    WHEN s.compact = '' THEN NULL
+                    WHEN s.country IS NULL THEN s.compact
+                    ELSE '+' || s.country || ' ' || s.national END
                 FROM split s
-                WHERE u.id = s.id AND s.country IS NOT NULL AND length(s.national) BETWEEN 6 AND 12
+                WHERE u.id = s.id AND (
+                    s.compact = ''
+                    OR (s.country IS NULL AND s.compact ~ '^\+\d{8,15}$')
+                    OR (s.country = '32' AND length(s.national) BETWEEN 8 AND 9)
+                    OR (s.country <> '32' AND length(s.national) BETWEEN 6 AND 12))
                 """);
         }
 

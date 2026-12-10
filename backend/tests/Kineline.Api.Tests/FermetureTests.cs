@@ -145,7 +145,7 @@ public class FermetureTests(ApiFactory factory)
         Assert.Contains("Fermeture du centre : Vidange du bassin", message.TextBody);
 
         var coming = (await admin.GetFromJsonAsync<FermetureResponse[]>("/fermetures"))!;
-        Assert.Contains(coming, f => f.Id == created.Id && f.DateDebut == InDays(300) && f.Motif == "Vidange du bassin");
+        Assert.Contains(coming, f => f.Id == created.Ids[0] && f.DateDebut == InDays(300) && f.Motif == "Vidange du bassin");
     }
 
     [Fact]
@@ -156,7 +156,7 @@ public class FermetureTests(ApiFactory factory)
         var (other, _) = await NewSeanceAsync(InDays(330));
 
         var response = await admin.PostAsJsonAsync("/fermetures",
-            new { dateDebut = InDays(330), dateFin = InDays(330), motif = "Coach absent", activiteId = closed.ActiviteId });
+            new { dateDebut = InDays(330), dateFin = InDays(330), motif = "Coach absent", activiteIds = new[] { closed.ActiviteId } });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var created = (await response.Content.ReadFromJsonAsync<NouvelleFermetureResponse>())!;
@@ -165,12 +165,67 @@ public class FermetureTests(ApiFactory factory)
         Assert.Equal(StatutSeance.Planifiee, await StatutOfAsync(other.Id));
         await factory.Emails.NextAsync(email!);
         var coming = (await admin.GetFromJsonAsync<FermetureResponse[]>("/fermetures"))!;
-        Assert.Contains(coming, f => f.Id == created.Id && f.ActiviteId == closed.ActiviteId && f.Activite == closed.Activite.Nom);
+        Assert.Contains(coming, f => f.Id == created.Ids[0] && f.ActiviteId == closed.ActiviteId && f.Activite == closed.Activite.Nom);
 
         await Close(admin, InDays(330), InDays(330), "Vidange");
         Assert.Equal(StatutSeance.Annulee, await StatutOfAsync(other.Id));
-        Assert.Equal(HttpStatusCode.OK, (await admin.DeleteAsync($"/fermetures/{created.Id}")).StatusCode);
+        Assert.Equal(HttpStatusCode.OK, (await admin.DeleteAsync($"/fermetures/{created.Ids[0]}")).StatusCode);
         Assert.Equal(StatutSeance.Annulee, await StatutOfAsync(closed.Id));
+    }
+
+    [Fact]
+    public async Task Secretary_closes_several_activities_at_once()
+    {
+        var secretary = await NewEmployeeAsync(RoleEmploye.Secretaire);
+        var (first, _) = await NewSeanceAsync(InDays(332));
+        var (second, _) = await NewSeanceAsync(InDays(332));
+        var (other, _) = await NewSeanceAsync(InDays(332));
+        var (card, _) = await NewCardAsync(second.ActiviteId, InDays(400));
+        var choices = (await secretary.GetFromJsonAsync<ActiviteFermable[]>("/fermetures/activites"))!;
+        Assert.Contains(choices, a => a.Id == first.ActiviteId && a.Nom == first.Activite.Nom);
+
+        var response = await secretary.PostAsJsonAsync("/fermetures", new
+        {
+            dateDebut = InDays(332),
+            dateFin = InDays(333),
+            motif = "Coach absent",
+            activiteIds = new[] { first.ActiviteId, second.ActiviteId, first.ActiviteId },
+        });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var created = (await response.Content.ReadFromJsonAsync<NouvelleFermetureResponse>())!;
+        Assert.Equal(2, created.Ids.Length);
+        Assert.Equal(2, created.SeancesAnnulees);
+        Assert.Equal(StatutSeance.Annulee, await StatutOfAsync(first.Id));
+        Assert.Equal(StatutSeance.Annulee, await StatutOfAsync(second.Id));
+        Assert.Equal(StatutSeance.Planifiee, await StatutOfAsync(other.Id));
+        Assert.Equal(InDays(402), await DateFinOfAsync(card));
+    }
+
+    [Fact]
+    public async Task Closure_without_any_activity_is_refused()
+    {
+        var admin = await NewEmployeeAsync(RoleEmploye.Admin);
+
+        var response = await admin.PostAsJsonAsync("/fermetures",
+            new { dateDebut = InDays(334), dateFin = InDays(334), motif = "Travaux", activiteIds = Array.Empty<long>() });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(ErrorCodes.ValidationFailed, await Code(response));
+    }
+
+    [Fact]
+    public async Task Former_activity_field_does_not_close_the_whole_centre()
+    {
+        var admin = await NewEmployeeAsync(RoleEmploye.Admin);
+        var (seance, _) = await NewSeanceAsync(InDays(335));
+
+        var response = await admin.PostAsJsonAsync("/fermetures",
+            new { dateDebut = InDays(335), dateFin = InDays(335), motif = "Travaux", activiteId = seance.ActiviteId });
+
+        // 400 in production; the development environment of the tests throws on an unreadable body.
+        Assert.False(response.IsSuccessStatusCode);
+        Assert.Equal(StatutSeance.Planifiee, await StatutOfAsync(seance.Id));
     }
 
     [Fact]
@@ -179,7 +234,7 @@ public class FermetureTests(ApiFactory factory)
         var admin = await NewEmployeeAsync(RoleEmploye.Admin);
 
         var response = await admin.PostAsJsonAsync("/fermetures",
-            new { dateDebut = InDays(331), dateFin = InDays(331), motif = "Travaux", activiteId = 999999999 });
+            new { dateDebut = InDays(331), dateFin = InDays(331), motif = "Travaux", activiteIds = new[] { 999999999 } });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.Equal(ErrorCodes.ValidationFailed, await Code(response));
@@ -225,7 +280,7 @@ public class FermetureTests(ApiFactory factory)
     }
 
     private static Task<HttpResponseMessage> CloseActivity(HttpClient http, DateOnly debut, DateOnly fin, long activiteId) =>
-        http.PostAsJsonAsync("/fermetures", new { dateDebut = debut, dateFin = fin, motif = "Coach absent", activiteId });
+        http.PostAsJsonAsync("/fermetures", new { dateDebut = debut, dateFin = fin, motif = "Coach absent", activiteIds = new[] { activiteId } });
 
     [Fact]
     public async Task Closure_gives_the_running_cards_the_days_they_lose()
@@ -295,7 +350,7 @@ public class FermetureTests(ApiFactory factory)
         var closure = (await (await Close(admin, InDays(310), InDays(312))).Content.ReadFromJsonAsync<NouvelleFermetureResponse>())!;
         await Close(admin, InDays(312), InDays(313), "Vidange");
 
-        var response = await admin.DeleteAsync($"/fermetures/{closure.Id}");
+        var response = await admin.DeleteAsync($"/fermetures/{closure.Ids[0]}");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal(2, (await response.Content.ReadFromJsonAsync<SuppressionFermetureResponse>())!.SeancesRetablies);
@@ -305,7 +360,7 @@ public class FermetureTests(ApiFactory factory)
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         Assert.Equal(StatutReservation.Annulee, await db.Reservations.Where(r => r.SeanceId == booked.Id).Select(r => r.Statut).SingleAsync());
-        Assert.DoesNotContain((await admin.GetFromJsonAsync<FermetureResponse[]>("/fermetures"))!, f => f.Id == closure.Id);
+        Assert.DoesNotContain((await admin.GetFromJsonAsync<FermetureResponse[]>("/fermetures"))!, f => f.Id == closure.Ids[0]);
     }
 
     [Fact]
@@ -314,7 +369,7 @@ public class FermetureTests(ApiFactory factory)
         var admin = await NewEmployeeAsync(RoleEmploye.Admin);
         var today = (await (await Close(admin, InDays(0), InDays(0))).Content.ReadFromJsonAsync<NouvelleFermetureResponse>())!;
 
-        var response = await admin.DeleteAsync($"/fermetures/{today.Id}");
+        var response = await admin.DeleteAsync($"/fermetures/{today.Ids[0]}");
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         Assert.Equal(ErrorCodes.ClosureStarted, await Code(response));

@@ -7,7 +7,6 @@ import { Paragraph } from './Paragraph';
 import { ScrollArea } from './ScrollArea';
 import { formatPrice } from '../utils/prices';
 
-const CHECK = 22;
 const TILE_WIDTH = 230;
 const TILE_HEIGHT = 128;
 
@@ -18,33 +17,28 @@ const transition = (Platform.OS === 'web'
 
 type Props = {
   activity: ActiviteFormules;
-  selected: Formule | null;
-  // Pressing the selected pass again unselects it.
-  onSelect: (formule: Formule | null) => void;
+  // Left out for staff accounts: they sell from the Vente screen.
+  onAdd?: (formule: Formule) => void;
   wide: boolean;
 };
 
-// "4 formules · dès 39 €", or the pass chosen in the activity.
-export function summaryOf(activity: ActiviteFormules, selected: Formule | null): string {
+// "4 formules · dès 39 €".
+export function summaryOf(activity: ActiviteFormules): string {
   const count = activity.formules.length;
   const lowest = Math.min(...activity.formules.map((formule) => formule.prix));
-  return selected !== null
-    ? `Choisie : ${selected.nom} · ${formatPrice(selected.prix)}`
-    : count === 1
-      ? `1 formule · ${formatPrice(lowest)}`
-      : `${count} formules · dès ${formatPrice(lowest)}`;
+  return count === 1 ? `1 formule · ${formatPrice(lowest)}` : `${count} formules · dès ${formatPrice(lowest)}`;
 }
 
-// One pass per activity at most; the home page adds the whole selection to the cart at once.
+// Each pass goes to the cart in one press; on the website the cart then opens.
 // On a computer the home page shows one activity at a time. Its passes scroll inside the card when they do not fit.
 // On a phone the activities are a folded list, so the page stays short however many there are.
-export function ActivityCard({ activity, selected, onSelect, wide }: Props) {
+export function ActivityCard({ activity, onAdd, wide }: Props) {
   const [open, setOpen] = useState(false);
 
   const passes = (
-    <View role="radiogroup" accessibilityLabel={`Formules ${activity.nom}`} style={wide ? styles.tiles : styles.passes}>
+    <View role="list" accessibilityLabel={`Formules ${activity.nom}`} style={wide ? styles.tiles : styles.passes}>
       {activity.formules.map((formule) => (
-        <Pass key={formule.id} formule={formule} checked={formule.id === selected?.id} tile={wide} onSelect={onSelect} />
+        <Pass key={formule.id} formule={formule} tile={wide} onAdd={onAdd} />
       ))}
     </View>
   );
@@ -70,7 +64,7 @@ export function ActivityCard({ activity, selected, onSelect, wide }: Props) {
     );
   }
 
-  const summary = summaryOf(activity, selected);
+  const summary = summaryOf(activity);
 
   return (
     <View style={styles.card}>
@@ -89,7 +83,7 @@ export function ActivityCard({ activity, selected, onSelect, wide }: Props) {
           <Text role="heading" style={styles.toggleName}>
             {activity.nom}
           </Text>
-          <Text style={[styles.summary, selected !== null && styles.summaryChosen]}>{summary}</Text>
+          <Text style={styles.summary}>{summary}</Text>
         </View>
         <Text style={styles.toggleAction}>{open ? 'Masquer' : 'Voir'}</Text>
       </Pressable>
@@ -103,43 +97,37 @@ export function ActivityCard({ activity, selected, onSelect, wide }: Props) {
   );
 }
 
-function Pass({
-  formule,
-  checked,
-  tile,
-  onSelect,
-}: {
-  formule: Formule;
-  checked: boolean;
-  tile: boolean;
-  onSelect: (formule: Formule | null) => void;
-}) {
+function Pass({ formule, tile, onAdd }: { formule: Formule; tile: boolean; onAdd: ((formule: Formule) => void) | undefined }) {
+  const text = (
+    <>
+      <Text style={[styles.passLabel, !tile && styles.passText]}>{formule.nom}</Text>
+      <Text style={styles.price}>{formatPrice(formule.prix)}</Text>
+    </>
+  );
+
+  if (onAdd === undefined) {
+    return (
+      <View role="listitem" style={tile ? styles.tile : styles.pass}>
+        {text}
+      </View>
+    );
+  }
+
   return (
     <Pressable
-      accessibilityRole="radio"
-      accessibilityLabel={`${formule.nom}, ${formule.prix} euros`}
-      aria-checked={checked}
-      onPress={() => onSelect(checked ? null : formule)}
+      role="listitem"
+      accessibilityRole="button"
+      accessibilityLabel={`Ajouter ${formule.nom}, ${formule.prix} euros, au panier`}
+      onPress={() => onAdd(formule)}
       style={(state) => [
         tile ? styles.tile : styles.pass,
         transition,
         // `hovered` only exists on web.
         (state as { hovered?: boolean }).hovered === true && styles.passHovered,
-        checked && styles.passChecked,
       ]}
     >
-      <View style={styles.check}>{checked && <View style={styles.checkMark} />}</View>
-      {tile ? (
-        <View style={styles.tileText}>
-          <Text style={styles.passLabel}>{formule.nom}</Text>
-          <Text style={styles.price}>{formatPrice(formule.prix)}</Text>
-        </View>
-      ) : (
-        <>
-          <Text style={[styles.passText, styles.passLabel]}>{formule.nom}</Text>
-          <Text style={styles.price}>{formatPrice(formule.prix)}</Text>
-        </>
-      )}
+      {text}
+      <Text style={[styles.add, tile && styles.addTile]}>Ajouter</Text>
     </Pressable>
   );
 }
@@ -173,16 +161,10 @@ const styles = StyleSheet.create({
   tile: {
     width: TILE_WIDTH,
     minHeight: TILE_HEIGHT,
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: space.m,
+    gap: space.s,
     padding: space.l,
     borderWidth: sizes.border,
     borderColor: colors.border,
-  },
-  tileText: {
-    flex: 1,
-    gap: space.s,
   },
   toggle: {
     minHeight: sizes.control + space.l,
@@ -206,10 +188,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: 15,
     color: colors.muted,
-  },
-  summaryChosen: {
-    fontFamily: fonts.semibold,
-    color: colors.primary,
   },
   toggleAction: {
     fontFamily: fonts.semibold,
@@ -243,24 +221,6 @@ const styles = StyleSheet.create({
   passHovered: {
     backgroundColor: colors.surfaceAlt,
   },
-  passChecked: {
-    borderColor: colors.primary,
-    backgroundColor: colors.surfaceAlt,
-  },
-  check: {
-    width: CHECK,
-    height: CHECK,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: sizes.border,
-    borderColor: colors.muted,
-    backgroundColor: colors.surface,
-  },
-  checkMark: {
-    width: CHECK / 2,
-    height: CHECK / 2,
-    backgroundColor: colors.primary,
-  },
   passText: {
     flex: 1,
   },
@@ -273,5 +233,14 @@ const styles = StyleSheet.create({
     fontFamily: fonts.extrabold,
     fontSize: 24,
     color: colors.primary,
+  },
+  add: {
+    fontFamily: fonts.semibold,
+    fontSize: 14,
+    color: colors.primary,
+    textDecorationLine: 'underline',
+  },
+  addTile: {
+    marginTop: 'auto',
   },
 });

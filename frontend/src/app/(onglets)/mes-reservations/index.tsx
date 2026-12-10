@@ -6,7 +6,7 @@ import { useSeanceAlerts, WaitingEntry } from '../../../alerts/SeanceAlerts';
 import { agendaUrl, api, ApiError } from '../../../api/client';
 import { AppHeader } from '../../../components/AppHeader';
 import { Button } from '../../../components/Button';
-import { CancelTag } from '../../../components/CancelTag';
+import { CancelButton } from '../../../components/CancelButton';
 import { CartButtonSpacer } from '../../../components/CartButton';
 import { LinkButton } from '../../../components/LinkButton';
 import { Paragraph } from '../../../components/Paragraph';
@@ -14,7 +14,7 @@ import { SeanceDialog } from '../../../components/SeanceDialog';
 import { SectionTitle } from '../../../components/SectionTitle';
 import { Tag } from '../../../components/Tag';
 import { Title } from '../../../components/Title';
-import { colors, fonts, sizes, space } from '../../../theme';
+import { colors, fonts, sizes, space, textSize } from '../../../theme';
 import { dayOf, formatDayNumber, formatDeadline, formatLongDay, formatTime, formatWeekday, today } from '../../../utils/dates';
 import { ordinal } from '../../../utils/ordinal';
 
@@ -226,7 +226,7 @@ export default function MyReservationsScreen() {
                 </View>
                 <View style={[styles.cell, column(1)]}>
                   <Tag label={reservation.activite} tone="soft" />
-                  {reservation.seanceAnnulee && <Tag label="Annulée par le centre" tone="neutral" />}
+                  {reservation.seanceAnnulee && <Tag label="Annulée par le centre" tone="warning" />}
                 </View>
                 <View style={[styles.cell, column(2)]}>
                   <Text style={styles.text}>
@@ -259,7 +259,7 @@ export default function MyReservationsScreen() {
                     {dayOf(reservation.debut) === today() ? "Aujourd'hui · " : ''}
                     {formatTime(reservation.debut)} à {formatTime(reservation.fin)}
                   </Text>
-                  {reservation.seanceAnnulee && <Tag label="Annulée par le centre" tone="neutral" />}
+                  {reservation.seanceAnnulee && <Tag label="Annulée par le centre" tone="warning" />}
                   {tab === 'coming' && (
                     <>
                       {cancelArea(reservation)}
@@ -286,7 +286,7 @@ export default function MyReservationsScreen() {
         <SeanceDialog
           tone="danger"
           tag="Annulation"
-          title={'Annuler cette séance ?'}
+          title={'Annuler cette réservation ?'}
           confirmLabel="Oui, annuler"
           activite={confirming.activite}
           debut={confirming.debut}
@@ -388,7 +388,7 @@ function CancelArea({ reservation, onAsk }: { reservation: Reservation; onAsk: (
   if (reservation.seanceAnnulee) return null;
   if (!canCancel(reservation)) return <Tag label="Délai dépassé" tone="neutral" />;
 
-  return <CancelTag onPress={onAsk} />;
+  return <CancelButton label="Annuler ma réservation" onPress={onAsk} />;
 }
 
 function AgendaLink({ reservation }: { reservation: Reservation }) {
@@ -470,7 +470,7 @@ const styles = StyleSheet.create({
     padding: space.l,
     backgroundColor: colors.surfaceAlt,
     fontFamily: fonts.semibold,
-    fontSize: 15,
+    fontSize: textSize.body,
     color: colors.primary,
   },
   empty: {
@@ -520,17 +520,17 @@ const styles = StyleSheet.create({
   },
   strong: {
     fontFamily: fonts.semibold,
-    fontSize: 15,
+    fontSize: textSize.body,
     color: colors.text,
   },
   text: {
     fontFamily: fonts.regular,
-    fontSize: 15,
+    fontSize: textSize.body,
     color: colors.text,
   },
   small: {
     fontFamily: fonts.regular,
-    fontSize: 13,
+    fontSize: textSize.small,
     lineHeight: 20,
     color: colors.muted,
   },
@@ -559,7 +559,7 @@ const styles = StyleSheet.create({
   },
   dayName: {
     fontFamily: fonts.bold,
-    fontSize: 11,
+    fontSize: textSize.tag,
     textTransform: 'uppercase',
     color: colors.muted,
   },

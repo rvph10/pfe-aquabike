@@ -28,7 +28,7 @@ import { Tag } from '../../../components/Tag';
 import { Title } from '../../../components/Title';
 import { isActive } from '../../../components/isActive';
 import { ActiviteFormules, Formule } from '../../../data/formules';
-import { colors, fonts, sizes, space } from '../../../theme';
+import { colors, fonts, sizes, space, textSize } from '../../../theme';
 import { formatPrice } from '../../../utils/prices';
 
 const WIDE = 900;
@@ -85,17 +85,25 @@ export default function Home() {
   // At most one pass per activity, keyed by activity id.
   const [selection, setSelection] = useState<Record<number, Formule>>({});
   const [shownId, setShownId] = useState<number>();
+  // Set when "Ajouter au panier" is pressed with nothing ticked, so the button says what is missing instead of greying out.
+  const [nothingChosen, setNothingChosen] = useState(false);
   const chosen = (activities ?? []).flatMap((activity) =>
     selection[activity.id] ? [{ activity, formule: selection[activity.id] }] : [],
   );
-  const select = (activity: ActiviteFormules, formule: Formule | null) =>
+  const select = (activity: ActiviteFormules, formule: Formule | null) => {
+    setNothingChosen(false);
     setSelection((current) => {
       const next = { ...current };
       if (formule === null) delete next[activity.id];
       else next[activity.id] = formule;
       return next;
     });
+  };
   const addSelection = () => {
+    if (chosen.length === 0) {
+      setNothingChosen(true);
+      return;
+    }
     chosen.forEach(({ activity, formule }) =>
       cart.add({ formuleId: formule.id, activite: activity.nom, nom: formule.nom, prix: formule.prix }),
     );
@@ -126,7 +134,7 @@ export default function Home() {
       >
         <View style={[styles.page, wide && styles.row, styles.heroInner]}>
           <View style={[styles.heroText, wide && styles.heroTextWide]}>
-            <Tag label="Aqualine · Tubize" />
+            <Tag label="Aqualine · Tubize" tone="plainDark" />
             <Title color={colors.surface}>{signedIn ? (me?.prenom ? `Bonjour ${me.prenom}` : 'Bonjour') : "Le sport dans l'eau"}</Title>
             <Paragraph style={styles.heroParagraph}>
               Des cours collectifs dans un bassin chauffé. Réservez votre place en ligne, annulez si besoin, prenez la place libérée.
@@ -150,7 +158,7 @@ export default function Home() {
         <View style={[styles.page, styles.section]}>
           <View style={[wide && styles.row, styles.intro]}>
             <View style={styles.introText}>
-              <Title>Tarifs & abonnements</Title>
+              <Title>Tarifs et formules</Title>
               <Paragraph>À la séance ou en formule, à vous de choisir.</Paragraph>
             </View>
             <Text style={styles.facts}>45 min par cours</Text>
@@ -190,7 +198,11 @@ export default function Home() {
             <View style={[wide && styles.row, styles.summary]}>
               <View style={styles.summaryText}>
                 <Text style={styles.summaryLabel}>Votre sélection</Text>
-                {chosen.length === 0 ? (
+                {nothingChosen ? (
+                  <Text role="alert" style={styles.error}>
+                    Cochez d'abord une formule dans la liste.
+                  </Text>
+                ) : chosen.length === 0 ? (
                   <Paragraph>Cochez une formule par activité, puis ajoutez-les au panier en une fois.</Paragraph>
                 ) : (
                   <>
@@ -204,11 +216,7 @@ export default function Home() {
                 )}
               </View>
               <View style={styles.summaryButton}>
-                <Button
-                  label={chosen.length === 0 ? 'Choisissez une formule' : 'Ajouter au panier'}
-                  onPress={addSelection}
-                  disabled={chosen.length === 0}
-                />
+                <Button label="Ajouter au panier" onPress={addSelection} />
               </View>
             </View>
           )}
@@ -378,7 +386,7 @@ const styles = StyleSheet.create({
   },
   summaryLabel: {
     fontFamily: fonts.semibold,
-    fontSize: 13,
+    fontSize: textSize.small,
     letterSpacing: 1,
     textTransform: 'uppercase',
     color: colors.muted,
@@ -473,7 +481,7 @@ const styles = StyleSheet.create({
     color: colors.primary,
   },
   infoText: {
-    fontSize: 15,
+    fontSize: textSize.body,
     lineHeight: 23,
   },
   band: {
@@ -506,7 +514,7 @@ const styles = StyleSheet.create({
   },
   footerText: {
     fontFamily: fonts.regular,
-    fontSize: 13,
+    fontSize: textSize.small,
     color: colors.muted,
   },
 });

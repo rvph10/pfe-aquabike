@@ -31,6 +31,13 @@ export const space = {
   huge: 56,
 } as const;
 
+// Font sizes of the website, whose clients include seniors: nothing smaller than `small` but the uppercase tags.
+export const textSize = {
+  tag: 12,
+  small: 14,
+  body: 16,
+} as const;
+
 export const sizes = {
   control: 54,
   touch: 44,

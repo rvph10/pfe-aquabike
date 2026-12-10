@@ -125,7 +125,7 @@ export default function PaymentDone() {
     body = (
       <EmptyState
         picture="clock"
-        title="Confirmation en attente"
+        title="Paiement en cours"
         text="La confirmation prend plus de temps que prévu. Vos cartes apparaîtront dans Mes cartes dès que Stripe aura confirmé le paiement."
       />
     );

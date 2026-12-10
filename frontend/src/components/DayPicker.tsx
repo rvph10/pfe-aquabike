@@ -1,7 +1,7 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { isActive } from './isActive';
-import { colors, fonts, sizes, space } from '../theme';
+import { colors, fonts, sizes, space, textSize } from '../theme';
 import { addDays, Day, dayOf, formatDayNumber, formatLongDay, formatRange, formatWeekday } from '../utils/dates';
 
 type Range = { debut: Day; fin: Day; precedent: Day | null; suivant: Day | null };
@@ -168,7 +168,7 @@ const styles = StyleSheet.create({
   },
   dayCount: {
     fontFamily: fonts.regular,
-    fontSize: 13,
+    fontSize: textSize.small,
     color: colors.muted,
   },
   dayTextClosed: {

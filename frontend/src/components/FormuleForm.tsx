@@ -53,6 +53,7 @@ export function FormuleForm({
   const [sending, setSending] = useState(false);
 
   const save = async () => {
+    if (sending) return;
     const found: Record<string, string> = {};
     const seances = Number(nbSeances);
     const semaines = Number(validite);
@@ -102,7 +103,7 @@ export function FormuleForm({
           error={errors.activite}
         />
       )}
-      <TextField label="Nom" value={nom} onChangeText={setNom} maxLength={80} placeholder="10 séances" error={errors.nom} />
+      <TextField onSubmitEditing={save} label="Nom" value={nom} onChangeText={setNom} maxLength={80} placeholder="10 séances" error={errors.nom} />
       <Choices
         label="Nombre de séances"
         choices={[
@@ -115,14 +116,14 @@ export function FormuleForm({
       <View style={styles.fields}>
         {illimite === 0 && (
           <View style={styles.cell}>
-            <TextField label="Séances" value={nbSeances} onChangeText={setNbSeances} keyboardType="number-pad" error={errors.nbSeances} />
+            <TextField onSubmitEditing={save} label="Séances" value={nbSeances} onChangeText={setNbSeances} keyboardType="number-pad" error={errors.nbSeances} />
           </View>
         )}
         <View style={styles.cell}>
-          <TextField label="Validité (semaines)" value={validite} onChangeText={setValidite} keyboardType="number-pad" error={errors.validite} />
+          <TextField onSubmitEditing={save} label="Validité (semaines)" value={validite} onChangeText={setValidite} keyboardType="number-pad" error={errors.validite} />
         </View>
         <View style={styles.cell}>
-          <TextField label="Prix (€)" value={prix} onChangeText={setPrix} keyboardType="decimal-pad" error={errors.prix} />
+          <TextField onSubmitEditing={save} label="Prix (€)" value={prix} onChangeText={setPrix} keyboardType="decimal-pad" error={errors.prix} />
         </View>
       </View>
       <Choices

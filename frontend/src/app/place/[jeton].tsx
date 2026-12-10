@@ -12,7 +12,7 @@ import { Paragraph } from '../../components/Paragraph';
 import { SeanceDialog } from '../../components/SeanceDialog';
 import { Tag } from '../../components/Tag';
 import { Title } from '../../components/Title';
-import { colors, fonts, sizes, space } from '../../theme';
+import { colors, fonts, sizes, space, textSize } from '../../theme';
 import { Day, dayOf, formatDeadline, formatLongDay, formatTime, toLongDate } from '../../utils/dates';
 
 const MAX_WIDTH = 720;
@@ -157,7 +157,7 @@ export default function PlaceOffer() {
       const left = booking.credit.seancesRestantes;
       body = (
         <>
-          <Tag label="Place confirmée" />
+          <Tag label="Place confirmée" tone="success" />
           <Title>Place réservée</Title>
           <Text style={styles.what}>{when}</Text>
           <View style={styles.rows}>
@@ -342,7 +342,7 @@ const styles = StyleSheet.create({
   },
   note: {
     fontFamily: fonts.regular,
-    fontSize: 13,
+    fontSize: textSize.small,
     textAlign: 'right',
     color: colors.muted,
   },

@@ -11,7 +11,19 @@ import { AuthProvider, isSecretariat, isStaff, useAuth } from '../auth/AuthProvi
 import { CartProvider } from '../cart/CartProvider';
 import { CartButton } from '../components/CartButton';
 import { CartDrawer } from '../components/CartDrawer';
-import { colors, fonts } from '../theme';
+import { colors, fonts, sizes } from '../theme';
+
+// A keyboard focus ring for every button and link of the website (WCAG 2.4.7). The white ring keeps it visible on
+// the teal sections. Fields draw their own focus.
+if (Platform.OS === 'web') {
+  const style = document.createElement('style');
+  style.textContent = `:focus-visible:not(input):not(textarea) {
+    outline: ${sizes.focus}px solid ${colors.primary};
+    outline-offset: ${sizes.focus}px;
+    box-shadow: 0 0 0 ${sizes.focus}px ${colors.surface};
+  }`;
+  document.head.append(style);
+}
 
 // On a phone, screens opened above the tabs get the iOS header and its back button; the web keeps its own header.
 const pushed = {

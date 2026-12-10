@@ -36,6 +36,7 @@ export default function NewClient() {
   const now = today();
 
   async function submit(next: Next) {
+    if (busy !== null) return;
     const found: Record<string, string> = {};
     if (prenom.trim() === '') found.prenom = 'Indiquez le prénom.';
     if (nom.trim() === '') found.nom = 'Indiquez le nom.';
@@ -83,10 +84,10 @@ export default function NewClient() {
       <View style={styles.form}>
         <View style={styles.row}>
           <View style={styles.cell}>
-            <TextField label="Prénom" value={prenom} onChangeText={setPrenom} error={errors.prenom} />
+            <TextField onSubmitEditing={() => submit('file')} label="Prénom" value={prenom} onChangeText={setPrenom} error={errors.prenom} />
           </View>
           <View style={styles.cell}>
-            <TextField label="Nom" value={nom} onChangeText={setNom} error={errors.nom} />
+            <TextField onSubmitEditing={() => submit('file')} label="Nom" value={nom} onChangeText={setNom} error={errors.nom} />
           </View>
         </View>
         <View style={styles.row}>
@@ -102,23 +103,24 @@ export default function NewClient() {
             />
           </View>
           <View style={styles.cell}>
-            <TextField label="Téléphone (facultatif)" value={telephone} onChangeText={setTelephone} keyboardType="phone-pad" placeholder="04xx xx xx xx" />
+            <TextField onSubmitEditing={() => submit('file')} label="Téléphone (facultatif)" value={telephone} onChangeText={setTelephone} keyboardType="phone-pad" placeholder="04xx xx xx xx" />
             <Text style={styles.hint}>Pour prévenir le client si un cours est annulé.</Text>
           </View>
         </View>
-        <TextField label="Adresse" value={rue} onChangeText={setRue} placeholder="Rue et numéro" error={errors.rue} />
+        <TextField onSubmitEditing={() => submit('file')} label="Adresse" value={rue} onChangeText={setRue} placeholder="Rue et numéro" error={errors.rue} />
         <View style={styles.row}>
           <View style={styles.postalCode}>
-            <TextField label="Code postal" value={codePostal} onChangeText={setCodePostal} keyboardType="number-pad" error={errors.codePostal} />
+            <TextField onSubmitEditing={() => submit('file')} label="Code postal" value={codePostal} onChangeText={setCodePostal} keyboardType="number-pad" error={errors.codePostal} />
           </View>
           <View style={styles.cell}>
-            <TextField label="Commune" value={commune} onChangeText={setCommune} error={errors.commune} />
+            <TextField onSubmitEditing={() => submit('file')} label="Commune" value={commune} onChangeText={setCommune} error={errors.commune} />
           </View>
         </View>
 
         <View style={styles.account}>
           <TextField
             label="Adresse email (facultatif)"
+            onSubmitEditing={() => submit('file')}
             value={email}
             onChangeText={setEmail}
             keyboardType="email-address"

@@ -290,9 +290,9 @@ function SeanceRow({ seance, onPress }: { seance: PlanningSeance; onPress: () =>
         <Text style={[styles.detail, few && styles.detailFew]} numberOfLines={1}>
           {minutes} min · {places}
         </Text>
-        {open && seance.manquants !== null && <Tag label={missingLabel(seance.manquants)} tone="soft" />}
+        {open && seance.manquants !== null && <Text style={[styles.detail, styles.detailFew]}>{missingLabel(seance.manquants)}</Text>}
       </View>
-      {seance.reservee && open && <Tag label="Réservée" />}
+      {seance.reservee && open && <Tag label="Réservée" tone="success" />}
       {open && <Text style={styles.chevron}>›</Text>}
     </Pressable>
   );

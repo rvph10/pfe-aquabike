@@ -1,6 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 
-import { colors, fonts, space } from '../theme';
+import { colors, fonts, space, textSize } from '../theme';
 import { dayOf, formatLongDay, formatTime } from '../utils/dates';
 import { ConfirmDialog } from './ConfirmDialog';
 import { Tag } from './Tag';
@@ -47,12 +47,12 @@ const styles = StyleSheet.create({
   },
   strong: {
     fontFamily: fonts.semibold,
-    fontSize: 15,
+    fontSize: textSize.body,
     color: colors.text,
   },
   text: {
     fontFamily: fonts.regular,
-    fontSize: 15,
+    fontSize: textSize.body,
     color: colors.text,
   },
 });

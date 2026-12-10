@@ -11,12 +11,11 @@ import { DayPicker } from '../../../components/DayPicker';
 import { LinkButton } from '../../../components/LinkButton';
 import { AppHeader } from '../../../components/AppHeader';
 import { Paragraph } from '../../../components/Paragraph';
-import { placesLabel } from '../../../components/SeanceStatus';
 import { SessionSlot } from '../../../components/SessionSlot';
 import { Tag } from '../../../components/Tag';
 import { Title } from '../../../components/Title';
 import { addDays, Day, dayOf, today } from '../../../utils/dates';
-import { colors, fonts, sizes, space } from '../../../theme';
+import { colors, fonts, sizes, space, textSize } from '../../../theme';
 
 const WIDE = 900;
 const MEDIUM = 600;
@@ -98,7 +97,7 @@ export default function PlanningScreen() {
 
       <View style={[styles.page, styles.content]}>
         <View style={styles.heading}>
-          <Tag label="Aqualine · Planning" />
+          <Tag label="Aqualine · Planning" tone="plain" />
           <Title>Planning</Title>
           <Paragraph>
             {signedIn
@@ -145,7 +144,7 @@ export default function PlanningScreen() {
                         <SessionSlot
                           seance={seance}
                           open={open(seance)}
-                          hint={signedIn ? placesLabel(seance.placesLibres, seance.capacite) : 'Se connecter pour réserver'}
+                          hint={signedIn ? undefined : 'Connectez-vous pour réserver.'}
                           onPress={() => choose(seance)}
                         />
                       </View>
@@ -247,7 +246,7 @@ const styles = StyleSheet.create({
   bandText: {
     flex: 1,
     fontFamily: fonts.regular,
-    fontSize: 15,
+    fontSize: textSize.body,
     lineHeight: 23,
     color: colors.surface,
   },
@@ -265,7 +264,7 @@ const styles = StyleSheet.create({
   },
   footerText: {
     fontFamily: fonts.regular,
-    fontSize: 13,
+    fontSize: textSize.small,
     color: colors.muted,
   },
 });

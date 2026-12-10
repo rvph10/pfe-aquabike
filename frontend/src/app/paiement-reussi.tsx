@@ -85,7 +85,7 @@ export default function PaymentDone() {
           </View>
         ) : paid ? (
           <View style={styles.column}>
-            <Tag label="Paiement validé" />
+            <Tag label="Paiement validé" tone="success" />
             <Title>Merci !</Title>
             <Paragraph>Vos cartes sont actives. Leur validité commence à votre première réservation.</Paragraph>
             <View style={styles.box}>
@@ -141,7 +141,7 @@ function Missing({ onHome }: { onHome: () => void }) {
     <View style={styles.column}>
       <Title>Commande introuvable</Title>
       <Paragraph>Ce lien de paiement est incomplet.</Paragraph>
-      <LinkButton label="Retour à l'accueil" onPress={onHome} />
+      <LinkButton label="Retour aux tarifs" onPress={onHome} />
     </View>
   );
 }

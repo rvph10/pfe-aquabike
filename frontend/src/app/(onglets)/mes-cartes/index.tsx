@@ -10,7 +10,7 @@ import { LinkButton } from '../../../components/LinkButton';
 import { Paragraph } from '../../../components/Paragraph';
 import { Tag } from '../../../components/Tag';
 import { Title } from '../../../components/Title';
-import { colors, fonts, sizes, space } from '../../../theme';
+import { colors, fonts, sizes, space, textSize } from '../../../theme';
 import { dayOf, formatShortDate, today, toLongDate } from '../../../utils/dates';
 import { formatPrice } from '../../../utils/prices';
 
@@ -59,9 +59,9 @@ function stateLabel(card: Bought, inUse: boolean): string {
     case 'actif':
       if (card.seancesRestantes === 0) return 'Épuisée';
       if (isOver(card)) return `Expirée le ${formatShortDate(card.dateFin!)}`;
-      return inUse ? 'En cours' : 'En attente';
+      return inUse ? 'En cours' : 'Prochaine carte';
     case 'en_file':
-      return 'En attente';
+      return 'Prochaine carte';
     case 'en_attente_paiement':
       return 'Paiement en cours';
     case 'suspendu':
@@ -203,7 +203,7 @@ export default function MyCards() {
             <View style={[styles.column, wide && styles.aside, wide && { maxHeight: mainHeight }]}>
               {waiting.length > 0 && (
                 <View style={[styles.waiting, wide && styles.shrink]}>
-                  <Tag label="En attente" tone="neutral" />
+                  <Tag label={waiting.length > 1 ? "Prochaines cartes" : "Prochaine carte"} tone="neutral" />
                   <ScrollView style={styles.shrink} contentContainerStyle={styles.waitingList}>
                     {waiting.map((card, position) => (
                       <View key={card.id} style={[styles.waitingItem, position > 0 && styles.waitingItemNext]}>
@@ -480,7 +480,7 @@ function ActiveCard({ card }: { card: Card }) {
 
   return (
     <View style={styles.card}>
-      <Tag label="Active" />
+      <Tag label="Active" tone="success" />
       <Text style={styles.activity}>{card.activite}</Text>
       <Text style={styles.onPrimary}>{card.formule}</Text>
 
@@ -731,7 +731,7 @@ const styles = StyleSheet.create({
   },
   historyHeader: {
     fontFamily: fonts.semibold,
-    fontSize: 13,
+    fontSize: textSize.small,
     color: colors.muted,
   },
   historyDetails: {
@@ -745,7 +745,7 @@ const styles = StyleSheet.create({
   },
   historyText: {
     fontFamily: fonts.regular,
-    fontSize: 15,
+    fontSize: textSize.body,
     color: colors.muted,
   },
   historyState: {

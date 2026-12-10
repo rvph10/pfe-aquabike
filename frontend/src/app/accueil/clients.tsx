@@ -5,7 +5,7 @@ import { ScrollView, StyleSheet, Text, useWindowDimensions, View } from 'react-n
 import { api, ApiError } from '../../api/client';
 import { isSecretariat, useAuth } from '../../auth/AuthProvider';
 import { Button } from '../../components/Button';
-import { CancelTag } from '../../components/CancelTag';
+import { CancelButton } from '../../components/CancelButton';
 import { ClientSearch } from '../../components/ClientSearch';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { DateField } from '../../components/DateField';
@@ -179,7 +179,8 @@ function ClientFile({ id }: { id: string }) {
     booking.seanceAnnulee || new Date(booking.debut) <= new Date() ? (
       <Tag label={booking.seanceAnnulee ? 'Annulée par le centre' : 'En cours'} tone="neutral" />
     ) : !isSecretariat(roles) ? null : (
-      <CancelTag
+      <CancelButton
+        label="Annuler la réservation"
         onPress={() => {
           setCancelError(undefined);
           setConfirming(booking);
@@ -363,7 +364,7 @@ function ClientFile({ id }: { id: string }) {
         <SeanceDialog
           tone="danger"
           tag="Annulation"
-          title={'Annuler cette séance ?'}
+          title={'Annuler cette réservation ?'}
           confirmLabel="Oui, annuler"
           activite={confirming.activite}
           debut={confirming.debut}
@@ -484,6 +485,7 @@ function EditDetails({
   const [sending, setSending] = useState(false);
 
   async function save() {
+    if (sending) return;
     const found: Record<string, string> = {};
     if (prenom.trim() === '') found.prenom = 'Indiquez le prénom.';
     if (nom.trim() === '') found.nom = 'Indiquez le nom.';
@@ -514,10 +516,10 @@ function EditDetails({
     <View style={styles.form}>
       <View style={styles.formRow}>
         <View style={styles.formCell}>
-          <TextField label="Prénom" value={prenom} onChangeText={setPrenom} maxLength={80} error={errors.prenom} />
+          <TextField onSubmitEditing={save} label="Prénom" value={prenom} onChangeText={setPrenom} maxLength={80} error={errors.prenom} />
         </View>
         <View style={styles.formCell}>
-          <TextField label="Nom" value={nom} onChangeText={setNom} maxLength={80} error={errors.nom} />
+          <TextField onSubmitEditing={save} label="Nom" value={nom} onChangeText={setNom} maxLength={80} error={errors.nom} />
         </View>
       </View>
       <View style={styles.formRow}>
@@ -532,13 +534,14 @@ function EditDetails({
           />
         </View>
         <View style={styles.formCell}>
-          <TextField label="Téléphone (facultatif)" value={telephone} onChangeText={setTelephone} keyboardType="phone-pad" maxLength={20} />
+          <TextField onSubmitEditing={save} label="Téléphone (facultatif)" value={telephone} onChangeText={setTelephone} keyboardType="phone-pad" maxLength={20} />
         </View>
       </View>
-      <TextField label="Adresse" value={adresse} onChangeText={setAdresse} maxLength={200} error={errors.adresse} />
+      <TextField onSubmitEditing={save} label="Adresse" value={adresse} onChangeText={setAdresse} maxLength={200} error={errors.adresse} />
       {canChangeEmail ? (
         <TextField
           label={client.email === null ? 'Email (facultatif)' : 'Email'}
+          onSubmitEditing={save}
           value={email}
           onChangeText={setEmail}
           keyboardType="email-address"
@@ -676,6 +679,7 @@ function ExtendForm({
   const granted = /^\d+$/.test(weeks) && Number(weeks) >= 1 && Number(weeks) <= MAX_EXTENSION_WEEKS ? Number(weeks) : null;
 
   async function extend() {
+    if (sending) return;
     const found: { weeks?: string; motif?: string } = {};
     if (granted === null) found.weeks = `Indiquez une durée de 1 à ${MAX_EXTENSION_WEEKS} semaines.`;
     if (motif.trim() === '') found.motif = 'Indiquez le motif de la prolongation.';
@@ -708,6 +712,7 @@ function ExtendForm({
       </View>
       <TextField
         label="Durée (semaines)"
+        onSubmitEditing={extend}
         value={weeks}
         onChangeText={setWeeks}
         keyboardType="number-pad"
@@ -715,7 +720,7 @@ function ExtendForm({
         maxLength={2}
         error={errors.weeks}
       />
-      <TextField label="Motif" value={motif} onChangeText={setMotif} maxLength={200} error={errors.motif} />
+      <TextField onSubmitEditing={extend} label="Motif" value={motif} onChangeText={setMotif} maxLength={200} error={errors.motif} />
       <Text style={styles.note}>Le client est prévenu par email s'il en a un.</Text>
       {error !== undefined && (
         <Text role="alert" style={styles.error}>

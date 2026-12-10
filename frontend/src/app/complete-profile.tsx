@@ -10,7 +10,7 @@ import { LinkButton } from '../components/LinkButton';
 import { Paragraph } from '../components/Paragraph';
 import { TextField } from '../components/TextField';
 import { Title } from '../components/Title';
-import { colors, fonts, space } from '../theme';
+import { colors, fonts, space, textSize } from '../theme';
 import { adultBirthLimit, Day, today } from '../utils/dates';
 
 export default function CompleteProfile() {
@@ -27,6 +27,7 @@ export default function CompleteProfile() {
   const now = today();
 
   async function submit() {
+    if (busy) return;
     const next: Record<string, string> = {};
     if (prenom.trim() === '') next.prenom = 'Indiquez votre prénom.';
     if (nom.trim() === '') next.nom = 'Indiquez votre nom.';
@@ -59,8 +60,8 @@ export default function CompleteProfile() {
         <Paragraph>Encore une étape. Ces informations servent à l'accueil pour vos réservations.</Paragraph>
       </View>
       <View style={styles.fields}>
-        <TextField label="Prénom" value={prenom} onChangeText={setPrenom} autoComplete="given-name" textContentType="givenName" error={errors.prenom} />
-        <TextField label="Nom" value={nom} onChangeText={setNom} autoComplete="family-name" textContentType="familyName" error={errors.nom} />
+        <TextField onSubmitEditing={submit} label="Prénom" value={prenom} onChangeText={setPrenom} autoComplete="given-name" textContentType="givenName" error={errors.prenom} />
+        <TextField onSubmitEditing={submit} label="Nom" value={nom} onChangeText={setNom} autoComplete="family-name" textContentType="familyName" error={errors.nom} />
         <DateField
           label="Date de naissance"
           value={dateNaissance}
@@ -70,8 +71,8 @@ export default function CompleteProfile() {
           initialDate="1960-01-01"
           error={errors.dateNaissance}
         />
-        <TextField label="Adresse" value={adresse} onChangeText={setAdresse} autoComplete="street-address" textContentType="fullStreetAddress" error={errors.adresse} />
-        <TextField label="Téléphone (facultatif)" value={telephone} onChangeText={setTelephone} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" />
+        <TextField onSubmitEditing={submit} label="Adresse" value={adresse} onChangeText={setAdresse} autoComplete="street-address" textContentType="fullStreetAddress" error={errors.adresse} />
+        <TextField onSubmitEditing={submit} label="Téléphone (facultatif)" value={telephone} onChangeText={setTelephone} keyboardType="phone-pad" autoComplete="tel" textContentType="telephoneNumber" />
         {formError !== undefined && (
           <Text role="alert" style={styles.error}>
             {formError}
@@ -93,7 +94,7 @@ const styles = StyleSheet.create({
   },
   error: {
     fontFamily: fonts.regular,
-    fontSize: 14,
+    fontSize: textSize.small,
     color: colors.error,
   },
 });

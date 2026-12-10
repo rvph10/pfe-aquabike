@@ -36,7 +36,7 @@ export function ActivityCard({ activity, onAdd, wide }: Props) {
   const [open, setOpen] = useState(false);
 
   const passes = (
-    <View role="list" accessibilityLabel={`Formules ${activity.nom}`} style={wide ? styles.tiles : styles.passes}>
+    <View role="group" accessibilityLabel={`Formules ${activity.nom}`} style={wide ? styles.tiles : styles.passes}>
       {activity.formules.map((formule) => (
         <Pass key={formule.id} formule={formule} tile={wide} onAdd={onAdd} />
       ))}
@@ -107,7 +107,7 @@ function Pass({ formule, tile, onAdd }: { formule: Formule; tile: boolean; onAdd
 
   if (onAdd === undefined) {
     return (
-      <View role="listitem" style={tile ? styles.tile : styles.pass}>
+      <View style={tile ? styles.tile : styles.pass}>
         {text}
       </View>
     );
@@ -115,7 +115,6 @@ function Pass({ formule, tile, onAdd }: { formule: Formule; tile: boolean; onAdd
 
   return (
     <Pressable
-      role="listitem"
       accessibilityRole="button"
       accessibilityLabel={`Ajouter ${formule.nom}, ${formule.prix} euros, au panier`}
       onPress={() => onAdd(formule)}

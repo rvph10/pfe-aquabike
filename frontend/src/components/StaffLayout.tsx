@@ -11,7 +11,6 @@ import { isActive } from './isActive';
 import { colors, fonts, sizes, space, textSize } from '../theme';
 import { LinkButton } from './LinkButton';
 import { Logo } from './Logo';
-import { Tag } from './Tag';
 
 const WIDE = 900;
 
@@ -37,9 +36,8 @@ const roleLabels: [Role, string][] = [
   ['accueil', 'Accueil'],
 ];
 
-// The requests to check and who is signed in. Without them the menu still works: a failed call only hides them.
-function useMenuInfo(reviewsRequests: boolean, pendingRequests: number | undefined) {
-  const [pending, setPending] = useState<number>();
+// Who is signed in. Without it the menu still works: a failed call only hides the name.
+function useName() {
   const [name, setName] = useState<string>();
 
   useFocusEffect(
@@ -49,30 +47,21 @@ function useMenuInfo(reviewsRequests: boolean, pendingRequests: number | undefin
         (me) => setName(`${me.prenom} ${me.nom}`),
         () => setName(undefined),
       );
-      if (reviewsRequests) {
-        api<unknown[]>('/suspensions/demandes?traitees=false', { signal: controller.signal }).then(
-          (demandes) => setPending(demandes.length),
-          () => setPending(undefined),
-        );
-      }
       return () => controller.abort();
-    }, [reviewsRequests]),
+    }, []),
   );
 
-  return { name, pending: pendingRequests ?? pending };
+  return name;
 }
 
 // Staff screens: menu on the left on a computer, on top on a phone, and above each screen the client search and
-// a new sale, the two things the desk does from anywhere. The requests screen gives its own count to check, so the
-// menu follows its decisions.
+// a new sale, the two things the desk does from anywhere.
 export function StaffLayout({
   active,
-  pendingRequests,
   children,
 }: {
   // Vente has no link: "Nouvelle vente" opens it, and is hidden there.
   active?: Section | 'vente';
-  pendingRequests?: number;
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -80,7 +69,7 @@ export function StaffLayout({
   const { width } = useWindowDimensions();
   const { top } = useSafeAreaInsets();
   const wide = width >= WIDE;
-  const { name, pending } = useMenuInfo(isSecretariat(roles), pendingRequests);
+  const name = useName();
   const role = roleLabels.find(([key]) => roles.includes(key))?.[1];
   const searchClient = () => router.navigate({ pathname: '/accueil/clients', params: { chercher: String(Date.now()) } });
 
@@ -109,22 +98,16 @@ export function StaffLayout({
             .filter((link) => link.shownTo(roles))
             .map((link) => {
               const current = link.key === active;
-              const count = link.key === 'demandes' && pending !== undefined && pending > 0 ? pending : undefined;
               return (
                 <Pressable
                   key={link.key}
                   accessibilityRole="link"
-                  accessibilityLabel={count === undefined ? link.label : `${link.label}, ${count} à traiter`}
+                  accessibilityLabel={link.label}
                   aria-selected={current}
                   onPress={() => router.navigate(link.key === 'reglages' && !isAdmin(roles) ? '/admin/fermetures' : link.href)}
                   style={(state) => [styles.link, current ? styles.linkActive : isActive(state) && styles.linkHovered]}
                 >
                   <Text style={[styles.linkLabel, current && styles.linkLabelActive]}>{link.label}</Text>
-                  {count !== undefined && (
-                    <View>
-                      <Tag label={String(count)} tone="danger" />
-                    </View>
-                  )}
                 </Pressable>
               );
             })}

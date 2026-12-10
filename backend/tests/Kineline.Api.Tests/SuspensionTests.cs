@@ -137,7 +137,7 @@ public class SuspensionTests(ApiFactory factory)
         return (id, http);
     }
 
-    // A client declares 2 weeks of absence on a card ending on 8 January. It still ends then until an admin decides.
+    // A client declares 2 weeks of absence on a card ending on 8 January, which now ends on 22 January.
     private async Task<(string Email, long SuspensionId)> DeclareAsync()
     {
         var (userId, token) = await SignInAsClient();
@@ -172,7 +172,7 @@ public class SuspensionTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task Declaration_waits_for_an_admin_and_leaves_the_card_unchanged()
+    public async Task Declaration_extends_the_card_at_once_and_the_client_is_told()
     {
         var (userId, token) = await SignInAsClient();
         var cardId = await AddCard(userId);
@@ -183,17 +183,19 @@ public class SuspensionTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         var declared = Assert.Single((await response.Content.ReadFromJsonAsync<SuspensionCreated>())!.Cartes);
         Assert.Equal(2, declared.Semaines);
-        Assert.Equal(new DateOnly(2027, 1, 8), declared.DateFin);
+        Assert.Equal(new DateOnly(2027, 1, 22), declared.DateFin);
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var suspension = await db.Suspensions.Include(s => s.Justificatif).Include(s => s.Abonnement)
             .SingleAsync(s => s.Id == declared.SuspensionId);
-        Assert.Equal(StatutSuspension.Demandee, suspension.Statut);
-        Assert.Null(suspension.DecideeLe);
-        Assert.Equal(new DateOnly(2027, 1, 8), suspension.Abonnement.DateFin);
+        Assert.Equal(StatutSuspension.Acceptee, suspension.Statut);
+        Assert.Null(suspension.DecideePar);
+        Assert.Equal(new DateOnly(2027, 1, 22), suspension.Abonnement.DateFin);
         Assert.Equal(new DateOnly(2026, 12, 2), suspension.DateDebut);
         Assert.Equal("application/pdf", suspension.Justificatif!.TypeMime);
         Assert.Equal(Pdf, await File.ReadAllBytesAsync(Path.Combine(factory.StoragePath, suspension.Justificatif.CheminFichier)));
+        var email = (await db.Users.SingleAsync(u => u.Id == userId)).Email!;
+        Assert.Contains("prolongée de 2 semaines, jusqu'au 22 janvier 2027", (await factory.Emails.NextAsync(email)).TextBody);
     }
 
     [Fact]
@@ -222,7 +224,7 @@ public class SuspensionTests(ApiFactory factory)
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var suspension = await db.Suspensions.Include(s => s.Justificatif).SingleAsync(s => s.Id == expired.SuspensionId);
             Assert.Null(suspension.Justificatif);
-            Assert.Equal(StatutSuspension.Demandee, suspension.Statut);
+            Assert.Equal(StatutSuspension.Acceptee, suspension.Statut);
             Assert.True(await db.JustificatifsMedicaux.AnyAsync(j => j.SuspensionId == kept.SuspensionId));
         }
     }
@@ -303,7 +305,7 @@ public class SuspensionTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task Later_illness_can_be_declared_while_the_first_waits()
+    public async Task Later_illness_can_be_declared_too()
     {
         var (userId, token) = await SignInAsClient();
         var cardId = await AddCard(userId);
@@ -315,24 +317,22 @@ public class SuspensionTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task Days_already_accepted_cannot_be_declared_again()
+    public async Task Days_refused_can_be_declared_again()
     {
         var (_, admin) = await NewEmployeeAsync(RoleEmploye.Admin);
         var (userId, token) = await SignInAsClient();
         var cardId = await AddCard(userId);
-        var first = Assert.Single((await (await Send(token, [cardId], dateDebut: "2026-12-02", dateFin: "2026-12-15"))
-            .Content.ReadFromJsonAsync<SuspensionCreated>())!.Cartes).SuspensionId;
-        await admin.PostAsJsonAsync($"/suspensions/{first}/decision", new { accepter = true, semaines = 2 });
+        var suspensionId = Assert.Single((await (await Send(token, [cardId])).Content.ReadFromJsonAsync<SuspensionCreated>())!.Cartes).SuspensionId;
+        await admin.PostAsync($"/suspensions/{suspensionId}/refus", null);
 
-        var response = await Send(token, [cardId], dateDebut: "2026-12-10", dateFin: "2026-12-20");
+        var response = await Send(token, [cardId]);
 
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        Assert.Equal(ErrorCodes.SuspensionOverlap, await Code(response));
-        Assert.Equal(new DateOnly(2027, 1, 22), (await CardOfAsync(first)).DateFin);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        Assert.Equal(new DateOnly(2027, 1, 22), (await CardOfAsync(suspensionId)).DateFin);
     }
 
     [Fact]
-    public async Task Sessions_in_the_asked_weeks_can_be_booked_only_once_accepted()
+    public async Task Refusal_cancels_the_sessions_booked_in_the_added_weeks()
     {
         var (_, admin) = await NewEmployeeAsync(RoleEmploye.Admin);
         var (userId, token) = await SignInAsClient();
@@ -343,7 +343,7 @@ public class SuspensionTests(ApiFactory factory)
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
             var activiteId = await db.Suspensions.Where(s => s.Id == suspensionId).Select(s => s.Abonnement.Formule.ActiviteId).SingleAsync();
-            // 15 January: after the card's end, within the 2 weeks asked for.
+            // 15 January: after the card's end, within the 2 weeks added.
             var debut = new DateTimeOffset(2027, 1, 15, 9, 0, 0, TimeSpan.Zero);
             var seance = new Seance
             {
@@ -361,12 +361,14 @@ public class SuspensionTests(ApiFactory factory)
         var client = factory.CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
-        var whileWaiting = (await client.GetFromJsonAsync<SeanceResponse>($"/seances/{seanceId}"))!.Credit;
-        await admin.PostAsJsonAsync($"/suspensions/{suspensionId}/decision", new { accepter = true, semaines = 2 });
-        var onceAccepted = (await client.GetFromJsonAsync<SeanceResponse>($"/seances/{seanceId}"))!.Credit;
+        var booking = await client.PostAsJsonAsync("/reservations", new { seanceId });
+        await admin.PostAsync($"/suspensions/{suspensionId}/refus", null);
 
-        Assert.Null(whileWaiting);
-        Assert.NotNull(onceAccepted);
+        Assert.Equal(HttpStatusCode.Created, booking.StatusCode);
+        Assert.Null((await client.GetFromJsonAsync<SeanceResponse>($"/seances/{seanceId}"))!.Credit);
+        await using var check = factory.Services.CreateAsyncScope();
+        Assert.Equal(StatutReservation.Annulee, await check.ServiceProvider.GetRequiredService<AppDbContext>().Reservations
+            .Where(r => r.SeanceId == seanceId).Select(r => r.Statut).SingleAsync());
     }
 
     [Fact]
@@ -410,89 +412,48 @@ public class SuspensionTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task Admin_sees_unchecked_declarations_with_their_certificate()
+    public async Task Secretary_sees_declarations_with_their_certificate()
     {
-        var (_, admin) = await NewEmployeeAsync(RoleEmploye.Admin);
+        var (_, secretary) = await NewEmployeeAsync(RoleEmploye.Secretaire);
         var (_, suspensionId) = await DeclareAsync();
 
-        var demandes = (await admin.GetFromJsonAsync<SuspensionDemande[]>("/suspensions/demandes"))!;
-        var certificat = await admin.GetAsync($"/suspensions/{suspensionId}/certificat");
+        var demandes = (await secretary.GetFromJsonAsync<SuspensionDemande[]>("/suspensions/demandes"))!;
+        var certificat = await secretary.GetAsync($"/suspensions/{suspensionId}/certificat");
 
         var demande = Assert.Single(demandes, d => d.Id == suspensionId);
-        Assert.Equal("a_traiter", demande.Statut);
+        Assert.Equal("acceptee", demande.Statut);
         Assert.Equal("Marie Dubois", demande.Client);
         Assert.Equal(2, demande.Semaines);
-        Assert.Equal(new DateOnly(2027, 1, 8), demande.FinCarte);
+        Assert.Equal(new DateOnly(2027, 1, 22), demande.FinCarte);
         Assert.Equal("application/pdf", demande.Certificat);
         Assert.Equal("application/pdf", certificat.Content.Headers.ContentType!.MediaType);
         Assert.Equal(Pdf, await certificat.Content.ReadAsByteArrayAsync());
     }
 
     [Fact]
-    public async Task Admin_changes_the_weeks_and_the_decision_is_recorded()
+    public async Task Refusal_takes_the_weeks_back_and_is_recorded()
     {
-        var (adminId, admin) = await NewEmployeeAsync(RoleEmploye.Admin);
+        var (secretaryId, secretary) = await NewEmployeeAsync(RoleEmploye.Secretaire);
         var (email, suspensionId) = await DeclareAsync();
+        await factory.Emails.NextAsync(email);
 
-        var response = await admin.PostAsJsonAsync($"/suspensions/{suspensionId}/decision", new { accepter = true, semaines = 3 });
+        var response = await secretary.PostAsync($"/suspensions/{suspensionId}/refus", null);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal(new DateOnly(2027, 1, 29), (await response.Content.ReadFromJsonAsync<DecisionResponse>())!.FinCarte);
-        await using (var scope = factory.Services.CreateAsyncScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var suspension = await db.Suspensions.Include(s => s.Justificatif).Include(s => s.Abonnement).SingleAsync(s => s.Id == suspensionId);
-            Assert.Equal(StatutSuspension.Acceptee, suspension.Statut);
-            Assert.Equal(3, suspension.Semaines);
-            Assert.Equal(adminId, suspension.DecideePar);
-            Assert.Equal(factory.Clock.GetUtcNow(), suspension.DecideeLe!.Value, TimeSpan.FromMilliseconds(1));
-            Assert.Equal(new DateOnly(2027, 1, 29), suspension.Abonnement.DateFin);
-            // The certificate is deleted once checked.
-            Assert.Null(suspension.Justificatif);
-        }
-        Assert.Contains("prolongée de 3 semaines, jusqu'au 29 janvier 2027", (await factory.Emails.NextAsync(email)).TextBody);
-
-        var traitees = (await admin.GetFromJsonAsync<SuspensionDemande[]>("/suspensions/demandes?traitees=true"))!;
-        var demande = Assert.Single(traitees, d => d.Id == suspensionId);
-        Assert.Equal("acceptee", demande.Statut);
-        Assert.Equal("Valérie Martin", demande.DecideePar);
-        Assert.Null(demande.Certificat);
-        Assert.DoesNotContain((await admin.GetFromJsonAsync<SuspensionDemande[]>("/suspensions/demandes"))!, d => d.Id == suspensionId);
-
-        var again = await admin.PostAsJsonAsync($"/suspensions/{suspensionId}/decision", new { accepter = false });
-        Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
-        Assert.Equal(ErrorCodes.SuspensionDecided, await Code(again));
-    }
-
-    [Fact]
-    public async Task Refusal_leaves_the_card_unchanged()
-    {
-        var (_, admin) = await NewEmployeeAsync(RoleEmploye.Admin);
-        var (email, suspensionId) = await DeclareAsync();
-
-        var response = await admin.PostAsJsonAsync($"/suspensions/{suspensionId}/decision", new { accepter = false });
-
-        Assert.Equal(new DateOnly(2027, 1, 8), (await response.Content.ReadFromJsonAsync<DecisionResponse>())!.FinCarte);
+        Assert.Equal(new DateOnly(2027, 1, 8), (await response.Content.ReadFromJsonAsync<RefusalResponse>())!.FinCarte);
         await using var scope = factory.Services.CreateAsyncScope();
         var suspension = await scope.ServiceProvider.GetRequiredService<AppDbContext>().Suspensions
-            .Include(s => s.Abonnement).SingleAsync(s => s.Id == suspensionId);
+            .Include(s => s.Abonnement).Include(s => s.Justificatif).SingleAsync(s => s.Id == suspensionId);
         Assert.Equal(StatutSuspension.Refusee, suspension.Statut);
         Assert.Equal(0, suspension.Semaines);
+        Assert.Equal(secretaryId, suspension.DecideePar);
+        Assert.Null(suspension.Justificatif);
         Assert.Equal(new DateOnly(2027, 1, 8), suspension.Abonnement.DateFin);
         var sent = await factory.Emails.NextAsync(email);
-        Assert.Contains("refusée", sent.Subject);
-        Assert.Contains("reste valable jusqu'au 8 janvier 2027", sent.TextBody);
-    }
-
-    [Fact]
-    public async Task Accepting_needs_a_duration()
-    {
-        var (_, admin) = await NewEmployeeAsync(RoleEmploye.Admin);
-        var (_, suspensionId) = await DeclareAsync();
-
-        var response = await admin.PostAsJsonAsync($"/suspensions/{suspensionId}/decision", new { accepter = true, semaines = 0 });
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("refusé", sent.Subject);
+        Assert.Contains("sa date de fin est le 8 janvier 2027", sent.TextBody);
+        var demande = Assert.Single((await secretary.GetFromJsonAsync<SuspensionDemande[]>("/suspensions/demandes"))!, d => d.Id == suspensionId);
+        Assert.Equal("refusee", demande.Statut);
+        Assert.Equal("Valérie Martin", demande.DecideePar);
     }
 
     [Fact]
@@ -504,43 +465,12 @@ public class SuspensionTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.Forbidden, (await frontDesk.GetAsync("/suspensions/demandes")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await frontDesk.GetAsync($"/suspensions/{suspensionId}/certificat")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden,
-            (await frontDesk.PostAsJsonAsync($"/suspensions/{suspensionId}/decision", new { accepter = false })).StatusCode);
+            (await frontDesk.PostAsync($"/suspensions/{suspensionId}/refus", null)).StatusCode);
     }
 
     [Fact]
-    public async Task Decision_without_accept_or_refuse_changes_nothing()
+    public async Task Declaring_cancels_the_sessions_booked_during_the_illness_and_gives_them_back()
     {
-        var (_, admin) = await NewEmployeeAsync(RoleEmploye.Admin);
-        var (_, suspensionId) = await DeclareAsync();
-
-        var noChoice = await admin.PostAsJsonAsync($"/suspensions/{suspensionId}/decision", new { semaines = 3 });
-        var noWeeks = await admin.PostAsJsonAsync($"/suspensions/{suspensionId}/decision", new { accepter = true });
-        var tooMany = await admin.PostAsJsonAsync($"/suspensions/{suspensionId}/decision", new { accepter = true, semaines = 53 });
-
-        Assert.Equal(HttpStatusCode.BadRequest, noChoice.StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, noWeeks.StatusCode);
-        Assert.Equal(HttpStatusCode.BadRequest, tooMany.StatusCode);
-        var demande = Assert.Single((await admin.GetFromJsonAsync<SuspensionDemande[]>("/suspensions/demandes"))!, d => d.Id == suspensionId);
-        Assert.Equal("a_traiter", demande.Statut);
-        Assert.Equal(new DateOnly(2027, 1, 8), demande.FinCarte);
-    }
-
-    [Fact]
-    public async Task Accepting_the_asked_weeks_extends_the_card_from_its_end()
-    {
-        var (_, admin) = await NewEmployeeAsync(RoleEmploye.Admin);
-        var (email, suspensionId) = await DeclareAsync();
-
-        var response = await admin.PostAsJsonAsync($"/suspensions/{suspensionId}/decision", new { accepter = true, semaines = 2 });
-
-        Assert.Equal(new DateOnly(2027, 1, 22), (await response.Content.ReadFromJsonAsync<DecisionResponse>())!.FinCarte);
-        Assert.Contains("validée", (await factory.Emails.NextAsync(email)).Subject);
-    }
-
-    [Fact]
-    public async Task Accepting_cancels_the_sessions_booked_during_the_illness_and_gives_them_back()
-    {
-        var (_, admin) = await NewEmployeeAsync(RoleEmploye.Admin);
         var (userId, token) = await SignInAsClient();
         var cardId = await AddCard(userId);
         var today = Brussels.Today(factory.Clock);
@@ -576,11 +506,8 @@ public class SuspensionTests(ApiFactory factory)
             (during, after) = (seances[0].Id, seances[1].Id);
         }
         var created = await Send(token, [cardId], dateDebut: $"{today.AddDays(1):yyyy-MM-dd}", dateFin: $"{today.AddDays(5):yyyy-MM-dd}");
-        var suspensionId = Assert.Single((await created.Content.ReadFromJsonAsync<SuspensionCreated>())!.Cartes).SuspensionId;
 
-        var response = await admin.PostAsJsonAsync($"/suspensions/{suspensionId}/decision", new { accepter = true, semaines = 1 });
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -592,22 +519,26 @@ public class SuspensionTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task Accepted_weeks_skip_the_days_the_centre_is_closed()
+    public async Task Weeks_added_and_taken_back_skip_the_days_the_centre_is_closed()
     {
         var (_, admin) = await NewEmployeeAsync(RoleEmploye.Admin);
-        var (_, suspensionId) = await DeclareAsync();
+        var (userId, token) = await SignInAsClient();
+        var cardId = await AddCard(userId);
         await using (var scope = factory.Services.CreateAsyncScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            var activiteId = await db.Suspensions.Where(s => s.Id == suspensionId).Select(s => s.Abonnement.Formule.ActiviteId).SingleAsync();
-            // The card ends on 8 January: the activity is closed the week after.
-            db.Fermetures.Add(new Fermeture { DateDebut = new DateOnly(2027, 1, 9), DateFin = new DateOnly(2027, 1, 15), Motif = "Test", ActiviteId = activiteId });
+            var activiteId = await db.Abonnements.Where(a => a.Id == cardId).Select(a => a.Formule.ActiviteId).SingleAsync();
+            // The card ends on 8 January, inside a closure.
+            db.Fermetures.Add(new Fermeture { DateDebut = new DateOnly(2027, 1, 4), DateFin = new DateOnly(2027, 1, 10), Motif = "Test", ActiviteId = activiteId });
             await db.SaveChangesAsync();
         }
 
-        var response = await admin.PostAsJsonAsync($"/suspensions/{suspensionId}/decision", new { accepter = true, semaines = 1 });
+        var created = await Send(token, [cardId], dateDebut: "2026-12-02", dateFin: "2026-12-08");
+        var declared = Assert.Single((await created.Content.ReadFromJsonAsync<SuspensionCreated>())!.Cartes);
+        var refusal = await admin.PostAsync($"/suspensions/{declared.SuspensionId}/refus", null);
 
-        Assert.Equal(new DateOnly(2027, 1, 22), (await response.Content.ReadFromJsonAsync<DecisionResponse>())!.FinCarte);
+        Assert.Equal(new DateOnly(2027, 1, 17), declared.DateFin);
+        Assert.Equal(new DateOnly(2027, 1, 10), (await refusal.Content.ReadFromJsonAsync<RefusalResponse>())!.FinCarte);
     }
 
     [Fact]
@@ -617,7 +548,7 @@ public class SuspensionTests(ApiFactory factory)
 
         Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync("/suspensions/999999999/certificat")).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound,
-            (await admin.PostAsJsonAsync("/suspensions/999999999/decision", new { accepter = false })).StatusCode);
+            (await admin.PostAsync("/suspensions/999999999/refus", null)).StatusCode);
     }
 
     [Fact]
@@ -632,90 +563,23 @@ public class SuspensionTests(ApiFactory factory)
     }
 
     [Fact]
-    public async Task Two_admins_deciding_together_decide_once()
+    public async Task Two_refusals_together_take_the_weeks_back_once()
     {
         var (_, first) = await NewEmployeeAsync(RoleEmploye.Admin);
         var (_, second) = await NewEmployeeAsync(RoleEmploye.Admin);
         var (_, suspensionId) = await DeclareAsync();
 
         var responses = await Task.WhenAll(
-            first.PostAsJsonAsync($"/suspensions/{suspensionId}/decision", new { accepter = true, semaines = 2 }),
-            second.PostAsJsonAsync($"/suspensions/{suspensionId}/decision", new { accepter = true, semaines = 2 }));
+            first.PostAsync($"/suspensions/{suspensionId}/refus", null),
+            second.PostAsync($"/suspensions/{suspensionId}/refus", null));
 
         Assert.Equal([HttpStatusCode.OK, HttpStatusCode.Conflict], responses.Select(r => r.StatusCode).Order());
-        // Extended once, not twice.
-        Assert.Equal(new DateOnly(2027, 1, 22), (await CardOfAsync(suspensionId)).DateFin);
-    }
-
-    [Fact]
-    public async Task Card_ended_during_the_check_is_extended_from_the_acceptance_day()
-    {
-        var (_, admin) = await NewEmployeeAsync(RoleEmploye.Admin);
-        var (_, suspensionId) = await DeclareAsync();
-        var today = Brussels.Today(factory.Clock);
-        await SetCardAsync(suspensionId, today.AddDays(-3), StatutAbonnement.Expire);
-
-        await admin.PostAsJsonAsync($"/suspensions/{suspensionId}/decision", new { accepter = true, semaines = 2 });
-
-        var card = await CardOfAsync(suspensionId);
-        // 2 weeks from today, today included: the 3 days of waiting are not lost.
-        Assert.Equal(today.AddDays(13), card.DateFin);
-        Assert.Equal(StatutAbonnement.Actif, card.Statut);
-    }
-
-    [Fact]
-    public async Task Card_ending_today_is_extended_from_its_end()
-    {
-        var (_, admin) = await NewEmployeeAsync(RoleEmploye.Admin);
-        var (_, suspensionId) = await DeclareAsync();
-        var today = Brussels.Today(factory.Clock);
-        await SetCardAsync(suspensionId, today, StatutAbonnement.Actif);
-
-        await admin.PostAsJsonAsync($"/suspensions/{suspensionId}/decision", new { accepter = true, semaines = 1 });
-
-        Assert.Equal(today.AddDays(7), (await CardOfAsync(suspensionId)).DateFin);
-    }
-
-    [Fact]
-    public async Task Suspension_accepted_on_receipt_before_checks_existed_stays_in_the_history()
-    {
-        var (_, admin) = await NewEmployeeAsync(RoleEmploye.Admin);
-        var (userId, _) = await SignInAsClient();
-        var cardId = await AddCard(userId);
-        long suspensionId;
-        await using (var scope = factory.Services.CreateAsyncScope())
-        {
-            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-            // Declarations used to extend the card at once, without an admin.
-            var old = new Suspension
-            {
-                AbonnementId = cardId,
-                DateDebut = new DateOnly(2026, 11, 9),
-                DateFin = new DateOnly(2026, 11, 15),
-                Semaines = 1,
-                Statut = StatutSuspension.Acceptee,
-                DecideeLe = factory.Clock.GetUtcNow().AddDays(-20),
-            };
-            db.Suspensions.Add(old);
-            await db.SaveChangesAsync();
-            suspensionId = old.Id;
-        }
-
-        var traitees = (await admin.GetFromJsonAsync<SuspensionDemande[]>("/suspensions/demandes?traitees=true"))!;
-        var aTraiter = (await admin.GetFromJsonAsync<SuspensionDemande[]>("/suspensions/demandes"))!;
-        var again = await admin.PostAsJsonAsync($"/suspensions/{suspensionId}/decision", new { accepter = false });
-
-        var demande = Assert.Single(traitees, d => d.Id == suspensionId);
-        Assert.Equal("acceptee", demande.Statut);
-        Assert.Equal(1, demande.Semaines);
-        Assert.Null(demande.DecideePar);
-        Assert.DoesNotContain(aTraiter, d => d.Id == suspensionId);
-        Assert.Equal(HttpStatusCode.Conflict, again.StatusCode);
+        // Taken back once, not twice.
         Assert.Equal(new DateOnly(2027, 1, 8), (await CardOfAsync(suspensionId)).DateFin);
     }
 
     [Fact]
-    public async Task Request_whose_certificate_was_purged_can_still_be_decided()
+    public async Task Declaration_whose_certificate_was_purged_can_still_be_refused()
     {
         var (_, admin) = await NewEmployeeAsync(RoleEmploye.Admin);
         var (_, suspensionId) = await DeclareAsync();
@@ -727,7 +591,7 @@ public class SuspensionTests(ApiFactory factory)
 
         var demande = Assert.Single((await admin.GetFromJsonAsync<SuspensionDemande[]>("/suspensions/demandes"))!, d => d.Id == suspensionId);
         var certificat = await admin.GetAsync($"/suspensions/{suspensionId}/certificat");
-        var decision = await admin.PostAsJsonAsync($"/suspensions/{suspensionId}/decision", new { accepter = true, semaines = 2 });
+        var decision = await admin.PostAsync($"/suspensions/{suspensionId}/refus", null);
 
         Assert.Null(demande.Certificat);
         Assert.Equal(HttpStatusCode.NotFound, certificat.StatusCode);
@@ -756,15 +620,6 @@ public class SuspensionTests(ApiFactory factory)
         var response = await Send(token, [await AddCard(userId)], dateDebut: "2026-12-02", dateFin: "2027-12-15");
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-    }
-
-    private async Task SetCardAsync(long suspensionId, DateOnly dateFin, StatutAbonnement statut)
-    {
-        await using var scope = factory.Services.CreateAsyncScope();
-        var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-        var cardId = await db.Suspensions.Where(s => s.Id == suspensionId).Select(s => s.AbonnementId).SingleAsync();
-        await db.Abonnements.Where(a => a.Id == cardId)
-            .ExecuteUpdateAsync(a => a.SetProperty(x => x.DateFin, dateFin).SetProperty(x => x.Statut, statut));
     }
 
     private async Task<Abonnement> CardOfAsync(long suspensionId)

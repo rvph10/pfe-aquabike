@@ -3,6 +3,7 @@ using Kineline.Api.Common;
 using Kineline.Api.Data;
 using Kineline.Api.Features.Abonnements;
 using Kineline.Api.Features.Employes;
+using Kineline.Api.Features.ListeAttente;
 using Kineline.Api.Infrastructure;
 using Kineline.Api.Infrastructure.Email;
 using Microsoft.AspNetCore.Identity;
@@ -16,11 +17,13 @@ public record CardResponse(long Id, string Activite, string Formule, int? Seance
 
 public record SuspensionRequest(long[] AbonnementIds, DateOnly DateDebut, DateOnly DateFin, bool Consentement, IFormFile? Certificat);
 
-// `Semaines`: the weeks asked for. `DateFin`: the card's end, unchanged until an admin accepts.
+// `Semaines`: the weeks added. `DateFin`: the card's new end.
 public record DeclaredCard(long SuspensionId, long AbonnementId, string Activite, int Semaines, DateOnly? DateFin);
 
 public record SuspensionCreated(DeclaredCard[] Cartes);
 
+// UC14: the card is extended as soon as the client sends the certificate. The secretariat sees it and can still refuse
+// it, which takes the weeks back (client's request of 10/12: no fraud so far).
 public static class SuspensionEndpoints
 {
     private const long MaxFileBytes = 10 * 1024 * 1024;
@@ -122,7 +125,7 @@ public static class SuspensionEndpoints
             return ApiProblem.Create(StatusCodes.Status400BadRequest, ErrorCodes.ValidationFailed,
                 $"Votre carte {outside.Formule.Activite.Nom} n'était pas valable pendant ces jours.");
         }
-        // The same sick days must not extend a card twice, even while the first declaration waits.
+        // The same sick days must not extend a card twice.
         var overlap = await db.Suspensions
             .Where(s => ids.Contains(s.AbonnementId) && s.Statut != StatutSuspension.Refusee
                 && s.DateDebut <= request.DateFin && request.DateDebut <= s.DateFin)
@@ -134,13 +137,13 @@ public static class SuspensionEndpoints
                 $"Votre carte {overlap} est déjà prolongée pour une partie de ces jours.");
         }
 
-        // The card is extended only once an admin has checked the certificate (UC24): until then the client
-        // cannot book past its end.
         // One file per card: each certificate row owns its file and can be deleted on its own.
         var now = time.GetUtcNow();
         var today = Brussels.Today(time);
         var fullPaths = new List<string>();
         var suspensions = new List<Suspension>();
+        var cancelled = new List<Reservation>();
+        List<EmailMessage> offers;
         try
         {
             foreach (var card in cards)
@@ -153,13 +156,18 @@ public static class SuspensionEndpoints
                 {
                     await file.CopyToAsync(stream, ct);
                 }
+                AbonnementExtension.Extend(card, 7 * weeks, today, await AbonnementExtension.ClosuresAsync(db, card.Formule.ActiviteId, today, ct));
+                // The client cannot come to these sessions: each one is given back to the card.
+                cancelled.AddRange(await CancelBookingsAsync(
+                    db, card.Id, Brussels.StartOf(request.DateDebut), Brussels.StartOf(request.DateFin.AddDays(1)), now, ct));
                 suspensions.Add(new Suspension
                 {
                     Abonnement = card,
                     DateDebut = request.DateDebut,
                     DateFin = request.DateFin,
                     Semaines = weeks,
-                    Statut = StatutSuspension.Demandee,
+                    Statut = StatutSuspension.Acceptee,
+                    DecideeLe = now,
                     Justificatif = new JustificatifMedical
                     {
                         CheminFichier = relativePath.Replace('\\', '/'),
@@ -172,6 +180,7 @@ public static class SuspensionEndpoints
             }
             db.Suspensions.AddRange(suspensions);
             await db.SaveChangesAsync(ct);
+            offers = await WaitingList.OfferAsync(db, options.Value.AppUrl, cancelled.Select(r => r.SeanceId), now, ct);
             await transaction.CommitAsync(ct);
         }
         catch
@@ -180,7 +189,20 @@ public static class SuspensionEndpoints
             throw;
         }
 
-        var client = await db.Users.Where(u => u.Id == userId).Select(u => $"{u.Prenom} {u.Nom}").SingleAsync(ct);
+        foreach (var offer in offers)
+        {
+            emails.Enqueue(offer);
+        }
+        var user = await db.Users.Where(u => u.Id == userId).Select(u => new { u.Email, u.Prenom, u.Nom }).SingleAsync(ct);
+        if (!string.IsNullOrEmpty(user.Email))
+        {
+            foreach (var card in cards)
+            {
+                emails.Enqueue(IllnessAcceptedEmail.Create(
+                    user.Email, user.Prenom, card.Formule.Activite.Nom, weeks, card.DateFin!.Value, cancelled.Count(r => r.AbonnementId == card.Id)));
+            }
+        }
+        var client = $"{user.Prenom} {user.Nom}";
         var cartes = cards.Select(c => $"{c.Formule.Activite.Nom} ({c.Formule.Nom})").ToList();
         var link = $"{options.Value.AppUrl.TrimEnd('/')}/admin/suspensions";
         foreach (var manager in await Managers.ListAsync(db, ct))
@@ -190,6 +212,23 @@ public static class SuspensionEndpoints
         return TypedResults.Created((string?)null, new SuspensionCreated(suspensions
             .Select(s => new DeclaredCard(s.Id, s.AbonnementId, s.Abonnement.Formule.Activite.Nom, weeks, s.Abonnement.DateFin))
             .ToArray()));
+    }
+
+    // Cancels the card's coming bookings from `from`, up to `to` when given. The caller saves, then offers the places.
+    public static async Task<List<Reservation>> CancelBookingsAsync(
+        AppDbContext db, long cardId, DateTimeOffset from, DateTimeOffset? to, DateTimeOffset now, CancellationToken ct)
+    {
+        var bookings = await db.Reservations
+            .Where(r => r.AbonnementId == cardId && r.Statut == StatutReservation.Confirmee
+                && r.Seance.Debut >= from && (to == null || r.Seance.Debut < to) && r.Seance.Debut > now)
+            .ToListAsync(ct);
+        foreach (var reservation in bookings)
+        {
+            reservation.Statut = StatutReservation.Annulee;
+            reservation.AnnuleeLe = now;
+            reservation.AnnuleeParClient = false;
+        }
+        return bookings;
     }
 
     // The declared content type is not trusted: the first bytes must match it.

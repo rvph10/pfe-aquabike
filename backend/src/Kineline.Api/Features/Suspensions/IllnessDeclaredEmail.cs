@@ -24,13 +24,14 @@ public static class IllnessDeclaredEmail
         var periode = $"du {debut.ToString("d MMMM yyyy", French)} au {fin.ToString("d MMMM yyyy", French)}";
         var message = $"{client} a déclaré une maladie {periode} ({semaines}).";
         var concernees = (cartes.Count == 1 ? "Carte concernée : " : "Cartes concernées : ") + string.Join(", ", cartes);
+        var prolongee = cartes.Count == 1 ? "La carte est déjà prolongée." : "Les cartes sont déjà prolongées.";
         var text = $"""
             {bonjour}
 
             {message}
             {concernees}
 
-            Vérifiez le certificat dans Suspensions : {link}
+            {prolongee} Consultez le certificat dans Demandes : {link}
 
             Kineline, Tubize
             """;
@@ -40,7 +41,8 @@ public static class IllnessDeclaredEmail
               <p style="font-size:22px;font-weight:700;color:#005057;margin:0 0 8px">Déclaration de maladie</p>
               <p style="font-size:16px">{Html(message)}</p>
               <p style="font-size:16px">{Html(concernees)}</p>
-              <p style="margin:22px 0"><a href="{Html(link)}" style="display:inline-block;background:#E0FE08;color:#005057;font-weight:800;text-transform:uppercase;text-decoration:none;padding:16px 22px">Vérifier le certificat</a></p>
+              <p style="font-size:16px">{Html(prolongee)}</p>
+              <p style="margin:22px 0"><a href="{Html(link)}" style="display:inline-block;background:#E0FE08;color:#005057;font-weight:800;text-transform:uppercase;text-decoration:none;padding:16px 22px">Voir le certificat</a></p>
               <p style="font-size:14px;color:#5C6A6C">Kineline, Tubize</p>
             </div>
             """;

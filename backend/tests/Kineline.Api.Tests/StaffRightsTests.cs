@@ -269,7 +269,7 @@ public class StaffRightsTests(ApiFactory factory)
         Assert.Equal(HttpStatusCode.Forbidden,
             (await desk.PostAsJsonAsync($"/seances/{seance.Id}/annulation", new { motif = "chlore", precision = (string?)null })).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await desk.GetAsync("/suspensions/demandes")).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await desk.PostAsJsonAsync("/suspensions/1/decision", new { accepter = true })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await desk.PostAsync("/suspensions/1/refus", null)).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, (await desk.GetAsync("/fermetures")).StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden,
             (await desk.PostAsJsonAsync("/fermetures", new { dateDebut = Today.AddDays(400), dateFin = Today.AddDays(400), motif = "Travaux" })).StatusCode);

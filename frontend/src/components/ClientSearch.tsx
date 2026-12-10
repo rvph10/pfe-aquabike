@@ -82,6 +82,7 @@ export function ClientSearch({
           event.preventDefault();
           setHighlight((index) => (index + (key === 'ArrowDown' ? 1 : results.length - 1)) % results.length);
         }}
+        blurOnSubmit={false}
         onSubmitEditing={() => {
           const client = searched === query ? results?.[highlight] : undefined;
           if (client !== undefined) onSelect(client);

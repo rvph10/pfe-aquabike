@@ -14,7 +14,7 @@ import {
 } from 'react-native';
 
 import { api, ApiError } from '../../../api/client';
-import { useAuth } from '../../../auth/AuthProvider';
+import { isStaffOnly, useAuth } from '../../../auth/AuthProvider';
 import { useCart } from '../../../cart/CartProvider';
 import { ActivityCard, summaryOf } from '../../../components/ActivityCard';
 import { AppHeader } from '../../../components/AppHeader';
@@ -29,7 +29,6 @@ import { Title } from '../../../components/Title';
 import { isActive } from '../../../components/isActive';
 import { ActiviteFormules, Formule } from '../../../data/formules';
 import { colors, fonts, sizes, space, textSize } from '../../../theme';
-import { formatPrice } from '../../../utils/prices';
 
 const WIDE = 900;
 const MAX_WIDTH = 1200;
@@ -52,7 +51,7 @@ type Me = { prenom: string | null };
 // Same page for everyone: visitors and clients fill the cart, the cart asks to sign in before ordering.
 export default function Home() {
   const router = useRouter();
-  const { status } = useAuth();
+  const { status, roles } = useAuth();
   const cart = useCart();
   const signedIn = status === 'signedIn';
   const [me, setMe] = useState<Me>();
@@ -82,40 +81,17 @@ export default function Home() {
     return () => controller.abort();
   }, [attempt]);
 
-  // At most one pass per activity, keyed by activity id.
-  const [selection, setSelection] = useState<Record<number, Formule>>({});
   const [shownId, setShownId] = useState<number>();
-  // Set when "Ajouter au panier" is pressed with nothing ticked, so the button says what is missing instead of greying out.
-  const [nothingChosen, setNothingChosen] = useState(false);
-  const chosen = (activities ?? []).flatMap((activity) =>
-    selection[activity.id] ? [{ activity, formule: selection[activity.id] }] : [],
-  );
-  const select = (activity: ActiviteFormules, formule: Formule | null) => {
-    setNothingChosen(false);
-    setSelection((current) => {
-      const next = { ...current };
-      if (formule === null) delete next[activity.id];
-      else next[activity.id] = formule;
-      return next;
-    });
-  };
-  const addSelection = () => {
-    if (chosen.length === 0) {
-      setNothingChosen(true);
-      return;
-    }
-    chosen.forEach(({ activity, formule }) =>
-      cart.add({ formuleId: formule.id, activite: activity.nom, nom: formule.nom, prix: formule.prix }),
-    );
-    setSelection({});
-  };
+  // Front desk accounts sell from the Vente screen: online orders are for clients.
+  const staffOnly = signedIn && isStaffOnly(roles);
+  const add = (activity: ActiviteFormules) => (formule: Formule) =>
+    cart.add({ formuleId: formule.id, activite: activity.nom, nom: formule.nom, prix: formule.prix });
   const callReception = () => Linking.openURL('tel:+3223553324');
   const card = (activity: ActiviteFormules) => (
     <ActivityCard
       key={activity.id}
       activity={activity}
-      selected={selection[activity.id] ?? null}
-      onSelect={(formule) => select(activity, formule)}
+      onAdd={staffOnly ? undefined : add(activity)}
       wide={wide}
     />
   );
@@ -182,7 +158,6 @@ export default function Home() {
               <ActivityMenu
                 activities={activities}
                 shownId={shownId ?? activities[0].id}
-                selection={selection}
                 onShow={setShownId}
                 maxHeight={columnHeight}
               />
@@ -194,30 +169,10 @@ export default function Home() {
             <View style={styles.list}>{activities.map(card)}</View>
           )}
 
-          {activities !== undefined && activities.length > 0 && (
-            <View style={[wide && styles.row, styles.summary]}>
-              <View style={styles.summaryText}>
-                <Text style={styles.summaryLabel}>Votre sélection</Text>
-                {nothingChosen ? (
-                  <Text role="alert" style={styles.error}>
-                    Cochez d'abord une formule dans la liste.
-                  </Text>
-                ) : chosen.length === 0 ? (
-                  <Paragraph>Cochez une formule par activité, puis ajoutez-les au panier en une fois.</Paragraph>
-                ) : (
-                  <>
-                    {chosen.map(({ activity, formule }) => (
-                      <Text key={activity.id} style={styles.summaryName}>
-                        {activity.nom} · {formule.nom}
-                      </Text>
-                    ))}
-                    <Text style={styles.summaryPrice}>{formatPrice(chosen.reduce((sum, c) => sum + c.formule.prix, 0))}</Text>
-                  </>
-                )}
-              </View>
-              <View style={styles.summaryButton}>
-                <Button label="Ajouter au panier" onPress={addSelection} />
-              </View>
+          {staffOnly && activities !== undefined && activities.length > 0 && (
+            <View style={styles.status}>
+              <Paragraph>Pour vendre une formule à un client, passez par l'écran Vente.</Paragraph>
+              <LinkButton label="Ouvrir la vente" onPress={() => router.navigate('/accueil/vente')} />
             </View>
           )}
 
@@ -259,13 +214,11 @@ export default function Home() {
 function ActivityMenu({
   activities,
   shownId,
-  selection,
   onShow,
   maxHeight,
 }: {
   activities: ActiviteFormules[];
   shownId: number;
-  selection: Record<number, Formule>;
   onShow: (id: number) => void;
   maxHeight: number;
 }) {
@@ -279,7 +232,6 @@ function ActivityMenu({
         <View role="tablist" accessibilityLabel="Activités" style={styles.menuList}>
           {activities.map((activity) => {
             const current = activity.id === shownId;
-            const selected = selection[activity.id] ?? null;
             return (
               <Pressable
                 key={activity.id}
@@ -289,8 +241,8 @@ function ActivityMenu({
                 style={(state) => [styles.menuItem, current ? styles.menuItemCurrent : isActive(state) && styles.menuItemHovered]}
               >
                 <Text style={[styles.menuName, current && styles.menuTextCurrent]}>{activity.nom}</Text>
-                <Text style={[styles.menuSummary, selected !== null && styles.menuChosen, current && styles.menuTextCurrent]}>
-                  {summaryOf(activity, selected)}
+                <Text style={[styles.menuSummary, current && styles.menuTextCurrent]}>
+                  {summaryOf(activity)}
                 </Text>
               </Pressable>
             );
@@ -373,37 +325,12 @@ const styles = StyleSheet.create({
     fontSize: 14,
     color: colors.muted,
   },
-  summary: {
-    gap: space.xl,
-    padding: space.xxl,
-    borderWidth: sizes.border,
-    borderColor: colors.primarySoft,
-    backgroundColor: colors.surface,
-  },
-  summaryText: {
-    flex: 1,
-    gap: space.xs,
-  },
   summaryLabel: {
     fontFamily: fonts.semibold,
     fontSize: textSize.small,
     letterSpacing: 1,
     textTransform: 'uppercase',
     color: colors.muted,
-  },
-  summaryName: {
-    fontFamily: fonts.semibold,
-    fontSize: 17,
-    color: colors.text,
-  },
-  summaryPrice: {
-    fontFamily: fonts.extrabold,
-    fontSize: 28,
-    color: colors.primary,
-  },
-  summaryButton: {
-    width: 320,
-    maxWidth: '100%',
   },
   status: {
     gap: space.s,
@@ -454,10 +381,6 @@ const styles = StyleSheet.create({
     fontFamily: fonts.regular,
     fontSize: 14,
     color: colors.muted,
-  },
-  menuChosen: {
-    fontFamily: fonts.semibold,
-    color: colors.primary,
   },
   menuTextCurrent: {
     color: colors.surface,

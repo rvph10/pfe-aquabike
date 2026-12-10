@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSeanceAlerts } from '../alerts/SeanceAlerts';
 import { isStaff, isStaffOnly, useAuth } from '../auth/AuthProvider';
 import { useCart } from '../cart/CartProvider';
-import { colors, fonts, sizes, space } from '../theme';
+import { colors, fonts, sizes, space, textSize } from '../theme';
 import { Button } from './Button';
 import { Logo } from './Logo';
 
@@ -60,7 +60,7 @@ export function AppHeader() {
           >
             {(state) => (
               <View style={styles.tabContent}>
-                <Text style={[styles.tabLabel, isHovered(state) && styles.tabLabelHovered, active && styles.tabLabelActive]}>
+                <Text style={[styles.tabLabel, !wide && styles.tabLabelNarrow, isHovered(state) && styles.tabLabelHovered, active && styles.tabLabelActive]}>
                   {tab.label}
                 </Text>
                 {/* Red while a place waits for an answer, as it expires; orange for cancellations only. */}
@@ -233,7 +233,7 @@ const styles = StyleSheet.create({
     gap: space.xxl,
   },
   navNarrow: {
-    gap: space.xl,
+    gap: space.m,
   },
   tab: {
     minHeight: sizes.touch,
@@ -257,6 +257,10 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: 16,
     color: colors.muted,
+  },
+  // The four client tabs fit a 390 px phone, so none is out of sight.
+  tabLabelNarrow: {
+    fontSize: textSize.small,
   },
   tabLabelHovered: {
     color: colors.primary,

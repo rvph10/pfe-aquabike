@@ -2,7 +2,9 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using Kineline.Api.Data;
+using Kineline.Api.Common;
 using Kineline.Api.Features.Auth;
+using Kineline.Api.Features.Seances;
 using Kineline.Api.Features.Statistiques;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
@@ -57,6 +59,8 @@ public class StatistiqueTests(ApiFactory factory)
             ClientId = user.Id,
             Formule = new Formule { ActiviteId = activite.Id, Nom = "Test", NbSeances = 10, ValiditeSemaines = 52, Prix = 100, ValableDes = new DateOnly(2026, 1, 1) },
             AcheteLe = factory.Clock.GetUtcNow().AddDays(-boughtDaysAgo),
+            DateDebut = Brussels.Today(factory.Clock).AddDays(-boughtDaysAgo),
+            DateFin = Brussels.Today(factory.Clock).AddDays(365),
             NbSeances = 10,
             PrixPaye = 100,
             Statut = StatutAbonnement.Actif,
@@ -66,7 +70,7 @@ public class StatistiqueTests(ApiFactory factory)
         return (user.Id, abonnement.Id);
     }
 
-    private async Task<Seance> PastSeanceAsync(Creneau creneau, int daysAgo)
+    private async Task<Seance> PastSeanceAsync(Creneau creneau, int daysAgo, bool cancelledForTooFew = false)
     {
         var debut = factory.Clock.GetUtcNow().AddDays(-daysAgo);
         var seance = new Seance
@@ -77,7 +81,8 @@ public class StatistiqueTests(ApiFactory factory)
             Fin = debut.AddMinutes(45),
             Capacite = 10,
             LimiteAnnulation = debut.AddHours(-6),
-            Statut = StatutSeance.Planifiee,
+            Statut = cancelledForTooFew ? StatutSeance.Annulee : StatutSeance.Planifiee,
+            MotifAnnulation = cancelledForTooFew ? SeanceAutoCancellation.Motif : null,
         };
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
@@ -131,6 +136,44 @@ public class StatistiqueTests(ApiFactory factory)
         Assert.Equal((2, false), (byId[regular.Id].Venues, byId[regular.Id].Absent));
         Assert.Equal((0, true), (byId[gone.Id].Venues, byId[gone.Id].Absent));
         Assert.Equal((0, false, (DateTimeOffset?)null), (byId[newcomer.Id].Venues, byId[newcomer.Id].Absent, byId[newcomer.Id].DerniereVenue));
+    }
+
+    [Fact]
+    public async Task Period_figures_compare_with_the_weeks_before()
+    {
+        var admin = await NewEmployeeAsync(RoleEmploye.Admin);
+        var activite = new Activite { Nom = $"Test {Guid.NewGuid():N}", Capacite = 10 };
+        var creneau = new Creneau { Activite = activite, JourSemaine = 2, HeureDebut = new TimeOnly(18, 30), JoursAvantLimite = 1, HeureLimite = new TimeOnly(20, 0) };
+        await using (var scope = factory.Services.CreateAsyncScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.Creneaux.Add(creneau);
+            await db.SaveChangesAsync();
+        }
+        var regular = await NewClientAsync(activite, boughtDaysAgo: 60);
+        var gone = await NewClientAsync(activite, boughtDaysAgo: 60);
+        var recent = await PastSeanceAsync(creneau, daysAgo: 7);
+        await BookAsync(recent, regular, Presence.Present);
+        await BookAsync(recent, gone, Presence.Absent);
+        await BookAsync(await PastSeanceAsync(creneau, daysAgo: 14), regular);
+        await PastSeanceAsync(creneau, daysAgo: 3, cancelledForTooFew: true);
+        await BookAsync(await PastSeanceAsync(creneau, daysAgo: 40), gone, Presence.Present);
+
+        var stats = (await admin.GetFromJsonAsync<StatistiquesResponse>($"/statistiques?activiteId={activite.Id}"))!;
+
+        Assert.Equal(new Bilan(2, 20, 3, 1, 1, 3, 1, 2), stats.Periode);
+        Assert.Equal(new Bilan(1, 10, 1, 1, 0, 1, 0, 2), stats.Precedente);
+        Assert.Equal(4, stats.ParSemaine.Length);
+        Assert.Equal(3, stats.ParSemaine.Sum(s => s.Inscrits));
+        Assert.Equal(1, stats.Creneaux.Single(c => c.CreneauId == creneau.Id).Annulees);
+        Assert.All(stats.Creneaux, c => Assert.Equal(activite.Nom, c.Activite));
+    }
+
+    [Fact]
+    public async Task Unknown_period_is_refused()
+    {
+        var admin = await NewEmployeeAsync(RoleEmploye.Admin);
+        Assert.Equal(HttpStatusCode.BadRequest, (await admin.GetAsync("/statistiques?semaines=5")).StatusCode);
     }
 
     [Fact]

@@ -9,8 +9,8 @@ import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
 import { StaffLayout } from '../../components/StaffLayout';
 import { isActive } from '../../components/isActive';
-import { colors, fonts, sizes, space } from '../../theme';
-import { dayOf, formatShortDate } from '../../utils/dates';
+import { colors, fonts, sizes, space, textSize } from '../../theme';
+import { Day, dayOf, formatShortDate, toLongDate } from '../../utils/dates';
 
 type Creneau = {
   creneauId: number;
@@ -21,6 +21,19 @@ type Creneau = {
   places: number;
   inscrits: number;
   presents: number;
+  annulees: number;
+  enAttente: number;
+};
+
+type Bilan = {
+  seances: number;
+  places: number;
+  inscrits: number;
+  presents: number;
+  absents: number;
+  prevues: number;
+  annuleesFauteInscrits: number;
+  clientsActifs: number;
 };
 
 type Client = {
@@ -35,53 +48,78 @@ type Client = {
 
 type Statistiques = {
   semaines: number;
-  semainesAbsence: number;
+  du: Day;
+  au: Day;
+  activites: { id: number; nom: string }[];
+  periode: Bilan;
+  precedente: Bilan;
+  parSemaine: { debut: Day; places: number; inscrits: number }[];
   creneaux: Creneau[];
+  semainesAbsence: number;
   clients: Client[];
   relances: { sauvees: number; annulees: number };
 };
 
+const PERIODS = [
+  { weeks: 4, label: '4 semaines', before: 'aux 4 semaines précédentes' },
+  { weeks: 13, label: '3 mois', before: 'aux 3 mois précédents' },
+  { weeks: 52, label: '12 mois', before: 'aux 12 mois précédents' },
+];
+
+// Slots listed under the grid: the least filled, to watch.
+const WATCHED = 3;
+
 const days = ['Lundi', 'Mardi', 'Mercredi', 'Jeudi', 'Vendredi', 'Samedi', 'Dimanche'];
 
-// Three steps of the palette, always written out as a percentage: the colour only helps to scan the week.
+// One hue from light to dark, the rate always written out: the colour only helps to scan the week.
 const levels = [
-  { label: 'Moins de 50 %', from: 0, background: colors.surfaceAlt, text: colors.primary },
-  { label: '50 à 79 %', from: 50, background: colors.primarySoft, text: colors.primaryDark },
-  { label: '80 % et plus', from: 80, background: colors.primary, text: colors.surface },
+  { label: 'Moins de 40 %', from: 0, background: colors.surfaceAlt, text: colors.primary },
+  { label: '40 à 69 %', from: 40, background: colors.primarySoft, text: colors.primaryDark },
+  { label: '70 à 89 %', from: 70, background: colors.primary, text: colors.surface },
+  { label: '90 % et plus', from: 90, background: colors.primaryDark, text: colors.surface },
 ];
 
 function plural(count: number, one: string, many: string): string {
-  return `${count} ${count === 1 ? one : many}`;
+  return `${count.toLocaleString('fr-BE')} ${count === 1 ? one : many}`;
 }
 
-function fillRate(inscrits: number, places: number): number | null {
-  return places === 0 ? null : Math.round((inscrits / places) * 100);
+function rateOf(part: number, whole: number): number | null {
+  return whole === 0 ? null : Math.round((part / whole) * 100);
 }
 
 function levelOf(rate: number) {
   return levels.filter((level) => rate >= level.from).at(-1) ?? levels[0];
 }
 
-// "9h00".
-function slotTime(creneau: Creneau): string {
+// "+6 points", "−2 points", "Comme avant".
+function change(now: number | null, before: number | null, one: string, many: string): string | undefined {
+  if (now === null || before === null) return undefined;
+  const delta = now - before;
+  if (delta === 0) return 'Comme avant';
+  return `${delta > 0 ? '+' : '−'}${plural(Math.abs(delta), one, many)}`;
+}
+
+function time(creneau: { heureDebut: string }): string {
   return creneau.heureDebut.slice(0, 5).replace(':', 'h').replace(/^0/, '');
 }
 
 function slotName(creneau: Creneau): string {
-  return `${days[creneau.jourSemaine - 1]} · ${slotTime(creneau)}`;
+  return `${days[creneau.jourSemaine - 1]} ${time(creneau)} · ${creneau.activite}`;
 }
 
-// B10 (UC26): fill rate of each weekly slot, the clients with a card who stopped coming, and what became of the small
-// classes whose clients were asked to fill them.
+// B10 (UC26): how full the sessions were over a period, compared with the period before, week by week and slot by
+// slot, then what became of the small classes and the clients who stopped coming.
 export default function StatistiquesScreen() {
+  const [weeks, setWeeks] = useState(PERIODS[0].weeks);
+  const [activiteId, setActiviteId] = useState<number | null>(null);
   const [stats, setStats] = useState<Statistiques>();
   const [loadError, setLoadError] = useState<string>();
-  const [chosenActivite, setChosenActivite] = useState<string>();
 
   useFocusEffect(
     useCallback(() => {
       const controller = new AbortController();
-      api<Statistiques>('/statistiques', { signal: controller.signal }).then(
+      const query = `semaines=${weeks}${activiteId === null ? '' : `&activiteId=${activiteId}`}`;
+      api<Statistiques>(`/statistiques?${query}`, { signal: controller.signal }).then(
         (data) => {
           setStats(data);
           setLoadError(undefined);
@@ -91,7 +129,7 @@ export default function StatistiquesScreen() {
         },
       );
       return () => controller.abort();
-    }, []),
+    }, [weeks, activiteId]),
   );
 
   if (stats === undefined) {
@@ -109,126 +147,243 @@ export default function StatistiquesScreen() {
     );
   }
 
-  const activites = [...new Set(stats.creneaux.map((creneau) => creneau.activite))];
-  const activite = chosenActivite ?? activites[0];
-  const creneaux = stats.creneaux.filter((creneau) => creneau.activite === activite);
-  const held = creneaux.filter((creneau) => creneau.seances > 0);
-  const average = fillRate(
-    held.reduce((sum, creneau) => sum + creneau.inscrits, 0),
-    held.reduce((sum, creneau) => sum + creneau.places, 0),
-  );
-  const seances = held.reduce((sum, creneau) => sum + creneau.seances, 0);
-  const presentsPerSeance = seances === 0 ? null : held.reduce((sum, creneau) => sum + creneau.presents, 0) / seances;
-  const fullest = held.reduce<Creneau | undefined>(
-    (best, creneau) =>
-      best === undefined || (fillRate(creneau.inscrits, creneau.places) ?? 0) > (fillRate(best.inscrits, best.places) ?? 0)
-        ? creneau
-        : best,
-    undefined,
-  );
+  const period = PERIODS.find((item) => item.weeks === stats.semaines) ?? PERIODS[0];
+  const { periode, precedente } = stats;
+  const fill = rateOf(periode.inscrits, periode.places);
+  const presence = rateOf(periode.presents, periode.presents + periode.absents);
+  const held = stats.creneaux.filter((creneau) => creneau.seances > 0);
+  const watched = [...held]
+    .sort((a, b) => (rateOf(a.inscrits, a.places) ?? 0) - (rateOf(b.inscrits, b.places) ?? 0))
+    .slice(0, WATCHED);
+  const full = held.filter((creneau) => creneau.inscrits >= creneau.places).sort((a, b) => b.enAttente - a.enAttente);
   const absents = stats.clients.filter((client) => client.absent);
-  const presents = stats.clients.filter((client) => !client.absent).sort((a, b) => b.venues - a.venues);
+  const activityName = stats.activites.find((activite) => activite.id === activiteId)?.nom ?? null;
 
   return (
     <StaffLayout active="statistiques">
       <PageHeader title="Statistiques">
         <Paragraph>
-          Sur les {stats.semaines} dernières semaines, séances annulées exclues. Une réservation sans présence notée compte
-          comme une venue.
+          Du {toLongDate(stats.du)} au {toLongDate(stats.au)}, comparé {period.before}. Séances annulées par le centre exclues.
         </Paragraph>
       </PageHeader>
 
-      <View style={styles.wideSection}>
-        <Text role="heading" style={styles.sectionTitle}>
-          Remplissage des créneaux
-        </Text>
-        <ActivityTabs activities={activites} value={activite} onChange={setChosenActivite} />
-        <View style={styles.figures}>
-          <Figure label="Remplissage moyen" value={average === null ? 'Aucune séance' : `${average} %`} />
-          <Figure label="Créneau le plus rempli" value={fullest === undefined ? 'Aucune séance' : slotName(fullest)} />
-          <Figure
-            label="Présents notés par séance"
-            value={presentsPerSeance === null ? 'Aucune séance' : `${presentsPerSeance.toLocaleString('fr-BE', { maximumFractionDigits: 1 })} en moyenne`}
-          />
+      <View style={styles.filters}>
+        <View role="radiogroup" accessibilityLabel="Période" style={styles.chips}>
+          {PERIODS.map((item) => {
+            const checked = item.weeks === weeks;
+            return (
+              <Pressable
+                key={item.weeks}
+                accessibilityRole="radio"
+                aria-checked={checked}
+                onPress={() => setWeeks(item.weeks)}
+                style={(state) => [styles.chip, checked ? styles.chipChecked : isActive(state) && styles.chipHovered]}
+              >
+                <Text style={[styles.chipLabel, checked && styles.chipLabelChecked]}>{item.label}</Text>
+              </Pressable>
+            );
+          })}
         </View>
-        {creneaux.length === 0 ? (
+        <ActivityTabs
+          all
+          activities={stats.activites.map((activite) => activite.nom)}
+          value={activityName}
+          onChange={(name) => setActiviteId(stats.activites.find((activite) => activite.nom === name)?.id ?? null)}
+        />
+      </View>
+
+      <View role="list" style={styles.figures}>
+        <Figure
+          label="Remplissage"
+          value={fill === null ? '–' : `${fill} %`}
+          change={change(fill, rateOf(precedente.inscrits, precedente.places), 'point', 'points')}
+          foot={`${plural(periode.inscrits, 'inscrit', 'inscrits')} pour ${plural(periode.places, 'place', 'places')}`}
+        />
+        <Figure
+          label="Présence"
+          value={presence === null ? '–' : `${presence} %`}
+          change={change(presence, rateOf(precedente.presents, precedente.presents + precedente.absents), 'point', 'points')}
+          foot="des inscrits sont venus (présences notées)"
+        />
+        <Figure
+          label="Annulées faute d'inscrits"
+          value={plural(periode.annuleesFauteInscrits, 'séance', 'séances')}
+          change={change(periode.annuleesFauteInscrits, precedente.annuleesFauteInscrits, 'séance', 'séances')}
+          foot={`sur ${plural(periode.prevues, 'séance prévue', 'séances prévues')}`}
+        />
+        <Figure
+          label="Clients actifs"
+          value={periode.clientsActifs.toLocaleString('fr-BE')}
+          change={change(periode.clientsActifs, precedente.clientsActifs, 'client', 'clients')}
+          foot="avec une carte en cours"
+        />
+      </View>
+
+      <View style={styles.section}>
+        <SectionHeading title="Inscrits par semaine" hint="Barre foncée : inscrits. Barre claire : places proposées." />
+        <WeekBars weeks={stats.parSemaine} />
+      </View>
+
+      <View style={styles.section}>
+        <SectionHeading title="Remplissage par créneau" hint="Inscrits sur places, en moyenne sur la période." />
+        {stats.creneaux.length === 0 ? (
           <Paragraph>Aucun créneau pour cette activité.</Paragraph>
         ) : (
-          <WeekGrid key={activite} creneaux={creneaux} sunday={stats.creneaux.some((creneau) => creneau.jourSemaine === 7)} />
+          <WeekGrid key={`${weeks}-${activiteId}`} creneaux={stats.creneaux} />
         )}
       </View>
 
-      <View style={styles.section}>
-        <Text role="heading" style={styles.sectionTitle}>
-          Séances relancées
-        </Text>
-        <Paragraph>
-          Séances qui manquaient d'inscrits la veille de leur annulation automatique : les clients qui pouvaient venir ont reçu un
-          email.
-        </Paragraph>
-        <CountRow label="Sauvées" detail="Assez d'inscrits, la séance a eu lieu" count={stats.relances.sauvees} />
-        <CountRow label="Annulées" detail="Pas assez d'inscrits malgré l'email" count={stats.relances.annulees} />
+      <View style={styles.columns}>
+        <View style={styles.column}>
+          <SectionHeading title="Créneaux à surveiller" hint="Les moins remplis." />
+          {watched.length === 0 ? (
+            <Paragraph>Aucune séance sur la période.</Paragraph>
+          ) : (
+            watched.map((creneau) => (
+              <SlotRow
+                key={creneau.creneauId}
+                title={slotName(creneau)}
+                detail={`${(creneau.inscrits / creneau.seances).toLocaleString('fr-BE', { maximumFractionDigits: 1 })} inscrits en moyenne sur ${Math.round(creneau.places / creneau.seances)}${creneau.annulees > 0 ? ` · ${plural(creneau.annulees, 'séance annulée', 'séances annulées')}` : ''}`}
+                value={`${rateOf(creneau.inscrits, creneau.places)} %`}
+              />
+            ))
+          )}
+        </View>
+        <View style={styles.column}>
+          <SectionHeading title="Créneaux complets" hint="Toutes les séances étaient complètes." />
+          {full.length === 0 ? (
+            <Paragraph>Aucun créneau complet sur la période.</Paragraph>
+          ) : (
+            full.map((creneau) => (
+              <SlotRow
+                key={creneau.creneauId}
+                title={slotName(creneau)}
+                detail={
+                  creneau.enAttente === 0
+                    ? "Personne en liste d'attente"
+                    : `${(creneau.enAttente / creneau.seances).toLocaleString('fr-BE', { maximumFractionDigits: 1 })} en attente par séance en moyenne`
+                }
+                value="100 %"
+              />
+            ))
+          )}
+        </View>
       </View>
 
-      <View style={styles.section}>
-        <Text role="heading" style={styles.sectionTitle}>
-          Absents depuis {stats.semainesAbsence} semaines
-        </Text>
-        <Paragraph>Clients avec une carte en cours qui ne sont pas venus depuis {stats.semainesAbsence} semaines.</Paragraph>
-        {absents.length === 0 ? (
-          <Paragraph>Aucun client absent.</Paragraph>
-        ) : (
-          absents.map((client) => (
-            <ClientRow
-              key={client.id}
-              client={client}
-              detail={
-                client.derniereVenue === null
-                  ? `Jamais venu depuis l'achat de sa carte, le ${formatShortDate(dayOf(client.depuisLe))}`
-                  : `Dernière venue le ${formatShortDate(dayOf(client.derniereVenue))}`
-              }
-            />
-          ))
-        )}
-      </View>
-
-      <View style={styles.section}>
-        <Text role="heading" style={styles.sectionTitle}>
-          Fréquentation
-        </Text>
-        {presents.length === 0 ? (
-          <Paragraph>Aucun client avec une carte en cours.</Paragraph>
-        ) : (
-          presents.map((client) => (
-            <ClientRow
-              key={client.id}
-              client={client}
-              detail={`${plural(client.venues, 'séance', 'séances')} en ${stats.semaines} semaines${
-                client.derniereVenue === null ? '' : ` · dernière le ${formatShortDate(dayOf(client.derniereVenue))}`
-              }`}
-            />
-          ))
-        )}
+      <View style={styles.columns}>
+        <View style={styles.column}>
+          <SectionHeading
+            title="Séances relancées"
+            hint="Il manquait des inscrits la veille de l'annulation automatique : les clients qui pouvaient venir ont reçu un email."
+          />
+          <SlotRow title="Sauvées" detail="Assez d'inscrits, la séance a eu lieu" value={plural(stats.relances.sauvees, 'séance', 'séances')} />
+          <SlotRow title="Annulées" detail="Pas assez d'inscrits malgré l'email" value={plural(stats.relances.annulees, 'séance', 'séances')} />
+        </View>
+        <View style={styles.column}>
+          <SectionHeading
+            title={`Absents depuis ${stats.semainesAbsence} semaines`}
+            hint={`Clients avec une carte en cours, toutes activités, qui ne sont pas venus depuis ${stats.semainesAbsence} semaines.`}
+          />
+          {absents.length === 0 ? (
+            <Paragraph>Aucun client absent.</Paragraph>
+          ) : (
+            absents.map((client) => <ClientRow key={client.id} client={client} />)
+          )}
+        </View>
       </View>
     </StaffLayout>
   );
 }
 
-function Figure({ label, value }: { label: string; value: string }) {
+function SectionHeading({ title, hint }: { title: string; hint: string }) {
   return (
-    <View style={styles.figure}>
-      <Text style={styles.small}>{label}</Text>
-      <Text style={styles.figureValue}>{value}</Text>
+    <View style={styles.heading}>
+      <Text role="heading" style={styles.sectionTitle}>
+        {title}
+      </Text>
+      <Text style={styles.small}>{hint}</Text>
     </View>
   );
 }
 
-// The weekly slots of one activity: days across, start times down. A cell opens the slot's numbers below the grid.
-function WeekGrid({ creneaux, sunday }: { creneaux: Creneau[]; sunday: boolean }) {
-  const columns = sunday ? [1, 2, 3, 4, 5, 6, 7] : [1, 2, 3, 4, 5, 6];
+function Figure({ label, value, change, foot }: { label: string; value: string; change?: string; foot: string }) {
+  return (
+    <View role="listitem" style={styles.figure}>
+      <Text style={styles.figureLabel}>{label}</Text>
+      <View style={styles.figureLine}>
+        <Text style={styles.figureValue}>{value}</Text>
+        {change !== undefined && <Text style={styles.change}>{change}</Text>}
+      </View>
+      <Text style={styles.small}>{foot}</Text>
+    </View>
+  );
+}
+
+// Places offered behind, bookings in front, on one scale. A bar pressed or hovered writes its week out below.
+function WeekBars({ weeks }: { weeks: Statistiques['parSemaine'] }) {
+  const [chosen, setChosen] = useState<Day>();
+  const top = Math.max(1, ...weeks.map((week) => week.places));
+  const shown = weeks.find((week) => week.debut === chosen) ?? weeks.at(-1);
+  const describe = (week: Statistiques['parSemaine'][number]) =>
+    `Semaine du ${formatShortDate(week.debut)} : ${plural(week.inscrits, 'inscrit', 'inscrits')} pour ${plural(week.places, 'place', 'places')}`;
+
+  return (
+    <View style={styles.chart}>
+      <View style={styles.bars}>
+        {weeks.map((week) => (
+          <Pressable
+            key={week.debut}
+            accessibilityRole="button"
+            accessibilityLabel={describe(week)}
+            aria-selected={week.debut === shown?.debut}
+            onPress={() => setChosen(week.debut)}
+            onHoverIn={() => setChosen(week.debut)}
+            style={styles.barSlot}
+          >
+            <View style={[styles.barPlaces, { height: `${(week.places / top) * 100}%` }, week.debut === shown?.debut && styles.barChosen]}>
+              <View style={[styles.barInscrits, { height: week.places === 0 ? 0 : `${(week.inscrits / week.places) * 100}%` }]} />
+            </View>
+          </Pressable>
+        ))}
+      </View>
+      <View style={styles.axis}>
+        <Text style={styles.small}>{weeks.length > 0 && formatShortDate(weeks[0].debut)}</Text>
+        <Text style={styles.small}>{weeks.length > 0 && formatShortDate(weeks[weeks.length - 1].debut)}</Text>
+      </View>
+      <View style={styles.legend}>
+        <View style={styles.legendItem}>
+          <View style={[styles.swatch, { backgroundColor: colors.primary }]} />
+          <Text style={styles.small}>Inscrits</Text>
+        </View>
+        <View style={styles.legendItem}>
+          <View style={[styles.swatch, { backgroundColor: colors.primarySoft }]} />
+          <Text style={styles.small}>Places</Text>
+        </View>
+      </View>
+      {shown !== undefined && <Text style={styles.detail}>{describe(shown)}</Text>}
+    </View>
+  );
+}
+
+// The weekly slots: days across, start times down. With every activity shown, slots at the same time add up.
+function WeekGrid({ creneaux }: { creneaux: Creneau[] }) {
+  const columns = creneaux.some((creneau) => creneau.jourSemaine === 7) ? [1, 2, 3, 4, 5, 6, 7] : [1, 2, 3, 4, 5, 6];
   const times = [...new Set(creneaux.map((creneau) => creneau.heureDebut))].sort();
-  const [selectedId, setSelectedId] = useState<number>();
-  const selected = creneaux.find((creneau) => creneau.creneauId === selectedId);
+  const [selected, setSelected] = useState<string>();
+  const cellOf = (day: number, start: string) => {
+    const mine = creneaux.filter((item) => item.jourSemaine === day && item.heureDebut === start);
+    if (mine.length === 0) return undefined;
+    const sum = (pick: (item: Creneau) => number) => mine.reduce((total, item) => total + pick(item), 0);
+    return {
+      key: `${day}-${start}`,
+      name: `${days[day - 1]} ${time({ heureDebut: start })} · ${mine.map((item) => item.activite).join(', ')}`,
+      seances: sum((item) => item.seances),
+      places: sum((item) => item.places),
+      inscrits: sum((item) => item.inscrits),
+      presents: sum((item) => item.presents),
+    };
+  };
+  const chosen = times.flatMap((start) => columns.map((day) => cellOf(day, start))).find((cell) => cell?.key === selected);
 
   return (
     <View style={styles.gridBlock}>
@@ -241,30 +396,30 @@ function WeekGrid({ creneaux, sunday }: { creneaux: Creneau[]; sunday: boolean }
             </Text>
           ))}
         </View>
-        {times.map((time) => (
-          <View key={time} role="row" style={styles.gridRow}>
+        {times.map((start) => (
+          <View key={start} role="row" style={styles.gridRow}>
             <Text role="rowheader" style={[styles.timeCell, styles.timeLabel]}>
-              {time.slice(0, 5).replace(':', 'h').replace(/^0/, '')}
+              {time({ heureDebut: start })}
             </Text>
             {columns.map((day) => {
-              const creneau = creneaux.find((item) => item.jourSemaine === day && item.heureDebut === time);
-              if (creneau === undefined) return <View key={day} role="cell" style={styles.cell} />;
-              const rate = creneau.seances === 0 ? null : fillRate(creneau.inscrits, creneau.places);
+              const cell = cellOf(day, start);
+              if (cell === undefined) return <View key={day} role="cell" style={styles.cell} />;
+              const rate = cell.seances === 0 ? null : rateOf(cell.inscrits, cell.places);
               const level = rate === null ? undefined : levelOf(rate);
-              const chosen = creneau.creneauId === selectedId;
+              const isChosen = cell.key === selected;
               return (
                 <Pressable
                   key={day}
                   role="cell"
                   accessibilityRole="button"
-                  accessibilityLabel={`${slotName(creneau)} : ${rate === null ? 'pas de séance' : `${rate} %`}`}
-                  aria-selected={chosen}
-                  onPress={() => setSelectedId(chosen ? undefined : creneau.creneauId)}
+                  accessibilityLabel={`${cell.name} : ${rate === null ? 'pas de séance' : `${rate} %`}`}
+                  aria-selected={isChosen}
+                  onPress={() => setSelected(isChosen ? undefined : cell.key)}
                   style={(state) => [
                     styles.cell,
                     styles.slot,
                     level !== undefined && { borderColor: level.background, backgroundColor: level.background },
-                    (chosen || isActive(state)) && styles.slotActive,
+                    (isChosen || isActive(state)) && styles.slotActive,
                   ]}
                 >
                   <Text style={[styles.rate, level !== undefined && { color: level.text }]}>{rate === null ? '–' : `${rate} %`}</Text>
@@ -282,38 +437,36 @@ function WeekGrid({ creneaux, sunday }: { creneaux: Creneau[]; sunday: boolean }
             <Text style={styles.small}>{level.label}</Text>
           </View>
         ))}
-        <Text style={styles.small}>– : pas de séance sur la période · case vide : pas de créneau</Text>
+        <Text style={styles.small}>– : pas de séance sur la période</Text>
       </View>
 
-      {selected === undefined ? (
-        <Paragraph>Choisissez un créneau pour voir ses séances, ses inscrits et ses présents.</Paragraph>
+      {chosen === undefined ? (
+        <Text style={styles.small}>Choisissez un créneau pour voir ses séances, ses inscrits et ses présents.</Text>
       ) : (
-        <View style={styles.detail}>
-          <Text style={styles.rowTitle}>{slotName(selected)}</Text>
-          <Text style={styles.small}>
-            {selected.seances === 0
-              ? 'Aucune séance sur la période.'
-              : `${plural(selected.seances, 'séance', 'séances')} · ${selected.inscrits} inscrits pour ${selected.places} places · ${plural(selected.presents, 'présent', 'présents')}`}
-          </Text>
-        </View>
+        <Text style={styles.detail}>
+          {chosen.name} :{' '}
+          {chosen.seances === 0
+            ? 'aucune séance sur la période.'
+            : `${plural(chosen.seances, 'séance', 'séances')}, ${plural(chosen.inscrits, 'inscrit', 'inscrits')} pour ${plural(chosen.places, 'place', 'places')}, ${plural(chosen.presents, 'présent', 'présents')}.`}
+        </Text>
       )}
     </View>
   );
 }
 
-function CountRow({ label, detail, count }: { label: string; detail: string; count: number }) {
+function SlotRow({ title, detail, value }: { title: string; detail: string; value: string }) {
   return (
     <View style={styles.row}>
       <View style={styles.rowText}>
-        <Text style={styles.rowTitle}>{label}</Text>
+        <Text style={styles.rowTitle}>{title}</Text>
         <Text style={styles.small}>{detail}</Text>
       </View>
-      <Text style={styles.rateValue}>{plural(count, 'séance', 'séances')}</Text>
+      <Text style={styles.rowValue}>{value}</Text>
     </View>
   );
 }
 
-function ClientRow({ client, detail }: { client: Client; detail: string }) {
+function ClientRow({ client }: { client: Client }) {
   const router = useRouter();
   return (
     <View style={styles.row}>
@@ -321,7 +474,11 @@ function ClientRow({ client, detail }: { client: Client; detail: string }) {
         <Text style={styles.rowTitle}>
           {client.nom} {client.prenom}
         </Text>
-        <Text style={styles.small}>{detail}</Text>
+        <Text style={styles.small}>
+          {client.derniereVenue === null
+            ? `Jamais venu depuis l'achat de sa carte, le ${formatShortDate(dayOf(client.depuisLe))}`
+            : `Dernière venue le ${formatShortDate(dayOf(client.derniereVenue))}`}
+        </Text>
       </View>
       <LinkButton label="Voir la fiche" onPress={() => router.push({ pathname: '/accueil/clients', params: { id: client.id } })} />
     </View>
@@ -329,44 +486,139 @@ function ClientRow({ client, detail }: { client: Client; detail: string }) {
 }
 
 const styles = StyleSheet.create({
-  section: {
-    maxWidth: 720,
-    gap: space.s,
-    paddingTop: space.xl,
-    borderTopWidth: sizes.border,
-    borderTopColor: colors.border,
+  filters: {
+    gap: space.m,
   },
-  sectionTitle: {
-    paddingBottom: space.s,
-    fontFamily: fonts.extrabold,
-    fontSize: 17,
-    textTransform: 'uppercase',
-    color: colors.primary,
-  },
-  wideSection: {
-    maxWidth: 1100,
-    gap: space.l,
-    paddingTop: space.xl,
-    borderTopWidth: sizes.border,
-    borderTopColor: colors.border,
-  },
-  figures: {
+  chips: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     gap: space.s,
   },
+  chip: {
+    minHeight: sizes.touch,
+    justifyContent: 'center',
+    paddingHorizontal: space.l,
+    borderWidth: sizes.border,
+    borderColor: colors.border,
+    backgroundColor: colors.surface,
+  },
+  chipChecked: {
+    borderColor: colors.primary,
+    backgroundColor: colors.primary,
+  },
+  chipHovered: {
+    borderColor: colors.primary,
+    backgroundColor: colors.surfaceAlt,
+  },
+  chipLabel: {
+    fontFamily: fonts.semibold,
+    fontSize: textSize.small,
+    color: colors.primary,
+  },
+  chipLabelChecked: {
+    color: colors.surface,
+  },
+  figures: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.l,
+  },
   figure: {
     flexGrow: 1,
-    flexBasis: 200,
+    flexBasis: 220,
     gap: space.xs,
     padding: space.l,
     borderWidth: sizes.border,
     borderColor: colors.border,
   },
+  figureLabel: {
+    fontFamily: fonts.semibold,
+    fontSize: textSize.small,
+    color: colors.muted,
+  },
+  figureLine: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'baseline',
+    columnGap: space.m,
+  },
   figureValue: {
     fontFamily: fonts.extrabold,
-    fontSize: 24,
+    fontSize: 32,
+    lineHeight: 36,
     color: colors.primary,
+  },
+  change: {
+    fontFamily: fonts.semibold,
+    fontSize: textSize.small,
+    color: colors.text,
+  },
+  section: {
+    gap: space.l,
+    paddingTop: space.xl,
+    borderTopWidth: sizes.border,
+    borderTopColor: colors.border,
+  },
+  columns: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: space.xxl,
+    paddingTop: space.xl,
+    borderTopWidth: sizes.border,
+    borderTopColor: colors.border,
+  },
+  column: {
+    flexGrow: 1,
+    flexBasis: 360,
+    gap: space.s,
+  },
+  heading: {
+    gap: space.xs,
+  },
+  sectionTitle: {
+    fontFamily: fonts.extrabold,
+    fontSize: 17,
+    textTransform: 'uppercase',
+    color: colors.primary,
+  },
+  chart: {
+    gap: space.s,
+  },
+  bars: {
+    height: 180,
+    flexDirection: 'row',
+    alignItems: 'flex-end',
+    gap: 2,
+    borderBottomWidth: sizes.border,
+    borderBottomColor: colors.border,
+  },
+  barSlot: {
+    flex: 1,
+    height: '100%',
+    justifyContent: 'flex-end',
+  },
+  barPlaces: {
+    justifyContent: 'flex-end',
+    backgroundColor: colors.primarySoft,
+  },
+  barChosen: {
+    outlineStyle: 'solid',
+    outlineWidth: sizes.focus,
+    outlineColor: colors.text,
+  },
+  barInscrits: {
+    backgroundColor: colors.primary,
+  },
+  axis: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+  },
+  detail: {
+    padding: space.l,
+    backgroundColor: colors.surfaceAlt,
+    fontFamily: fonts.regular,
+    fontSize: textSize.small,
+    color: colors.text,
   },
   gridBlock: {
     gap: space.m,
@@ -384,14 +636,14 @@ const styles = StyleSheet.create({
   timeLabel: {
     alignSelf: 'center',
     fontFamily: fonts.semibold,
-    fontSize: 14,
+    fontSize: textSize.small,
     color: colors.text,
   },
   dayHeader: {
     flex: 1,
     textAlign: 'center',
     fontFamily: fonts.bold,
-    fontSize: 12,
+    fontSize: textSize.tag,
     letterSpacing: 1,
     textTransform: 'uppercase',
     color: colors.primary,
@@ -412,7 +664,7 @@ const styles = StyleSheet.create({
   },
   rate: {
     fontFamily: fonts.extrabold,
-    fontSize: 15,
+    fontSize: textSize.small,
     color: colors.muted,
   },
   legend: {
@@ -431,16 +683,6 @@ const styles = StyleSheet.create({
     width: 16,
     height: 16,
   },
-  detail: {
-    gap: space.xs,
-    padding: space.l,
-    backgroundColor: colors.surfaceAlt,
-  },
-  rateValue: {
-    fontFamily: fonts.extrabold,
-    fontSize: 20,
-    color: colors.primary,
-  },
   row: {
     flexDirection: 'row',
     flexWrap: 'wrap',
@@ -452,23 +694,27 @@ const styles = StyleSheet.create({
   },
   rowText: {
     flexGrow: 1,
-    flexBasis: 240,
+    flexBasis: 220,
     gap: space.xs,
   },
   rowTitle: {
     fontFamily: fonts.semibold,
-    fontSize: 16,
+    fontSize: textSize.body,
     color: colors.text,
+  },
+  rowValue: {
+    fontFamily: fonts.extrabold,
+    fontSize: 20,
+    color: colors.primary,
   },
   small: {
     fontFamily: fonts.regular,
-    fontSize: 14,
+    fontSize: textSize.small,
     color: colors.muted,
   },
   error: {
     fontFamily: fonts.regular,
-    fontSize: 14,
+    fontSize: textSize.small,
     color: colors.error,
   },
 });
-

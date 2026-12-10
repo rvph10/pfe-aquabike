@@ -822,21 +822,21 @@ function EditDetails({
   );
 }
 
-type CardStatus = 'Active' | 'En attente' | 'À payer' | 'Épuisée' | 'Terminée';
+type CardStatus = 'Active' | 'Prochaine carte' | 'À payer' | 'Épuisée' | 'Terminée';
 
 // A used-up pass stays `actif`: a cancelled booking gives it a session back.
 // An ended pass becomes `expire` within the hour.
 function cardStatus(card: Card): CardStatus {
-  if (card.statut === 'en_file') return 'En attente';
+  if (card.statut === 'en_file') return 'Prochaine carte';
   if (card.statut === 'en_attente_paiement') return 'À payer';
   if (card.statut === 'expire' || (card.dateFin !== null && card.dateFin < today())) return 'Terminée';
   return card.seancesRestantes === 0 ? 'Épuisée' : 'Active';
 }
 
-// "les 7 autres formules (6 en attente, 1 à payer)"
+// "les 7 autres cartes (6 prochaines cartes, 1 à payer)"
 function othersSummary(cards: Card[]): string {
   const kinds: [CardStatus, string, string][] = [
-    ['En attente', 'en attente', 'en attente'],
+    ['Prochaine carte', 'prochaine carte', 'prochaines cartes'],
     ['À payer', 'à payer', 'à payer'],
     ['Épuisée', 'épuisée', 'épuisées'],
     ['Terminée', 'terminée', 'terminées'],
@@ -847,7 +847,7 @@ function othersSummary(cards: Card[]): string {
       return count === 0 ? null : `${count} ${count === 1 ? one : many}`;
     })
     .filter((part) => part !== null);
-  const head = cards.length === 1 ? "l'autre formule" : `les ${cards.length} autres formules`;
+  const head = cards.length === 1 ? "l'autre carte" : `les ${cards.length} autres cartes`;
   return `${head} (${parts.join(', ')})`;
 }
 

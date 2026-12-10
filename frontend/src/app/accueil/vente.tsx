@@ -123,7 +123,7 @@ export default function SaleScreen() {
     return (
       <StaffLayout active="vente">
         <View style={styles.done}>
-          {sale.statut === 'en_file' ? <Tag label="En attente" tone="neutral" /> : <Tag label="Formule active" />}
+          {sale.statut === 'en_file' ? <Tag label="Prochaine carte" tone="neutral" /> : <Tag label="Carte en cours" />}
           <Title>Vente enregistrée</Title>
           <Paragraph>
             {formule.activite} · {formule.nom} pour {client.prenom} {client.nom}.{' '}

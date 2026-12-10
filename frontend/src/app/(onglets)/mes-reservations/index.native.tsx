@@ -250,7 +250,7 @@ function WaitingRow({ entry, busy, onTake, onLeave }: { entry: WaitingEntry; bus
           <Text style={styles.dayNumber}>{formatDayNumber(day)}</Text>
         </View>
         <View style={styles.rowText}>
-          <Text style={styles.activity} numberOfLines={1}>
+          <Text style={styles.activity} numberOfLines={2}>
             {entry.activite}
           </Text>
           <Text style={styles.detail}>
@@ -322,7 +322,7 @@ function ReservationRow({
           <Text style={[styles.dayNumber, dimmed && styles.muted]}>{formatDayNumber(day)}</Text>
         </View>
         <View style={styles.rowText}>
-          <Text style={[styles.activity, dimmed && styles.muted]} numberOfLines={1}>
+          <Text style={[styles.activity, dimmed && styles.muted]} numberOfLines={2}>
             {reservation.activite}
           </Text>
           <Text style={styles.detail}>

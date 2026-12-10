@@ -27,3 +27,9 @@ export function join(country: Country, national: string): string {
   const digits = national.replace(/\D/g, '').replace(/^0/, '');
   return digits === '' ? '' : `${country.dial} ${digits}`;
 }
+
+// What is typed in the number box: a number pasted with its code ("+33 6…", "0033 6…") switches the country.
+export function typed(country: Country, text: string): { country: Country; national: string } {
+  const international = text.trim().replace(/^00/, '+');
+  return international.startsWith('+') ? split(international) : { country, national: text };
+}

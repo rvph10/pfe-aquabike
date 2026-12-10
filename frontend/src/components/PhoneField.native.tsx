@@ -4,7 +4,7 @@ import { FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from 'r
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, fonts, radius, space, textSize } from '../theme';
-import { COUNTRIES, join, split } from '../utils/phone';
+import { COUNTRIES, join, split, typed } from '../utils/phone';
 
 type Props = {
   label: string;
@@ -42,8 +42,10 @@ export function PhoneField({ label, value, onChange, autoFocus, error, onSubmitE
           accessibilityLabel={label}
           value={national}
           onChangeText={(text) => {
-            setNational(text);
-            onChange(join(country, text));
+            const read = typed(country, text);
+            setCountry(read.country);
+            setNational(read.national);
+            onChange(join(read.country, read.national));
           }}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}

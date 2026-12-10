@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { colors, fonts, sizes, space, textSize } from '../theme';
-import { COUNTRIES, join, split } from '../utils/phone';
+import { COUNTRIES, join, split, typed } from '../utils/phone';
 
 type Props = {
   label: string;
@@ -58,9 +58,11 @@ export function PhoneField({ label, value, onChange, autoFocus, error, onSubmitE
           accessibilityLabel={label}
           value={national}
           onChangeText={(text) => {
-            const digits = text.replace(/[^\d\s]/g, '');
+            const read = typed(country, text);
+            const digits = read.national.replace(/[^\d\s]/g, '');
+            setCountry(read.country);
             setNational(digits);
-            onChange(join(country, digits));
+            onChange(join(read.country, digits));
           }}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}

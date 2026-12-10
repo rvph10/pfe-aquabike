@@ -8,7 +8,6 @@ import { LinkButton } from '../../components/LinkButton';
 import { PageHeader } from '../../components/PageHeader';
 import { Paragraph } from '../../components/Paragraph';
 import { StaffLayout } from '../../components/StaffLayout';
-import { Tag } from '../../components/Tag';
 import { isActive } from '../../components/isActive';
 import { colors, fonts, sizes, space } from '../../theme';
 import { dayOf, formatShortDate } from '../../utils/dates';
@@ -118,6 +117,8 @@ export default function StatistiquesScreen() {
     held.reduce((sum, creneau) => sum + creneau.inscrits, 0),
     held.reduce((sum, creneau) => sum + creneau.places, 0),
   );
+  const seances = held.reduce((sum, creneau) => sum + creneau.seances, 0);
+  const presentsPerSeance = seances === 0 ? null : held.reduce((sum, creneau) => sum + creneau.presents, 0) / seances;
   const fullest = held.reduce<Creneau | undefined>(
     (best, creneau) =>
       best === undefined || (fillRate(creneau.inscrits, creneau.places) ?? 0) > (fillRate(best.inscrits, best.places) ?? 0)
@@ -145,7 +146,10 @@ export default function StatistiquesScreen() {
         <View style={styles.figures}>
           <Figure label="Remplissage moyen" value={average === null ? 'Aucune séance' : `${average} %`} />
           <Figure label="Créneau le plus rempli" value={fullest === undefined ? 'Aucune séance' : slotName(fullest)} />
-          <Figure label={`Absents depuis ${stats.semainesAbsence} semaines`} value={plural(absents.length, 'client', 'clients')} />
+          <Figure
+            label="Présents notés par séance"
+            value={presentsPerSeance === null ? 'Aucune séance' : `${presentsPerSeance.toLocaleString('fr-BE', { maximumFractionDigits: 1 })} en moyenne`}
+          />
         </View>
         {creneaux.length === 0 ? (
           <Paragraph>Aucun créneau pour cette activité.</Paragraph>
@@ -319,7 +323,6 @@ function ClientRow({ client, detail }: { client: Client; detail: string }) {
         </Text>
         <Text style={styles.small}>{detail}</Text>
       </View>
-      {client.absent && <Tag label="Absent" tone="neutral" />}
       <LinkButton label="Voir la fiche" onPress={() => router.push({ pathname: '/accueil/clients', params: { id: client.id } })} />
     </View>
   );

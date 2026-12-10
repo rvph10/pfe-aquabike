@@ -30,6 +30,18 @@ function toDay(date: Date): Day {
   return [date.getFullYear(), date.getMonth() + 1, date.getDate()].map((part) => String(part).padStart(2, '0')).join('-');
 }
 
+// Expo's fetch sends a Blob, not the `{ uri, name, type }` object of React Native. Only XMLHttpRequest reads a file of the phone.
+function readFile(uri: string): Promise<Blob> {
+  return new Promise((resolve, reject) => {
+    const request = new XMLHttpRequest();
+    request.responseType = 'blob';
+    request.onload = () => resolve(request.response);
+    request.onerror = () => reject(new Error('Unreadable file'));
+    request.open('GET', uri);
+    request.send();
+  });
+}
+
 // The phone version of the sick note (UC14): the cards, the days away and the certificate as grouped lines,
 // the consent as a switch, and the one button at the bottom.
 export default function DeclareIllness() {
@@ -86,11 +98,11 @@ export default function DeclareIllness() {
     form.append('dateDebut', start);
     form.append('dateFin', end);
     form.append('consentement', 'true');
-    // React Native uploads the file behind `uri`.
-    form.append('certificat', { uri: file.uri, name: file.name, type: file.mimeType } as unknown as Blob);
 
     setBusy(true);
     try {
+      const content = await readFile(file.uri);
+      form.append('certificat', new Blob([content], { type: file.mimeType ?? content.type }), file.name);
       const result = await api<{ cartes: DeclaredCard[] }>('/suspensions', { method: 'POST', body: form });
       setDeclared(result.cartes);
     } catch (e) {

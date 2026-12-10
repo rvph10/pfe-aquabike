@@ -17,7 +17,8 @@ export function ErrorSummary({ count }: { count: number }) {
 export function focusFirstError() {
   if (Platform.OS !== 'web') return;
   requestAnimationFrame(() => {
-    const field = document.querySelector<HTMLElement>('[aria-invalid="true"]');
+    // The screens under this one stay in the page, hidden.
+    const field = [...document.querySelectorAll<HTMLElement>('[aria-invalid="true"]')].find((found) => found.offsetParent !== null);
     field?.scrollIntoView({ block: 'center' });
     field?.focus({ preventScroll: true });
   });

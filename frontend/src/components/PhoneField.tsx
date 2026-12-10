@@ -11,14 +11,12 @@ type Props = {
   onChange: (value: string) => void;
   autoFocus?: boolean;
   error?: string;
-  // See TextField.
-  summarized?: boolean;
   onSubmitEditing?: () => void;
 };
 
 // The website's phone field: the country code in the browser's own list, Belgium first, then the number. It gives
 // the same "+32 470123456" as the app's field.
-export function PhoneField({ label, value, onChange, autoFocus, error, summarized, onSubmitEditing }: Props) {
+export function PhoneField({ label, value, onChange, autoFocus, error, onSubmitEditing }: Props) {
   const errorId = useId();
   const initial = split(value);
   const [country, setCountry] = useState(initial.country);
@@ -82,7 +80,7 @@ export function PhoneField({ label, value, onChange, autoFocus, error, summarize
         />
       </View>
       {error !== undefined && (
-        <Text id={errorId} role={summarized ? undefined : 'alert'} style={styles.error}>
+        <Text id={errorId} role="alert" style={styles.error}>
           {error}
         </Text>
       )}
